@@ -1,0 +1,173 @@
+import { signOut } from "@/services/auth";
+import { getCurrentProfile, getProfileStats } from "@/services/profiles";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
+export default function Profile() {
+  const router = useRouter();
+  const [profile, setProfile] = useState<any>(null);
+  const [stats, setStats] = useState({
+    hosted: 0,
+    joined: 0,
+    completed: 0,
+    reviewCount: 0,
+    averageRating: 4.5,
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      const load = async () => {
+        const [{ data }, { data: statsData }] = await Promise.all([
+          getCurrentProfile(),
+          getProfileStats(),
+        ]);
+        setProfile(data);
+        if (statsData) setStats(statsData);
+      };
+      load();
+    }, [])
+  );
+
+  const initials = useMemo(() => {
+    const fullName = profile?.full_name || "Player";
+    return fullName.split(" ").map((part: string) => part.charAt(0).toUpperCase()).slice(0, 2).join("");
+  }, [profile?.full_name]);
+
+  const winRate = Math.round(((profile?.wins ?? 0) / Math.max(1, stats.completed)) * 100);
+
+  const onSignOut = async () => {
+    await signOut();
+    router.replace("/");
+  };
+
+  return (
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.topRow} onPress={() => router.push("/profile/edit" as any)}>
+          <Ionicons name="create-outline" size={21} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View>
+        <Text style={styles.name}>{profile?.full_name || "Sports Player"}</Text>
+        <View style={styles.locationRow}>
+          <Ionicons name="location-outline" size={14} color="#E5F9EE" />
+          <Text style={styles.location}>{profile?.city || "Unknown city"}</Text>
+        </View>
+        <View style={styles.ratingBadge}>
+          <Ionicons name="star" size={14} color="#FACC15" />
+          <Text style={styles.ratingText}>{stats.averageRating.toFixed(1)} | {stats.reviewCount} reviews</Text>
+        </View>
+      </View>
+
+      <Text style={styles.bio}>{profile?.bio || "Sports enthusiast, always up for a game!"}</Text>
+
+      <Text style={styles.sectionTitle}>Sports Profile</Text>
+      <View style={styles.chipRow}>
+        <Text style={styles.sportChip}>{profile?.favorite_sport || "General"}</Text>
+        <Text style={styles.levelChip}>{profile?.skill_level || "Intermediate"}</Text>
+      </View>
+
+      <View style={styles.statsRow}>
+        <View style={[styles.statCard, { backgroundColor: "#E0ECFF" }]}>
+          <Ionicons name="calendar-outline" size={20} color="#2563EB" />
+          <Text style={styles.statNumber}>{stats.joined}</Text>
+          <Text style={styles.statLabel}>Joined</Text>
+        </View>
+        <View style={[styles.statCard, { backgroundColor: "#FFF2D9" }]}>
+          <Ionicons name="ribbon-outline" size={20} color="#F59E0B" />
+          <Text style={styles.statNumber}>{stats.hosted}</Text>
+          <Text style={styles.statLabel}>Hosted</Text>
+        </View>
+        <View style={[styles.statCard, { backgroundColor: "#F3E8FF" }]}>
+          <Ionicons name="checkmark-circle-outline" size={20} color="#9333EA" />
+          <Text style={styles.statNumber}>{stats.completed}</Text>
+          <Text style={styles.statLabel}>Completed</Text>
+        </View>
+      </View>
+
+      <Text style={styles.sectionTitle}>Statistics</Text>
+      <View style={styles.progressCard}>
+        <Text style={styles.progressLabel}>Win Rate</Text>
+        <View style={styles.progressBar}>
+          <View style={[styles.progressFill, { width: `${Math.min(100, Math.max(5, winRate))}%`, backgroundColor: "#22C55E" }]} />
+        </View>
+        <Text style={styles.progressValue}>{winRate}%</Text>
+      </View>
+      <View style={styles.progressCard}>
+        <Text style={styles.progressLabel}>Sportsmanship</Text>
+        <View style={styles.progressBar}>
+          <View style={[styles.progressFill, { width: `${Math.min(100, stats.averageRating * 20)}%`, backgroundColor: "#9333EA" }]} />
+        </View>
+        <Text style={styles.progressValue}>{stats.averageRating.toFixed(1)} / 5</Text>
+      </View>
+
+      <TouchableOpacity style={styles.signOutBtn} onPress={onSignOut}>
+        <Ionicons name="log-out-outline" size={16} color="#FFFFFF" />
+        <Text style={styles.signOutText}>Sign Out</Text>
+      </TouchableOpacity>
+      <View style={{ height: 90 }} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#F8FAFC" },
+  header: {
+    backgroundColor: "#16A34A",
+    paddingTop: 20,
+    paddingBottom: 30,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    alignItems: "center",
+  },
+  topRow: { width: "100%", alignItems: "flex-end", paddingHorizontal: 20 },
+  avatar: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 12,
+  },
+  avatarText: { fontSize: 26, fontWeight: "700", color: "#16A34A" },
+  name: { color: "#FFFFFF", fontSize: 20, fontWeight: "700", marginTop: 8 },
+  locationRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  location: { color: "#E5F9EE", marginLeft: 4, fontSize: 13 },
+  ratingBadge: {
+    flexDirection: "row",
+    backgroundColor: "#15803D",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginTop: 8,
+    alignItems: "center",
+  },
+  ratingText: { color: "#FFFFFF", fontSize: 12, marginLeft: 4 },
+  bio: { textAlign: "center", marginTop: 14, color: "#334155", marginHorizontal: 20 },
+  sectionTitle: { marginTop: 18, marginHorizontal: 20, fontWeight: "800", color: "#334155" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: 20, marginTop: 8, gap: 8 },
+  sportChip: { backgroundColor: "#DCFCE7", color: "#16A34A", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, fontSize: 13, fontWeight: "700" },
+  levelChip: { backgroundColor: "#E5E7EB", color: "#334155", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, fontSize: 13, fontWeight: "700" },
+  statsRow: { flexDirection: "row", marginHorizontal: 20, marginTop: 20, justifyContent: "space-between" },
+  statCard: { width: "30%", borderRadius: 16, padding: 12, alignItems: "center" },
+  statNumber: { fontSize: 18, fontWeight: "700", marginTop: 4 },
+  statLabel: { fontSize: 12, color: "#64748B" },
+  progressCard: { marginHorizontal: 20, marginTop: 16 },
+  progressLabel: { fontSize: 13, color: "#334155", marginBottom: 6 },
+  progressBar: { height: 8, backgroundColor: "#E5E7EB", borderRadius: 6, overflow: "hidden" },
+  progressFill: { height: "100%", borderRadius: 6 },
+  progressValue: { alignSelf: "flex-end", marginTop: 4, fontSize: 12, color: "#334155" },
+  signOutBtn: {
+    marginHorizontal: 20,
+    marginTop: 24,
+    backgroundColor: "#DC2626",
+    borderRadius: 12,
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  signOutText: { color: "#FFFFFF", fontWeight: "700", marginLeft: 8 },
+});
