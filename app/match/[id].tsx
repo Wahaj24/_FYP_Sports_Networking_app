@@ -21,12 +21,11 @@ import {
 } from "@/services/matches";
 import { getRecommendedPlayers, type RecommendedPlayer } from "@/services/matchmakingService";
 import { createReview } from "@/services/reviews";
-import { Modal } from "react-native";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 type Participant = {
   user_id: string;

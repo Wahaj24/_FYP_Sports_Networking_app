@@ -290,7 +290,7 @@ export default function NotificationsScreen() {
               <Ionicons name="notifications-off-outline" size={48} color="#CBD5E1" />
               <Text style={styles.emptyTitle}>No notifications</Text>
               <Text style={styles.emptySubtitle}>
-                When players request to join your matches, they'll appear here
+                When players request to join your matches, they&apos;ll appear here
               </Text>
             </View>
           }

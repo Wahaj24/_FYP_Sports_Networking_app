@@ -1,4 +1,5 @@
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 export type ChatMessage = {
   id: string;
@@ -68,6 +69,14 @@ function directConversationId(userA: string, userB: string) {
 
 
 export async function getInboxUsers(search = "") {
+  const apiResponse = await apiRequest<SearchUser[]>(
+    `/api/chat/users?search=${encodeURIComponent(search)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -93,6 +102,14 @@ export async function getInboxUsers(search = "") {
 }
 
 export async function getDirectMessages(otherUserId: string) {
+  const apiResponse = await apiRequest<ChatMessage[]>(
+    `/api/chat/direct/${encodeURIComponent(otherUserId)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -116,6 +133,17 @@ export async function getDirectMessages(otherUserId: string) {
 }
 
 export async function sendDirectMessage(otherUserId: string, content: string) {
+  const apiResponse = await apiRequest<ChatMessage>(
+    `/api/chat/direct/${encodeURIComponent(otherUserId)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -184,6 +212,13 @@ export async function getOrCreateDirectRoom(otherUserId: string) {
 }
 
 export async function getMyChatRooms() {
+  const apiResponse = await apiRequest<ChatRoom[]>("/api/chat/rooms", {
+    method: "GET",
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -263,6 +298,14 @@ export async function getMyChatRooms() {
 }
 
 export async function getRoomMessages(roomId: string) {
+  const apiResponse = await apiRequest<RoomMessage[]>(
+    `/api/chat/rooms/${encodeURIComponent(roomId)}/messages`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   const { data, error } = await getSupabaseMessages(roomId);
   const mapped = (data ?? []).map((message) => ({
     id: message.id,
@@ -275,6 +318,17 @@ export async function getRoomMessages(roomId: string) {
 }
 
 export async function sendRoomMessage(roomId: string, content: string) {
+  const apiResponse = await apiRequest<RoomMessage>(
+    `/api/chat/rooms/${encodeURIComponent(roomId)}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -325,6 +379,14 @@ export async function getSupabaseMessages(conversationId: string) {
 }
 
 export async function markConversationRead(conversationId: string, userId: string) {
+  const apiResponse = await apiRequest<{ updated: boolean }>(
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/read`,
+    { method: "POST" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("messages")
     .update({ 
@@ -337,6 +399,14 @@ export async function markConversationRead(conversationId: string, userId: strin
 }
 
 export async function markMessageDelivered(messageId: string) {
+  const apiResponse = await apiRequest<{ id: string; is_delivered: boolean }>(
+    `/api/chat/messages/${encodeURIComponent(messageId)}/delivered`,
+    { method: "POST" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("messages")
     .update({ 
@@ -348,6 +418,14 @@ export async function markMessageDelivered(messageId: string) {
 }
 
 export async function markMessageSeen(messageId: string) {
+  const apiResponse = await apiRequest<{ id: string; is_read: boolean }>(
+    `/api/chat/messages/${encodeURIComponent(messageId)}/seen`,
+    { method: "POST" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("messages")
     .update({ 

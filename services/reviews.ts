@@ -1,4 +1,5 @@
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 export async function createReview(input: {
   matchId: string;
@@ -6,6 +7,14 @@ export async function createReview(input: {
   rating: number;
   feedback: string;
 }) {
+  const apiResponse = await apiRequest<any>("/api/reviews", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -25,6 +34,14 @@ export async function createReview(input: {
 }
 
 export async function getReviewsForUser(userId: string) {
+  const apiResponse = await apiRequest<any[]>(
+    `/api/users/${encodeURIComponent(userId)}/reviews`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   return supabase
     .from("reviews")
     .select("id, rating, feedback, created_at, reviewer_id")

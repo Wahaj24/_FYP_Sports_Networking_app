@@ -7,11 +7,11 @@
 ---
 
 ## 1. System Overview
-The Sports Matchmaking application has been successfully migrated from a legacy Node.js/Express architecture to a modern, serverless stack. This migration improves scalability, security, and reduces operational overhead.
+The Sports Matchmaking application primarily uses a modern, serverless stack and now includes an optional Node.js API layer for server-side logic. This keeps Supabase as the source of truth while enabling backend-specific workflows.
 
 ### Tech Stack
 - **Frontend:** React Native (Expo) with TypeScript
-- **Backend:** Supabase (Auth, Database, Realtime, Storage)
+- **Backend:** Supabase (Auth, Database, Realtime, Storage) + optional Node.js API
 - **AI Logic:** Supabase Edge Functions (Deno) + NVIDIA NIM API
 - **Navigation:** Expo Router
 

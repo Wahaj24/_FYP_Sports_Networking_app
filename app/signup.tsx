@@ -122,7 +122,7 @@ export default function Signup() {
       }
 
       Alert.alert("Success", "Location saved!");
-    } catch (err) {
+    } catch {
       Alert.alert("Error", "Could not fetch location.");
     } finally {
       setIsLocating(false);

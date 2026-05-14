@@ -6,6 +6,7 @@
  */
 
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 // ---------- Types ----------
 
@@ -80,6 +81,22 @@ export type MatchmakingResponse<T> = {
 export async function getRecommendedPlayers(
   filters: PlayerFilters = {}
 ): Promise<MatchmakingResponse<RecommendedPlayer>> {
+  const apiResponse = await apiRequest<MatchmakingResponse<RecommendedPlayer>>(
+    `/api/matchmaking/players${toQueryString({
+      sport: filters.sport,
+      city: filters.city,
+      skillLevel: filters.skillLevel,
+    })}`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    if (apiResponse.error || !apiResponse.data) {
+      return { recommendations: [], ai_enhanced: false };
+    }
+    return apiResponse.data;
+  }
+
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { recommendations: [], ai_enhanced: false };
 
@@ -169,6 +186,23 @@ export async function getRecommendedPlayers(
 export async function getRecommendedMatches(
   filters: MatchFilters = {}
 ): Promise<MatchmakingResponse<RecommendedMatch>> {
+  const apiResponse = await apiRequest<MatchmakingResponse<RecommendedMatch>>(
+    `/api/matchmaking/matches${toQueryString({
+      sport: filters.sport,
+      city: filters.city,
+      skillLevel: filters.skillLevel,
+      date: filters.date,
+    })}`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    if (apiResponse.error || !apiResponse.data) {
+      return { recommendations: [], ai_enhanced: false };
+    }
+    return apiResponse.data;
+  }
+
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { recommendations: [], ai_enhanced: false };
 
