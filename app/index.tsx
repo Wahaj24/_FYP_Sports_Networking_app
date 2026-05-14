@@ -52,12 +52,52 @@ export default function Login() {
     }
 
     setIsSubmitting(true);
-    const { error } = await signInWithEmail(email.trim(), password);
-    setIsSubmitting(false);
-
+    console.log("[Login] Attempting sign in for:", email.trim());
+    
+    const { data, error } = await signInWithEmail(email.trim(), password);
+    
     if (error) {
+      console.error("[Login] Supabase error:", error);
+      setIsSubmitting(false);
       setErrors({ form: error.message });
       return;
+    }
+
+    const user = data?.user;
+    if (!user) {
+      console.error("[Login] No user data returned after successful sign in");
+      setIsSubmitting(false);
+      setErrors({ form: "Authentication failed: No user data returned." });
+      return;
+    }
+
+    console.log("[Login] Success. Fetching profile for ID:", user.id);
+
+    // Verify profile exists and has role
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    setIsSubmitting(false);
+
+    if (profileError) {
+      console.error("[Login] Profile fetch error:", profileError);
+      setErrors({ form: "Database error fetching profile: " + profileError.message });
+      return;
+    }
+
+    if (!profile) {
+      console.error("[Login] Profile row missing for user:", user.id);
+      setErrors({ form: "Profile row missing. Please contact support." });
+      return;
+    }
+
+    console.log("[Login] Profile found. Role:", profile.role);
+    
+    if (!profile.role) {
+      console.warn("[Login] Role is missing in profile for user:", user.id);
     }
 
     router.replace("/(tabs)/home");

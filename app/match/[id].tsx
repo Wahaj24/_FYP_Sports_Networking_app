@@ -26,6 +26,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, FlatList, Image, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Participant = {
   user_id: string;
@@ -84,9 +85,8 @@ export default function MatchDetail() {
     }
   }, [id]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Single effect — depends on stable load reference which depends on id
+  useEffect(() => { load(); }, [load]);
 
   const isHost = match?.host_user_id === myUserId;
   const amAcceptedParticipant = participants.some((p) => p.user_id === myUserId);
@@ -197,6 +197,8 @@ export default function MatchDetail() {
     setFeedback("");
     Alert.alert("Review saved", "Player feedback has been recorded.");
   };
+
+  const insets = useSafeAreaInsets();
 
   if (!match) {
     return <View style={styles.center}><Text>Loading match...</Text></View>;
@@ -346,7 +348,7 @@ export default function MatchDetail() {
       {/* Invite Modal */}
       <Modal visible={showInviteModal} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 20) }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Recommend Players</Text>
               <TouchableOpacity onPress={() => setShowInviteModal(false)}>

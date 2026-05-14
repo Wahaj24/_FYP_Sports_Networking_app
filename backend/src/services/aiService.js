@@ -69,9 +69,11 @@ export async function explainWithAi({ supabase, systemInstruction, prompt, messa
 
   const provider = AI_PROVIDER || "supabase-edge";
 
+  console.log(`[AI] Requesting explanation using provider: ${provider}`);
   try {
     if (provider === "nvidia") {
       const text = await callNvidia({ systemInstruction, prompt, messages });
+      console.log(`[AI] NVIDIA response received (${text.length} chars)`);
       return { text, provider: "nvidia" };
     }
 
@@ -81,9 +83,10 @@ export async function explainWithAi({ supabase, systemInstruction, prompt, messa
       prompt,
       messages,
     });
-
+    console.log(`[AI] Supabase Edge response received (${text.length} chars)`);
     return { text, provider: "supabase-edge" };
   } catch (err) {
+    console.error(`[AI] ${provider} error:`, err.message);
     return { text: null, provider, error: err?.message || "AI request failed" };
   }
 }

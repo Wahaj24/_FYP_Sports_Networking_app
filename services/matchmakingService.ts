@@ -110,6 +110,7 @@ export async function getRecommendedPlayers(
   let query = supabase
     .from("profiles")
     .select("*")
+    .eq("role", "user") // Exclude vendors and admins from player matchmaking
     .neq("id", user.id)
     .limit(30);
 

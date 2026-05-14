@@ -1,0 +1,256 @@
+import { cancelBooking } from '@/services/venues';
+import { getVendorBookings } from '@/services/vendorService';
+import type { VenueBooking } from '@/services/venues';
+import { supabase } from '@/utils/supabase';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+
+type Filter = 'all' | 'today' | 'confirmed' | 'cancelled';
+
+function formatSlotTime(booking: VenueBooking): string {
+  const slot = (booking as any).slot;
+  if (slot?.date && slot?.start_time) {
+    const d = new Date(slot.date + 'T00:00:00');
+    const dateStr = d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+    const [h, m] = slot.start_time.split(':').map(Number);
+    const t = `${h % 12 || 12}:${m.toString().padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+    return `${dateStr} · ${t}`;
+  }
+  if (booking.starts_at) {
+    return new Date(booking.starts_at).toLocaleString('en-PK', {
+      weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+  }
+  return 'Unknown date';
+}
+
+function isToday(booking: VenueBooking): boolean {
+  const slot = (booking as any).slot;
+  const dateStr = slot?.date || booking.starts_at?.split('T')[0];
+  if (!dateStr) return false;
+  return dateStr === new Date().toISOString().split('T')[0];
+}
+
+const statusColors: Record<string, string> = {
+  confirmed: '#16A34A',
+  pending: '#D97706',
+  cancelled: '#EF4444',
+  completed: '#6366F1',
+};
+
+export default function VendorBookings() {
+  const router = useRouter();
+  const [bookings, setBookings] = useState<VenueBooking[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+
+  // ── Vendor-only guard ──
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) { router.replace('/'); return; }
+      supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .single()
+        .then(({ data: profile }) => {
+          if (!profile || profile.role !== 'vendor') {
+            console.warn('[VendorBookings] Access denied — not a vendor');
+            router.replace('/(tabs)/home' as any);
+          }
+        });
+    });
+  }, []);
+
+  const load = async () => {
+    try {
+      setLoading(true);
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) return;
+      const data = await getVendorBookings(user.id);
+      setBookings(data || []);
+    } catch (err) {
+      console.error("[VendorBookings] Load error:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+  const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+
+  const handleCancel = (bookingId: string) => {
+    Alert.alert('Cancel Booking', 'Cancel this booking and free the slot?', [
+      { text: 'No', style: 'cancel' },
+      {
+        text: 'Yes, Cancel',
+        style: 'destructive',
+        onPress: async () => {
+          const result = await cancelBooking(bookingId);
+          if (result.success) { load(); Alert.alert('Cancelled', 'Booking cancelled.'); }
+          else Alert.alert('Error', result.error || 'Could not cancel.');
+        },
+      },
+    ]);
+  };
+
+  const filtered = bookings.filter((b) => {
+    if (filter === 'today') return isToday(b) && b.status !== 'cancelled';
+    if (filter === 'confirmed') return b.status === 'confirmed';
+    if (filter === 'cancelled') return b.status === 'cancelled';
+    return true;
+  });
+
+  const FILTERS: { key: Filter; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'today', label: 'Today' },
+    { key: 'confirmed', label: 'Confirmed' },
+    { key: 'cancelled', label: 'Cancelled' },
+  ];
+
+  return (
+    <View style={styles.screen}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>All Bookings</Text>
+        <View style={{ width: 22 }} />
+      </View>
+
+      {/* Filter chips */}
+      <View style={styles.filterRow}>
+        {FILTERS.map((f) => (
+          <TouchableOpacity
+            key={f.key}
+            style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+            onPress={() => setFilter(f.key)}
+          >
+            <Text style={[styles.filterChipText, filter === f.key && styles.filterChipTextActive]}>
+              {f.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#16A34A" />
+          <Text style={styles.loadingText}>Loading bookings...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(b) => b.id}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#16A34A']} />}
+          renderItem={({ item }) => {
+            const venue = (item as any).venue;
+            const user = (item as any).user;
+            return (
+              <View style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View style={styles.cardLeft}>
+                    <Text style={styles.venueName} numberOfLines={1}>{venue?.name || 'Venue'}</Text>
+                    <Text style={styles.slotTime}>{formatSlotTime(item)}</Text>
+                    <View style={styles.userRow}>
+                      <Ionicons name="person-outline" size={13} color="#64748B" />
+                      <Text style={styles.userName}>{user?.full_name || 'User'}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.cardRight}>
+                    <View style={[styles.statusBadge, { backgroundColor: statusColors[item.status] || '#64748B' }]}>
+                      <Text style={styles.statusText}>{item.status}</Text>
+                    </View>
+                    <Text style={styles.priceText}>Rs {Number(item.total_price || 0).toLocaleString()}</Text>
+                  </View>
+                </View>
+
+                {/* Cancel button for confirmed bookings */}
+                {item.status === 'confirmed' && (
+                  <TouchableOpacity style={styles.cancelBtn} onPress={() => handleCancel(item.id)}>
+                    <Ionicons name="close-circle-outline" size={14} color="#EF4444" />
+                    <Text style={styles.cancelBtnText}>Cancel Booking</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyIcon}>📋</Text>
+              <Text style={styles.emptyTitle}>No bookings found</Text>
+              <Text style={styles.emptySub}>Bookings will appear here when users book your slots.</Text>
+            </View>
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#F0FDF4' },
+  header: {
+    backgroundColor: '#16A34A', paddingTop: 50, paddingBottom: 16,
+    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+
+  filterRow: {
+    flexDirection: 'row', padding: 12, gap: 8, backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+  },
+  filterChip: {
+    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18,
+    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  filterChipActive: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+  filterChipText: { fontSize: 12, color: '#475569', fontWeight: '600' },
+  filterChipTextActive: { color: '#FFFFFF' },
+
+  listContent: { padding: 16, paddingBottom: 40 },
+
+  card: {
+    backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: 10,
+    padding: 14, borderWidth: 1, borderColor: '#E2E8F0', elevation: 1,
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  cardLeft: { flex: 1 },
+  cardRight: { alignItems: 'flex-end', gap: 6 },
+  venueName: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
+  slotTime: { fontSize: 13, color: '#64748B', marginBottom: 4 },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  userName: { fontSize: 12, color: '#64748B' },
+  statusBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
+  statusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  priceText: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+
+  cancelBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10,
+    paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8,
+    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', alignSelf: 'flex-start',
+  },
+  cancelBtnText: { color: '#EF4444', fontSize: 12, fontWeight: '700' },
+
+  loadingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 60 },
+  loadingText: { color: '#64748B', fontSize: 14 },
+  emptyBox: { alignItems: 'center', paddingTop: 60 },
+  emptyIcon: { fontSize: 48, marginBottom: 12 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  emptySub: { fontSize: 13, color: '#64748B', marginTop: 4, textAlign: 'center' },
+});
