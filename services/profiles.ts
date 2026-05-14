@@ -1,4 +1,5 @@
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 export type ProfileUpdate = {
   full_name: string;
@@ -12,6 +13,11 @@ export type ProfileUpdate = {
 };
 
 export async function getCurrentProfile() {
+  const apiResponse = await apiRequest<any>("/api/profile/me", { method: "GET" });
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -29,6 +35,14 @@ export async function getCurrentProfile() {
 }
 
 export async function updateCurrentProfile(input: ProfileUpdate) {
+  const apiResponse = await apiRequest<any>("/api/profile/me", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -47,6 +61,14 @@ export async function updateCurrentProfile(input: ProfileUpdate) {
 }
 
 export async function getDiscoverProfiles(activeCategory: string) {
+  const apiResponse = await apiRequest<any[]>(
+    `/api/profiles/discover?category=${encodeURIComponent(activeCategory)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -69,6 +91,14 @@ export async function getDiscoverProfiles(activeCategory: string) {
 }
 
 export async function getDiscoverProfilesWithScores(activeCategory: string) {
+  const apiResponse = await apiRequest<{ profiles: any[] }>(
+    `/api/profiles/discover-scores?category=${encodeURIComponent(activeCategory)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data?.profiles ?? [], error: apiResponse.error };
+  }
+
   const [{ data: currentProfile }, { data, error }] = await Promise.all([
     getCurrentProfile(),
     getDiscoverProfiles(activeCategory),
@@ -121,6 +151,13 @@ export async function getDiscoverProfilesWithScores(activeCategory: string) {
 }
 
 export async function getProfileStats() {
+  const apiResponse = await apiRequest<any>("/api/profile/stats", {
+    method: "GET",
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();

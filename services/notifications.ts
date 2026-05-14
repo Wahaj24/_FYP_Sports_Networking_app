@@ -1,4 +1,5 @@
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 export type AppNotification = {
   id: string;
@@ -12,6 +13,13 @@ export type AppNotification = {
 };
 
 export async function getMyNotifications() {
+  const apiResponse = await apiRequest<AppNotification[]>("/api/notifications", {
+    method: "GET",
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { data: [], error: new Error("Not logged in") };
 
@@ -24,6 +32,14 @@ export async function getMyNotifications() {
 }
 
 export async function markAsRead(id: string) {
+  const apiResponse = await apiRequest<AppNotification>(
+    `/api/notifications/${encodeURIComponent(id)}/read`,
+    { method: "POST" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("notifications")
     .update({ is_read: true })
@@ -31,6 +47,14 @@ export async function markAsRead(id: string) {
 }
 
 export async function markAllAsRead() {
+  const apiResponse = await apiRequest<{ updated: boolean }>(
+    "/api/notifications/read-all",
+    { method: "POST" }
+  );
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: new Error("Not logged in") };
 

@@ -68,7 +68,7 @@ export default function RoomChatScreen() {
     const content = input.trim();
     setInput("");
     try {
-      const { data, error } = await sendRoomMessage(id, content);
+      const { error } = await sendRoomMessage(id, content);
       if (error) throw error;
     } catch (err: any) {
       console.error("Failed to send message", err);

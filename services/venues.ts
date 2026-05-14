@@ -1,4 +1,5 @@
 import { supabase } from '@/utils/supabase';
+import { apiRequest } from '@/services/apiClient';
 
 export interface Venue {
   id: string;
@@ -35,6 +36,12 @@ export interface VenueBookingInput {
 
 // Get all venues
 export async function getVenues(): Promise<Venue[]> {
+  const apiResponse = await apiRequest<Venue[]>("/api/venues", { method: "GET" });
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -50,6 +57,17 @@ export async function getVenues(): Promise<Venue[]> {
 
 // Get venue by ID
 export async function getVenueById(id: string): Promise<Venue | null> {
+  const apiResponse = await apiRequest<Venue>(
+    `/api/venues/${encodeURIComponent(id)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) {
+      return null;
+    }
+    return apiResponse.data || null;
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -66,6 +84,15 @@ export async function getVenueById(id: string): Promise<Venue | null> {
 
 // Search venues by sport
 export async function searchVenuesBySport(sport: string): Promise<Venue[]> {
+  const apiResponse = await apiRequest<Venue[]>(
+    `/api/venues/search?sport=${encodeURIComponent(sport)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -82,6 +109,15 @@ export async function searchVenuesBySport(sport: string): Promise<Venue[]> {
 
 // Search venues by city
 export async function searchVenuesByCity(city: string): Promise<Venue[]> {
+  const apiResponse = await apiRequest<Venue[]>(
+    `/api/venues/search?city=${encodeURIComponent(city)}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -98,6 +134,22 @@ export async function searchVenuesByCity(city: string): Promise<Venue[]> {
 
 // Search venues with multiple filters
 export async function searchVenues(filters: VenueSearchFilters): Promise<Venue[]> {
+  const params: string[] = [];
+  if (filters.sport) params.push(`sport=${encodeURIComponent(filters.sport)}`);
+  if (filters.city) params.push(`city=${encodeURIComponent(filters.city)}`);
+  if (filters.minRating !== undefined) {
+    params.push(`minRating=${encodeURIComponent(String(filters.minRating))}`);
+  }
+
+  const apiResponse = await apiRequest<Venue[]>(
+    `/api/venues/search${params.length ? `?${params.join("&")}` : ""}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   let query = supabase.from('venues').select('*');
 
   if (filters.sport) {
@@ -128,6 +180,19 @@ export async function getVenuesNearLocation(
   longitude: number,
   radiusKm: number = 10
 ): Promise<Venue[]> {
+  const query = `latitude=${encodeURIComponent(String(latitude))}&longitude=${encodeURIComponent(
+    String(longitude)
+  )}&radiusKm=${encodeURIComponent(String(radiusKm))}`;
+
+  const apiResponse = await apiRequest<Venue[]>(
+    `/api/venues/near?${query}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -167,6 +232,15 @@ function toRad(degrees: number): number {
 
 // Get popular venues by rating
 export async function getPopularVenues(limit: number = 10): Promise<Venue[]> {
+  const apiResponse = await apiRequest<Venue[]>(
+    `/api/venues/popular?limit=${encodeURIComponent(String(limit))}`,
+    { method: "GET" }
+  );
+  if (apiResponse) {
+    if (apiResponse.error) throw apiResponse.error;
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('*')
@@ -183,6 +257,14 @@ export async function getPopularVenues(limit: number = 10): Promise<Venue[]> {
 
 // Get all unique sports available at venues
 export async function getAllAvailableSports(): Promise<string[]> {
+  const apiResponse = await apiRequest<string[]>("/api/venues/sports", {
+    method: "GET",
+  });
+  if (apiResponse) {
+    if (apiResponse.error) return [];
+    return apiResponse.data || [];
+  }
+
   const { data, error } = await supabase
     .from('venues')
     .select('sports');
@@ -203,6 +285,14 @@ export async function getAllAvailableSports(): Promise<string[]> {
 }
 
 export async function createVenueBooking(input: VenueBookingInput) {
+  const apiResponse = await apiRequest<any>("/api/venue-bookings", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -243,6 +333,13 @@ export async function createVenueBooking(input: VenueBookingInput) {
 }
 
 export async function getMyVenueBookings() {
+  const apiResponse = await apiRequest<any[]>("/api/venue-bookings", {
+    method: "GET",
+  });
+  if (apiResponse) {
+    return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
   return supabase
     .from('venue_bookings')
     .select('id, venue_id, match_id, starts_at, duration_minutes, status, created_at')

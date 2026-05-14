@@ -1,4 +1,5 @@
 import { supabase } from "@/utils/supabase";
+import { apiRequest } from "@/services/apiClient";
 
 export type MatchInput = {
   sport: string;
@@ -23,6 +24,22 @@ export type MatchRow = {
 };
 
 export async function createMatch(input: MatchInput) {
+  const apiResponse = await apiRequest<MatchRow>("/api/matches", {
+    method: "POST",
+    body: JSON.stringify({
+      sport: input.sport,
+      level: input.level,
+      location: input.location,
+      scheduledAt: input.scheduledAt,
+      maxPlayers: input.maxPlayers,
+      venueId: input.venueId ?? null,
+    }),
+  });
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -85,6 +102,15 @@ export async function createMatch(input: MatchInput) {
 }
 
 export async function getUpcomingMatches(limit = 8) {
+  const apiResponse = await apiRequest<MatchRow[]>(
+    `/api/matches/upcoming?limit=${encodeURIComponent(String(limit))}`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("matches")
     .select("id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id")
@@ -94,6 +120,15 @@ export async function getUpcomingMatches(limit = 8) {
 }
 
 export async function getMatchById(matchId: string) {
+  const apiResponse = await apiRequest<MatchRow>(
+    `/api/matches/${encodeURIComponent(matchId)}`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("matches")
     .select("id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id")
@@ -102,6 +137,15 @@ export async function getMatchById(matchId: string) {
 }
 
 export async function getMatchParticipants(matchId: string) {
+  const apiResponse = await apiRequest<any[]>(
+    `/api/matches/${encodeURIComponent(matchId)}/participants`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("match_participants")
     .select("id, match_id, user_id, role, status, profiles(id, full_name, avatar_url, rating, skill_level)")
@@ -111,6 +155,15 @@ export async function getMatchParticipants(matchId: string) {
 }
 
 export async function requestToJoinMatch(matchId: string) {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/requests`,
+    { method: "POST" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -145,6 +198,15 @@ export async function requestToJoinMatch(matchId: string) {
 }
 
 export async function getMatchRequests(matchId: string) {
+  const apiResponse = await apiRequest<any[]>(
+    `/api/matches/${encodeURIComponent(matchId)}/requests`,
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase
     .from("match_requests")
     .select("*, profiles(id, full_name, avatar_url, rating, skill_level)")
@@ -153,6 +215,18 @@ export async function getMatchRequests(matchId: string) {
 }
 
 export async function respondToJoinRequest(matchId: string, requestId: string, status: "accepted" | "rejected") {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/requests/${encodeURIComponent(requestId)}/respond`,
+    {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const { data: request, error: requestError } = await supabase
     .from("match_requests")
     .update({ status })
@@ -188,6 +262,15 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
 }
 
 export async function leaveMatch(matchId: string) {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/leave`,
+    { method: "POST" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -217,10 +300,34 @@ export async function leaveMatch(matchId: string) {
 }
 
 export async function updateMatchStatus(matchId: string, status: "cancelled" | "completed") {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   return supabase.from("matches").update({ status }).eq("id", matchId);
 }
 
 export async function createInvitation(matchId: string, receiverId: string) {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/invites`,
+    {
+      method: "POST",
+      body: JSON.stringify({ receiverId }),
+    }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
     error: authError,
@@ -239,6 +346,14 @@ export async function createInvitation(matchId: string, receiverId: string) {
 }
 
 export async function getMyInvites() {
+  const apiResponse = await apiRequest<any[]>("/api/matches/invites", {
+    method: "GET",
+  });
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -254,6 +369,15 @@ export async function getMyInvites() {
 }
 
 export async function getMyHostedMatchesCount() {
+  const apiResponse = await apiRequest<{ hosted: number }>(
+    "/api/matches/stats/dashboard",
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { count: apiResponse.data?.hosted ?? 0, error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -269,6 +393,15 @@ export async function getMyHostedMatchesCount() {
 }
 
 export async function getMyDashboardStats() {
+  const apiResponse = await apiRequest<{ hosted: number; joined: number; upcoming: number }>(
+    "/api/matches/stats/dashboard",
+    { method: "GET" }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data ?? { hosted: 0, joined: 0, upcoming: 0 }, error: apiResponse.error };
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -303,6 +436,18 @@ export async function invitePlayer(matchId: string, userId: string) {
 }
 
 export async function respondToInvite(matchId: string, inviteId: string, status: "accepted" | "rejected") {
+  const apiResponse = await apiRequest<any>(
+    `/api/matches/${encodeURIComponent(matchId)}/invites/${encodeURIComponent(inviteId)}/respond`,
+    {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }
+  );
+
+  if (apiResponse) {
+    return { data: apiResponse.data, error: apiResponse.error };
+  }
+
   const { data: invite, error: inviteError } = await supabase
     .from("match_invites")
     .update({ status })

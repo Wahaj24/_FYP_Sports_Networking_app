@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/services/auth";
 import { supabase } from "@/utils/supabase";
 import * as Location from "expo-location";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -66,7 +66,7 @@ export default function Onboarding() {
       }
 
       Alert.alert("Success", "Location saved!");
-    } catch (err) {
+    } catch {
       Alert.alert("Error", "Could not fetch location.");
     } finally {
       setIsLocating(false);
@@ -192,7 +192,7 @@ export default function Onboarding() {
         {isSubmitting ? (
           <ActivityIndicator color="#FFFFFF" />
         ) : (
-          <Text style={styles.btnText}>Let's Go!</Text>
+          <Text style={styles.btnText}>Let&apos;s Go!</Text>
         )}
       </TouchableOpacity>
     </ScrollView>
