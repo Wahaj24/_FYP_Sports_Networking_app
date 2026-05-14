@@ -12,12 +12,37 @@ export type ProfileUpdate = {
   avatar_url: string;
 };
 
+function normalizeProfile(profile: any, user: any) {
+  const userMeta = user?.user_metadata ?? {};
+  const fallbackFullName = userMeta.full_name || user?.email || "Player";
+
+  return {
+    ...profile,
+    id: profile?.id || user?.id,
+    full_name: profile?.full_name || fallbackFullName,
+    username: profile?.username || userMeta.username || undefined,
+    email: profile?.email || user?.email || undefined,
+    city: profile?.city || userMeta.city || undefined,
+    favorite_sport: profile?.favorite_sport || userMeta.favorite_sport || undefined,
+    skill_level: profile?.skill_level || userMeta.skill_level || undefined,
+    bio: profile?.bio || undefined,
+    avatar_url: profile?.avatar_url || undefined,
+    rating: profile?.rating ?? 4.5,
+    total_matches: profile?.total_matches ?? 0,
+    wins: profile?.wins ?? 0,
+  };
+}
+
 export async function getCurrentProfile() {
   const apiResponse = await apiRequest<any>("/api/profile/me", { method: "GET" });
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
+  if (apiResponse && !apiResponse.error && apiResponse.data) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return { data: normalizeProfile(apiResponse.data, user), error: null };
   }
 
+  // If the API request fails or returns no profile row, still try the auth-based profile lookup.
   const {
     data: { user },
     error: authError,
@@ -27,11 +52,20 @@ export async function getCurrentProfile() {
     return { data: null, error: authError ?? new Error("No authenticated user") };
   }
 
-  return supabase
+  const { data: profileData, error: profileError } = await supabase
     .from("profiles")
     .select("id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins")
     .eq("id", user.id)
     .maybeSingle();
+
+  if (!profileData) {
+    console.warn("Profile row not found for user", user.id);
+  }
+
+  return {
+    data: normalizeProfile(profileData ?? null, user),
+    error: profileError ?? null,
+  };
 }
 
 export async function updateCurrentProfile(input: ProfileUpdate) {
