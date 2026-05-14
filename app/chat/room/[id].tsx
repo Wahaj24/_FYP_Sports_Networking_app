@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function RoomChatScreen() {
   const router = useRouter();
@@ -76,6 +77,8 @@ export default function RoomChatScreen() {
     }
   };
 
+  const insets = useSafeAreaInsets();
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -99,7 +102,7 @@ export default function RoomChatScreen() {
         }}
       />
 
-      <View style={styles.inputBar}>
+      <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
         <TextInput
           placeholder="Type a message"
           value={input}

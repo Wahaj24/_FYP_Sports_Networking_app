@@ -1,8 +1,10 @@
 import { getUpcomingMatches } from "@/services/matches";
+import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -12,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import VendorDashboard from "../vendor/dashboard";
 
 const quickActions = [
   {
@@ -48,18 +51,18 @@ const quickActions = [
   },
   {
     id: "5",
-    title: "Venues",
-    subtitle: "Find sports facilities",
+    title: "Book Venue",
+    subtitle: "Find & book sports courts",
     icon: "location-outline",
     route: "/venues",
     accent: "#EC4899",
   },
   {
     id: "6",
-    title: "Match Activity",
-    subtitle: "History & pending requests",
-    icon: "analytics-outline",
-    route: "/match-activity",
+    title: "My Bookings",
+    subtitle: "View & cancel bookings",
+    icon: "receipt-outline",
+    route: "/my-bookings",
     accent: "#8B5CF6",
   },
 ];
@@ -135,6 +138,8 @@ const bodyFont = Platform.select({
 
 export default function Home() {
   const router = useRouter();
+  const [role, setRole] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const { width } = useWindowDimensions();
   const isDesktop = width >= 980;
@@ -144,27 +149,70 @@ export default function Home() {
     Array.from({ length: 6 }, () => new Animated.Value(0))
   ).current;
 
-  useEffect(() => {
-    Animated.stagger(
-      85,
-      sectionAnimations.map((value) =>
-        Animated.timing(value, {
-          toValue: 1,
-          duration: 460,
-          useNativeDriver: true,
-        })
-      )
-    ).start();
-  }, [sectionAnimations]);
+  // Optimized initialization: Parallelize user, profile, and initial matches fetch
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const init = async () => {
+        try {
+          // 1. Get user session (fastest)
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user || !active) return;
 
-  useEffect(() => {
-    const loadMatches = async () => {
-      const { data } = await getUpcomingMatches(4);
-      setLiveMatches((data as LiveMatch[]) ?? []);
-    };
+          // 2. Parallel fetch profile and matches
+          // We fetch matches assuming player role first to save time; vendors will redirect anyway
+          const [profileRes, matchesRes] = await Promise.all([
+            supabase.from('profiles').select('role').eq('id', user.id).single(),
+            getUpcomingMatches(4)
+          ]);
 
-    loadMatches();
-  }, []);
+          if (!active) return;
+
+          const userRole = profileRes.data?.role || 'user';
+          setRole(userRole);
+
+          if (userRole !== 'vendor') {
+            setLiveMatches((matchesRes.data as LiveMatch[]) ?? []);
+          }
+        } catch (err) {
+          console.error("[Home] Init error:", err);
+          if (active) setRole('user');
+        } finally {
+          if (active) setLoading(false);
+        }
+      };
+
+      init();
+      return () => { active = false; };
+    }, [])
+  );
+
+  // Trigger animations when loading finishes
+  useEffect(() => {
+    if (!loading) {
+      Animated.stagger(100, 
+        sectionAnimations.map(anim => 
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+          })
+        )
+      ).start();
+    }
+  }, [loading, sectionAnimations]);
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F0FDF4' }}>
+        <ActivityIndicator size="large" color="#16A34A" />
+      </View>
+    );
+  }
+
+  if (role === 'vendor') {
+    return <VendorDashboard />;
+  }
 
   const animatedSectionStyle = (index: number) => ({
     opacity: sectionAnimations[index],
@@ -326,7 +374,7 @@ export default function Home() {
                 styles.venueItem,
                 pressed && styles.quickCardPressed,
               ]}
-              onPress={() => router.push("/(tabs)/discover")}
+              onPress={() => router.push('/venues' as any)}
             >
               <View style={styles.venueMarker}>
                 <Ionicons name="location" size={14} color="#0F766E" />

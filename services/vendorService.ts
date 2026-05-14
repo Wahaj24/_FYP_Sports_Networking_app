@@ -1,0 +1,324 @@
+import { supabase } from '@/utils/supabase';
+import type { Venue, VenueBooking, VenueSlot } from './venues';
+
+// ================================================================
+// VENDOR VENUE QUERIES
+// ================================================================
+
+/** Get all venues owned by the currently logged-in vendor */
+export async function getMyVenues(): Promise<Venue[]> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) return [];
+
+  const { data, error } = await supabase
+    .from('venues')
+    .select('*')
+    .eq('vendor_id', user.id)
+    .order('name', { ascending: true });
+
+  if (error) {
+    console.error('Error fetching vendor venues:', error);
+    return [];
+  }
+  return data || [];
+}
+
+export type VenueInput = {
+  name: string;
+  address: string;
+  city: string;
+  phone: string;
+  sports: string[];
+  price_per_hour: number;
+  open_time: string;   // "HH:MM:00"
+  close_time: string;  // "HH:MM:00"
+  surface_type: string;
+  capacity: number;
+};
+
+/** Create a new venue owned by the current vendor */
+export async function createVenue(
+  input: VenueInput
+): Promise<{ data: Venue | null; error: string | null }> {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { data: null, error: 'Not authenticated' };
+
+  const { data, error } = await supabase
+    .from('venues')
+    .insert({ ...input, vendor_id: user.id })
+    .select('*')
+    .single();
+
+  if (error) {
+    console.error('[createVenue] error:', error);
+    return { data: null, error: error.message };
+  }
+  return { data, error: null };
+}
+
+/** Update an existing venue owned by the current vendor */
+export async function updateVenue(
+  venueId: string,
+  input: Partial<VenueInput>
+): Promise<{ data: Venue | null; error: string | null }> {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { data: null, error: 'Not authenticated' };
+
+  const { data, error } = await supabase
+    .from('venues')
+    .update(input)
+    .eq('id', venueId)
+    .eq('vendor_id', user.id) // extra safety: can only edit own venues
+    .select('*')
+    .single();
+
+  if (error) {
+    console.error('[updateVenue] error:', error);
+    return { data: null, error: error.message };
+  }
+  return { data, error: null };
+}
+
+/** Get vendor dashboard stats */
+export async function getVendorStats(vendorId: string): Promise<{
+  totalVenues: number;
+  todayBookings: number;
+  totalBookings: number;
+  totalRevenue: number;
+}> {
+  const today = new Date().toISOString().split('T')[0];
+
+  const [venuesResult, todayResult, totalResult] = await Promise.all([
+    supabase
+      .from('venues')
+      .select('id', { count: 'exact', head: true })
+      .eq('vendor_id', vendorId),
+
+    supabase
+      .from('venue_bookings')
+      .select('id', { count: 'exact', head: true })
+      .in(
+        'venue_id',
+        (
+          await supabase
+            .from('venues')
+            .select('id')
+            .eq('vendor_id', vendorId)
+        ).data?.map((v: { id: string }) => v.id) || []
+      )
+      .gte('starts_at', today)
+      .lt('starts_at', `${today}T23:59:59`)
+      .neq('status', 'cancelled'),
+
+    supabase
+      .from('venue_bookings')
+      .select('id, total_price, status')
+      .in(
+        'venue_id',
+        (
+          await supabase
+            .from('venues')
+            .select('id')
+            .eq('vendor_id', vendorId)
+        ).data?.map((v: { id: string }) => v.id) || []
+      )
+      .neq('status', 'cancelled'),
+  ]);
+
+  const totalRevenue = ((totalResult.data || []) as { total_price?: number; status: string }[])
+    .reduce((sum, b) => sum + Number(b.total_price || 0), 0);
+
+  return {
+    totalVenues: venuesResult.count || 0,
+    todayBookings: todayResult.count || 0,
+    totalBookings: totalResult.data?.length || 0,
+    totalRevenue,
+  };
+}
+
+// ================================================================
+// SLOT MANAGEMENT
+// ================================================================
+
+/** Get all slots for a venue on a date, for the vendor view */
+export async function getVendorSlots(
+  venueId: string,
+  date: string
+): Promise<(VenueSlot & { booking?: VenueBooking & { user?: { full_name: string; avatar_url?: string } } })[]> {
+  const { data, error } = await supabase
+    .from('venue_slots')
+    .select(`
+      *,
+      booking:venue_bookings(
+        id, status, total_price, user_id,
+        user:profiles(full_name, avatar_url)
+      )
+    `)
+    .eq('venue_id', venueId)
+    .eq('date', date)
+    .order('start_time', { ascending: true });
+
+  if (error) {
+    console.error('Error fetching vendor slots:', error);
+    return [];
+  }
+
+  // Supabase may return booking as an array (1-to-many) or a single object (1-to-1 via FK).
+  // Handle both shapes safely.
+  return (data || []).map((slot: any) => {
+    const raw = slot.booking;
+    let activeBooking: any;
+
+    if (Array.isArray(raw)) {
+      // 1-to-many: pick the first non-cancelled booking
+      activeBooking = raw.find((b: any) => b.status !== 'cancelled') || undefined;
+    } else if (raw && typeof raw === 'object') {
+      // 1-to-1 object: use directly if not cancelled
+      activeBooking = raw.status !== 'cancelled' ? raw : undefined;
+    } else {
+      activeBooking = undefined;
+    }
+
+    return { ...slot, booking: activeBooking };
+  });
+}
+
+/** Block or unblock a slot (vendor only) */
+export async function toggleSlot(
+  slotId: string,
+  action: 'block' | 'unblock'
+): Promise<{ success: boolean; new_status?: string; error?: string }> {
+  const { data, error } = await supabase.rpc('vendor_toggle_slot', {
+    p_slot_id: slotId,
+    p_action: action,
+  });
+
+  if (error) {
+    console.error('toggleSlot RPC error:', error);
+    return { success: false, error: error.message };
+  }
+
+  return data as any;
+}
+
+/**
+ * Generate 1-hour slots between a venue's open_time and close_time for a given date.
+ * Skips slots that already exist (idempotent).
+ */
+export async function generateDailySlots(
+  venue: Venue,
+  date: string
+): Promise<{ created: number; skipped: number; error?: string }> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { created: 0, skipped: 0, error: 'not_authenticated' };
+
+  const openHour = parseInt(venue.open_time?.split(':')[0] || '8', 10);
+  const closeHour = parseInt(venue.close_time?.split(':')[0] || '22', 10);
+
+  const slots = [];
+  for (let h = openHour; h < closeHour; h++) {
+    const startH = h.toString().padStart(2, '0');
+    const endH = (h + 1).toString().padStart(2, '0');
+    slots.push({
+      venue_id: venue.id,
+      date,
+      start_time: `${startH}:00:00`,
+      end_time: `${endH}:00:00`,
+      status: 'available' as const,
+      created_by: user.id,
+    });
+  }
+
+  const { data, error } = await supabase
+    .from('venue_slots')
+    .upsert(slots, { onConflict: 'venue_id,date,start_time', ignoreDuplicates: true })
+    .select('id');
+
+  if (error) {
+    console.error('generateDailySlots error:', error);
+    return { created: 0, skipped: slots.length, error: error.message };
+  }
+
+  const created = data?.length || 0;
+  return { created, skipped: slots.length - created };
+}
+
+// ================================================================
+// VENDOR BOOKINGS
+// ================================================================
+
+/** Get all bookings for the vendor's venues */
+export async function getVendorBookings(vendorId: string): Promise<VenueBooking[]> {
+  // First get vendor venue IDs
+  const { data: venueData } = await supabase
+    .from('venues')
+    .select('id')
+    .eq('vendor_id', vendorId);
+
+  if (!venueData || venueData.length === 0) return [];
+
+  const venueIds = venueData.map((v: { id: string }) => v.id);
+
+  const { data, error } = await supabase
+    .from('venue_bookings')
+    .select(`
+      *,
+      venue:venues(name, address, photos),
+      slot:venue_slots(date, start_time, end_time),
+      user:profiles(full_name, avatar_url)
+    `)
+    .in('venue_id', venueIds)
+    .order('starts_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching vendor bookings:', error);
+    return [];
+  }
+
+  return (data || []) as VenueBooking[];
+}
+
+// ================================================================
+// REALTIME — VENDOR SUBSCRIPTIONS
+// ================================================================
+
+/** Subscribe to all booking/slot changes for a vendor's venues */
+export function subscribeToVendorSlots(
+  venueId: string,
+  date: string,
+  onUpdate: () => void
+): () => void {
+  const channel = supabase
+    .channel(`vendor_slots:${venueId}:${date}-${Math.random().toString(36).substring(7)}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'venue_slots',
+        filter: `venue_id=eq.${venueId}`,
+      },
+      onUpdate
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'venue_bookings',
+      },
+      onUpdate
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

@@ -88,6 +88,7 @@ export async function getInboxUsers(search = "") {
   let query = supabase
     .from("profiles")
     .select("id, full_name, username, avatar_url, city, favorite_sport, skill_level")
+    .eq("role", "user") // Exclude vendors and admins from chat user search
     .neq("id", user.id)
     .order("full_name", { ascending: true })
     .limit(100);

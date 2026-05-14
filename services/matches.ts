@@ -14,6 +14,8 @@ export type MatchRow = {
   id: string;
   host_user_id: string;
   venue_id: string | null;
+  venue_slot_id: string | null;
+  venue_booking_id: string | null;
   sport: string;
   level: string | null;
   location: string;
@@ -21,7 +23,32 @@ export type MatchRow = {
   max_players: number;
   current_players: number;
   status: "open" | "full" | "cancelled" | "completed";
+  title?: string | null;
+  description?: string | null;
 };
+
+// ── New: venue-slot-linked match creation ──────────────────────────────────
+export type CreateMatchWithVenueSlotInput = {
+  slotId: string;
+  sport: string;
+  level: string;
+  maxPlayers: number;
+  title?: string;
+  description?: string;
+};
+
+export type CreateMatchWithVenueSlotResult = {
+  success: boolean;
+  match_id?: string;
+  booking_id?: string;
+  total_price?: number;
+  venue_name?: string;
+  location?: string;
+  scheduled_at?: string;
+  error?: string;
+  status?: string;
+};
+// ──────────────────────────────────────────────────────────────────────────
 
 export async function createMatch(input: MatchInput) {
   const apiResponse = await apiRequest<MatchRow>("/api/matches", {
@@ -102,21 +129,26 @@ export async function createMatch(input: MatchInput) {
 }
 
 export async function getUpcomingMatches(limit = 8) {
-  const apiResponse = await apiRequest<MatchRow[]>(
-    `/api/matches/upcoming?limit=${encodeURIComponent(String(limit))}`,
-    { method: "GET" }
-  );
-
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
-  return supabase
+  // Directly use Supabase for fast, reliable match discovery as requested
+  const { data, error } = await supabase
     .from("matches")
     .select("id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id")
     .gte("scheduled_at", new Date().toISOString())
     .order("scheduled_at", { ascending: true })
     .limit(limit);
+
+  if (data) return { data, error: null };
+
+  // Fallback to API only if Supabase fails or returned nothing (optional)
+  const apiResponse = await apiRequest<MatchRow[]>(
+    `/api/matches/upcoming?limit=${encodeURIComponent(String(limit))}`,
+    { method: "GET" }
+  );
+
+  return {
+    data: apiResponse?.data ?? [],
+    error: error || apiResponse?.error || null
+  };
 }
 
 export async function getMatchById(matchId: string) {
@@ -480,4 +512,27 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
   }
 
   return { data: invite, error: null };
+}
+
+// ── Create match + book venue slot in one atomic RPC call ──────────────────
+export async function createMatchWithVenueSlot(
+  input: CreateMatchWithVenueSlotInput
+): Promise<CreateMatchWithVenueSlotResult> {
+  const { data, error } = await supabase.rpc('create_match_with_venue_slot', {
+    p_slot_id:     input.slotId,
+    p_sport:       input.sport,
+    p_level:       input.level,
+    p_max_players: input.maxPlayers,
+    p_title:       input.title ?? null,
+    p_description: input.description ?? null,
+  });
+
+  if (error) {
+    console.error('[createMatchWithVenueSlot] RPC error:', error);
+    // DB unique constraint fallback (slot was concurrently booked)
+    if (error.code === '23505') return { success: false, error: 'slot_not_available' };
+    return { success: false, error: error.message };
+  }
+
+  return (data ?? { success: false, error: 'no_response' }) as CreateMatchWithVenueSlotResult;
 }
