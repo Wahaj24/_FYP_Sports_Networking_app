@@ -1,201 +1,103 @@
-# TODO — Do Later (Matchmaking & Auth Setup)
+# TODO — Do Later
 
-> **Last updated:** 2026-05-13  
-> **Status:** Auth enhancements, match title/desc, and invite flows code complete. Awaiting Supabase access for live testing and schema migrations.
+> **Last updated:** 2026-05-13
+> **Status:** Express backend scaffold complete, env wired, repo pushed to `alibutt6060/PlayPal`. Local servers verified (backend `:4000`, frontend `:8081`).
 
 ---
 
-## ✅ Already Done (No Action Needed)
+## ✅ Already Done
+
+### Core features
 - [x] Matchmaking scoring algorithm (rule-based)
-- [x] AI-enhanced explanations (NVIDIA/Gemini/Groq)
+- [x] AI-enhanced explanations (NVIDIA / Gemini / Groq) via Supabase Edge Function
 - [x] Pending join flow (request → accept/reject)
 - [x] Find Players screen
 - [x] Discover Matches screen
 - [x] Match detail with host request management
-- [x] Local algorithm test passed (`npx tsx src/test-matchmaking.ts`)
-- [x] Email/Password auth improvements & clean UI errors
-- [x] Google Login UI and Profile Onboarding redirect
-- [x] Match creation UI updated with Title & Description
-- [x] Host-initiated Invite Players flow (frontend + backend)
-- [x] Notifications screen handles both pending requests and incoming invites
+- [x] Email/Password auth + Google OAuth + onboarding redirect
+- [x] Match creation with Title & Description fields
+- [x] Host-initiated Invite Players flow
+- [x] Notifications screen (join requests + invites)
+
+### Infrastructure (this session)
+- [x] **Node/Express backend** scaffolded under `backend/`
+  - Routes: `matchmaking`, `matches`, `profiles`, `chat`, `notifications`, `reviews`, `venues`
+  - JWT pass-through middleware (RLS enforced via user's Supabase token)
+  - Service-role client available for privileged ops
+  - AI proxy at `/api/ai-assistant` (Supabase Edge fallback)
+- [x] **Frontend API client** (`services/apiClient.ts`) — services use the backend when `EXPO_PUBLIC_API_URL` is set, else fall back to Supabase directly
+- [x] **Environment files** committed:
+  - `.env.local` (frontend) — `EXPO_PUBLIC_API_URL=http://localhost:4000`
+  - `backend/.env` — Supabase URL + anon JWT + service-role JWT populated
+- [x] Lint errors cleared (0 errors, 2 harmless unused-state warnings remain)
+- [x] Pushed to `https://github.com/alibutt6060/PlayPal` (main branch)
 
 ---
 
-## 🔧 Step 1: Add Supabase Service Role Key
+## ⚠️ Security Follow-up (Do Soon)
 
-**When:** When you have Supabase dashboard access  
-**Where:** `backend/.env`  
-**How:**
-1. Go to: https://supabase.com/dashboard → Your project → **Settings → API**
-2. Copy the **service_role** key (the secret one, NOT anon/public)
-3. Paste in `backend/.env`:
-```env
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOi...your_real_key_here
-```
+- [ ] **Rotate Supabase keys** — the service-role key is now public in the PlayPal repo.
+  - Supabase Dashboard → Settings → API → Reset `service_role` secret
+  - Update `backend/.env` locally with the new key
+  - Decide whether to keep `.env` files committed going forward (currently force-included)
 
 ---
 
-## 🗃️ Step 2: Apply Database Schema Migrations
+## 🗃️ Database / Supabase
 
-**When:** After Step 1, before testing the new features!  
-**File to use:** `backend/add_match_fields.sql`  
-**How:**
-1. Go to Supabase Dashboard → **SQL Editor** → New Query
-2. Copy-paste everything from `backend/add_match_fields.sql`
-3. Click **Run**
-4. Verify: your `matches` table should now have `title` and `description` text columns.
-
----
-
-## 🗃️ Step 3: Seed Test Data into Supabase
-
-**When:** After Steps 1 and 2  
-**File to use:** `backend/seed_test_data.sql`  
-**How:**
-1. Go to Supabase Dashboard → **SQL Editor** → New Query
-2. Copy-paste everything from `backend/seed_test_data.sql`
-3. Click **Run**
-4. Verify: you should see 15 profiles and 5 matches in the results
-
-**What it creates:**
-- 15 test profiles (Lahore: 8, Karachi: 3, Islamabad: 4)
-- 5 open matches (Cricket, Football, Badminton, Basketball)
-- All with varied sports, skill levels, ratings
+- [ ] Verify all migrations in `supabase/migrations/` have been applied to the project:
+  - `add_match_fields.sql`
+  - `add_preferred_times.sql`
+  - `add_profile_coords.sql`
+  - `chat_schema.sql`
+- [ ] Enable Realtime on `messages` and `chat_room_members` tables (see `docs/SUPABASE_REALTIME_CHAT_SETUP.sql`)
+- [ ] (Optional) Seed test data — no seed file currently in repo; build one if doing multi-user testing
 
 ---
 
-## 🧪 Step 4: Test Live App
+## 🧪 End-to-End Test Checklist
 
-**When:** After Steps 1, 2 + 3  
-**How:**
-1. Start backend: `cd backend && npm run dev`
-2. Start frontend: `cd frontend && npx expo start`
-3. **Test Signup:** Create an account, verify the password strength rules work, and that the onboarding flow collects your sport/skill/city.
-4. **Test Match Creation:** Create a match and verify the new Title and Description fields save correctly.
-5. **Test Invites:** Open a match you host, tap "Invite Players", and invite a recommended player.
-6. Navigate to **Discover tab → Find Players** → see ranked players
-7. Navigate to **Discover tab → Discover Matches** → see ranked matches
-8. Check the header badge:
-   - **Green "AI · nvidia"** = AI explanations active
-   - **Gray "Rule-based"** = AI off, using template text
-
----
-
-## 🤝 Step 5: Test Join Request Flow
-
-**When:** After Step 4  
-**How:**
-1. Log in as **User A** → Create a match
-2. Log in as **User B** → Find the match → Tap **"Request to Join"**
-3. Verify: User B sees yellow "pending" banner
-4. Log in as **User A** → Open the match → See pending request card
-5. Tap ✅ Accept or ❌ Reject
-6. Verify: Player count updates, User B can see updated status
-
----
-
-## 🤖 Step 6: AI Provider Setup (Optional)
-
-AI explanations **auto-enable** if any AI key exists in `backend/.env`.  
-Your NVIDIA key is already configured, so AI is active by default.
-
-**To switch providers:**
-```env
-# Option A: NVIDIA (current — already set up)
-AI_PROVIDER=nvidia
-NVIDIA_API_KEY=nvapi-...
-
-# Option B: Gemini
-AI_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_key
-
-# Option C: Groq
-AI_PROVIDER=groq
-GROQ_API_KEY=your_groq_key
-
-# To force disable AI explanations:
-AI_EXPLANATIONS_ENABLED=false
-```
-
----
-
-## 🧹 Files to REMOVE After Testing
-
-These are **test-only files** and **temporary setup scripts** — delete them before production/submission:
-
-| File | Why remove |
-|------|-----------|
-| `backend/src/test-matchmaking.ts` | Local test script, not needed in production |
-| `backend/seed_test_data.sql` | Seed data script, only needed once |
-| `backend/add_match_fields.sql` | Migration script, once it's run on Supabase, it's done |
-| `update_google.js` | Temporary JS script used by AI to apply code edits |
-| `update_layout.js` | Temporary JS script used by AI to apply code edits |
-| `update_signup_sport.js` | Temporary JS script used by AI to apply code edits |
-| `update_signup.js` | Temporary JS script used by AI to apply code edits |
-| `update_matches_route.js` | Temporary JS script used by AI to apply code edits |
-| `update_match_service.js` | Temporary JS script used by AI to apply code edits |
-| `update_match_detail.js` | Temporary JS script used by AI to apply code edits |
-| `update_notifications.js` | Temporary JS script used by AI to apply code edits |
-| `add_invite_routes.js` | Temporary JS script used by AI to apply code edits |
-| `add_invite_service.js` | Temporary JS script used by AI to apply code edits |
-
-**Commands to delete:**
+Start both servers:
 ```powershell
-Remove-Item "backend\src\test-matchmaking.ts"
-Remove-Item "backend\seed_test_data.sql"
-Remove-Item update_*.js
-Remove-Item add_invite_*.js
+npm --prefix backend run dev    # http://localhost:4000
+npm run web                     # http://localhost:8081
 ```
 
-**Also clean up test data from Supabase** (run in SQL Editor):
-```sql
--- Remove test profiles
-DELETE FROM profiles WHERE id LIKE '11111111-%';
-
--- Remove test matches and participants
-DELETE FROM match_participants WHERE match_id LIKE '22222222-%';
-DELETE FROM matches WHERE id LIKE '22222222-%';
-```
+Then exercise:
+1. Signup → onboarding (sport / skill / city / location)
+2. Match creation with title + description
+3. Discover tab → Find Players (ranked list, AI badge visible)
+4. Discover tab → Discover Matches (ranked list)
+5. Request to join → host accepts/rejects from notifications
+6. Host invites a recommended player → invitee accepts
+7. Chat room real-time messaging
+8. Review submission after match completion
 
 ---
 
-## 📁 Files to KEEP (Production Code)
+## 🤖 AI Provider Setup
 
-### Backend
-| File | Purpose |
-|------|---------|
-| `backend/src/services/aiService.ts` | Reusable AI text generation |
-| `backend/src/services/matchmakingService.ts` | Scoring algorithm + AI explanations |
-| `backend/src/routes/matchmaking.ts` | Player + match recommendation API |
-| `backend/src/routes/matches.ts` | Match CRUD + pending join flow + invites + cancel match |
+Already wired via Supabase Edge Function (`supabase/functions/ai-assistant/index.ts`).
+To switch providers, edit `backend/.env`:
 
-### Frontend
-| File | Purpose |
-|------|---------|
-| `frontend/services/matchmakingService.ts` | API client for recommendations |
-| `frontend/services/matchService.ts` | API client for join requests |
-| `frontend/services/matches.ts` | API client updated with invite functions |
-| `frontend/app/index.tsx` | Login screen with validation & Google button |
-| `frontend/app/signup.tsx` | Signup screen with password validation & Google button |
-| `frontend/app/onboarding.tsx` | New screen for Google OAuth users missing profile data |
-| `frontend/app/(tabs)/_layout.tsx` | Enforces profile completion redirect |
-| `frontend/app/(tabs)/create.tsx` | Match creation form with Title & Description |
-| `frontend/app/matchmaking/_layout.tsx` | Stack navigator |
-| `frontend/app/matchmaking/find-players.tsx` | Find Players screen |
-| `frontend/app/matchmaking/discover-matches.tsx` | Discover Matches screen |
-| `frontend/app/match/[id].tsx` | Match detail screen with Invite Players host functionality |
-| `frontend/app/(tabs)/discover.tsx` | Discover tab with navigation cards |
-| `frontend/app/(tabs)/home.tsx` | Home with notification bell + Match Activity action |
-| `frontend/app/(tabs)/profile.tsx` | Profile with quick links to new screens |
-| `frontend/app/notifications.tsx` | Displays pending join requests and incoming invites |
-| `frontend/app/match-activity.tsx` | Match history with stats & filters |
+```env
+AI_EXPLANATIONS_ENABLED=true
+AI_PROVIDER=supabase-edge   # or: nvidia | gemini | groq
+NVIDIA_API_KEY=
+GEMINI_API_KEY=
+GROQ_API_KEY=
+```
+
+Set `AI_EXPLANATIONS_ENABLED=false` to force template-only output.
 
 ---
 
 ## 🚀 Future Roadmap
 
-- [ ] Facebook Login (Planned for later)
-- [ ] Push notifications for invites and join requests (Expo push tokens)
-- [ ] Distance-based scoring for matchmaking (add lat/lng to profiles via migration)
-- [ ] Availability / preferred time overlap matching
+- [ ] Facebook Login
+- [ ] Expo push notifications for invites + join requests
+- [ ] Distance-based scoring (lat/lng columns already in profiles via `add_profile_coords.sql`)
+- [ ] Availability / preferred-time overlap matching (column added via `add_preferred_times.sql` — wire into scorer)
 - [ ] Review/rating integration with matchmaking score
+- [ ] Move client-side matchmaking SQL aggregation fully to backend (currently dual-path with Supabase fallback)
+- [ ] Add backend tests (smoke script exists at `backend/scripts/smoke.mjs` — expand to per-route)
