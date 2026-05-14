@@ -1,4 +1,5 @@
-import { supabase } from "@/utils/supabase";
+import { Platform } from 'react-native';
+import { supabase } from '@/utils/supabase';
 
 type ApiResult<T> = {
   data: T | null;
@@ -9,15 +10,31 @@ type ApiResult<T> = {
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL;
 
+function getApiBase() {
+  if (!API_BASE) return '';
+
+  if (Platform.OS === 'android') {
+    if (API_BASE.includes('localhost')) {
+      return API_BASE.replace('localhost', '10.0.2.2');
+    }
+    if (API_BASE.includes('127.0.0.1')) {
+      return API_BASE.replace('127.0.0.1', '10.0.2.2');
+    }
+  }
+
+  return API_BASE;
+}
+
 export function hasApiBase() {
-  return Boolean(API_BASE);
+  return Boolean(getApiBase());
 }
 
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<ApiResult<T> | null> {
-  if (!API_BASE) return null;
+  const apiBase = getApiBase();
+  if (!apiBase) return null;
 
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -35,10 +52,19 @@ export async function apiRequest<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch (err: any) {
+    return {
+      data: null,
+      error: new Error(err?.message || 'Network request failed'),
+      raw: err,
+    };
+  }
 
   const text = await response.text();
   let payload: any = null;

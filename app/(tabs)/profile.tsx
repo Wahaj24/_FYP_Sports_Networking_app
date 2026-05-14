@@ -1,4 +1,4 @@
-import { signOut } from "@/services/auth";
+import { getCurrentUser, signOut } from "@/services/auth";
 import { getCurrentProfile, getProfileStats } from "@/services/profiles";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -19,21 +19,44 @@ export default function Profile() {
   useFocusEffect(
     useCallback(() => {
       const load = async () => {
-        const [{ data }, { data: statsData }] = await Promise.all([
-          getCurrentProfile(),
-          getProfileStats(),
-        ]);
-        setProfile(data);
-        if (statsData) setStats(statsData);
+        try {
+          const profileResult = await getCurrentProfile();
+          if (profileResult.data) {
+            setProfile(profileResult.data);
+          } else {
+            console.warn("Profile load returned no data", profileResult.error);
+            const currentUser = await getCurrentUser();
+            if (currentUser) {
+              setProfile({
+                full_name: currentUser.user_metadata?.full_name || currentUser.email || "Player",
+                username: currentUser.user_metadata?.username || undefined,
+                city: currentUser.user_metadata?.city || "",
+              } as any);
+            }
+          }
+        } catch (err) {
+          console.error("Failed to load profile", err);
+        }
+
+        try {
+          const statsResult = await getProfileStats();
+          if (statsResult.data) {
+            setStats(statsResult.data);
+          } else {
+            console.warn("Profile stats load returned no data", statsResult.error);
+          }
+        } catch (err) {
+          console.error("Failed to load profile stats", err);
+        }
       };
       load();
     }, [])
   );
 
   const initials = useMemo(() => {
-    const fullName = profile?.full_name || "Player";
+    const fullName = profile?.full_name || profile?.username || "Player";
     return fullName.split(" ").map((part: string) => part.charAt(0).toUpperCase()).slice(0, 2).join("");
-  }, [profile?.full_name]);
+  }, [profile?.full_name, profile?.username]);
 
   const winRate = Math.round(((profile?.wins ?? 0) / Math.max(1, stats.completed)) * 100);
 
@@ -49,7 +72,7 @@ export default function Profile() {
           <Ionicons name="create-outline" size={21} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View>
-        <Text style={styles.name}>{profile?.full_name || "Sports Player"}</Text>
+        <Text style={styles.name}>{profile?.full_name || profile?.username || "Sports Player"}</Text>
         <View style={styles.locationRow}>
           <Ionicons name="location-outline" size={14} color="#E5F9EE" />
           <Text style={styles.location}>{profile?.city || "Unknown city"}</Text>
