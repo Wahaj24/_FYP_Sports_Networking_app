@@ -17,10 +17,11 @@ export async function getAiStatus(): Promise<AiStatus> {
   return { connected: true, provider: "supabase-edge", model: "gemini-1.5-flash" };
 }
 
-export async function sendAiChat(messages: AiChatMessage[]) {
+export async function sendAiChat(messages: AiChatMessage[], systemInstruction?: string) {
   const { data, error } = await supabase.functions.invoke('ai-assistant', {
     body: {
       action: 'chat',
+      systemInstruction,
       messages: messages.map(m => ({ role: m.role, content: m.content }))
     }
   });

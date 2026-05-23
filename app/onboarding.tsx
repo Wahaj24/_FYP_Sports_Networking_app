@@ -1,9 +1,18 @@
 import { getCurrentUser } from "@/services/auth";
+import AvailabilityEditor from "@/components/AvailabilityEditor";
+import type { AvailabilitySlot } from "@/types/matchmaking";
+import {
+  buildAvailabilityPersistencePayload,
+  isAvailabilityColumnMissingError,
+  resolveAvailabilitySlots,
+  sanitizeAvailabilitySlots,
+  validateAvailabilitySlots,
+} from "@/utils/availability";
 import { supabase } from "@/utils/supabase";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -35,8 +44,59 @@ export default function Onboarding() {
   const [city, setCity] = useState("");
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const loadProfileDraft = async () => {
+      const user = await getCurrentUser();
+      if (!user) return;
+
+      let profile:
+        | {
+            favorite_sport: string | null;
+            skill_level: string | null;
+            city: string | null;
+            latitude: number | null;
+            longitude: number | null;
+            availability?: AvailabilitySlot[] | string | null;
+            preferred_times?: string[] | null;
+          }
+        | null = null;
+      let error: Error | null = null;
+
+      const primary = await supabase
+        .from("profiles")
+        .select("favorite_sport, skill_level, city, latitude, longitude, availability, preferred_times")
+        .eq("id", user.id)
+        .maybeSingle();
+      profile = primary.data;
+      error = primary.error;
+
+      if (error && isAvailabilityColumnMissingError(error)) {
+        const fallback = await supabase
+          .from("profiles")
+          .select("favorite_sport, skill_level, city, latitude, longitude, preferred_times")
+          .eq("id", user.id)
+          .maybeSingle();
+        profile = fallback.data;
+        error = fallback.error;
+      }
+
+      if (!profile) return;
+
+      setSport(profile.favorite_sport ?? null);
+      setSkillLevel(profile.skill_level ?? null);
+      setCity(profile.city ?? "");
+      setLatitude(profile.latitude ?? null);
+      setLongitude(profile.longitude ?? null);
+      setAvailability(resolveAvailabilitySlots(profile));
+    };
+
+    loadProfileDraft();
+  }, []);
+
   const handleGetLocation = async () => {
     setIsLocating(true);
     try {
@@ -79,6 +139,17 @@ export default function Onboarding() {
       return;
     }
 
+    const availabilityError = validateAvailabilitySlots(availability);
+    if (availabilityError) {
+      Alert.alert("Availability Error", availabilityError);
+      return;
+    }
+
+    const sanitizedAvailability = sanitizeAvailabilitySlots(availability);
+    const availabilityPayload = buildAvailabilityPersistencePayload(
+      sanitizedAvailability
+    );
+
     setIsSubmitting(true);
     try {
       const user = await getCurrentUser();
@@ -95,7 +166,7 @@ export default function Onboarding() {
 
       if (profile) {
         // Update
-        const { error } = await supabase
+        let { error } = await supabase
           .from("profiles")
           .update({
             favorite_sport: sport,
@@ -103,12 +174,27 @@ export default function Onboarding() {
             city: city.trim(),
             latitude,
             longitude,
+            ...availabilityPayload,
           })
           .eq("id", user.id);
+        if (error && isAvailabilityColumnMissingError(error)) {
+          const fallback = await supabase
+            .from("profiles")
+            .update({
+              favorite_sport: sport,
+              skill_level: skillLevel,
+              city: city.trim(),
+              latitude,
+              longitude,
+              preferred_times: (availabilityPayload as any).preferred_times,
+            })
+            .eq("id", user.id);
+          error = fallback.error;
+        }
         if (error) throw error;
       } else {
         // Insert
-        const { error } = await supabase
+        let { error } = await supabase
           .from("profiles")
           .insert({
             id: user.id,
@@ -118,13 +204,31 @@ export default function Onboarding() {
             city: city.trim(),
             latitude,
             longitude,
+            ...availabilityPayload,
           });
+        if (error && isAvailabilityColumnMissingError(error)) {
+          const fallback = await supabase
+            .from("profiles")
+            .insert({
+              id: user.id,
+              full_name: user.user_metadata?.full_name || "New Player",
+              favorite_sport: sport,
+              skill_level: skillLevel,
+              city: city.trim(),
+              latitude,
+              longitude,
+              preferred_times: (availabilityPayload as any).preferred_times,
+            });
+          error = fallback.error;
+        }
         if (error) throw error;
       }
 
       router.replace("/(tabs)/home");
-    } catch (error: any) {
-      Alert.alert("Setup failed", error.message);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Please try again.";
+      Alert.alert("Setup failed", message);
     } finally {
       setIsSubmitting(false);
     }
@@ -183,6 +287,14 @@ export default function Onboarding() {
           {isLocating ? "Locating..." : latitude ? "Location Saved!" : "Use Current Location"}
         </Text>
       </TouchableOpacity>
+
+      <View style={styles.availabilityWrap}>
+        <AvailabilityEditor
+          value={availability}
+          onChange={setAvailability}
+          accentColor="#16A34A"
+        />
+      </View>
 
       <TouchableOpacity
         style={[styles.btn, (!sport || !skillLevel || !city.trim() || isSubmitting) && styles.btnDisabled]}
@@ -250,6 +362,7 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
   locationBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", marginLeft: 8 },
+  availabilityWrap: { marginTop: 20 },
   btn: {
     backgroundColor: "#16A34A",
     paddingVertical: 16,

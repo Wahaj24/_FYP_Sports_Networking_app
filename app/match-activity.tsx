@@ -9,6 +9,8 @@
  */
 
 import { getCurrentUser } from "@/services/auth";
+import { getPendingRatingsForUser } from "@/services/ratings";
+import PendingRatingBanner from "@/components/PendingRatingBanner";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -30,6 +32,7 @@ type MatchActivity = {
   max_players: number;
   current_players: number;
   status: string;
+  cancel_reason?: string | null;
   role: string; // "host" or "player"
   my_status: string; // "accepted", "pending", etc
   pending_count?: number; // only for hosts
@@ -48,6 +51,8 @@ export default function MatchActivityScreen() {
   const [stats, setStats] = useState<Stats>({ hosted: 0, joined: 0, completed: 0, pending: 0 });
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "hosting" | "joined" | "completed">("all");
+  const [pendingRatingCount, setPendingRatingCount] = useState(0);
+  const [firstPendingMatchId, setFirstPendingMatchId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,7 +79,7 @@ export default function MatchActivityScreen() {
       // Fetch match details
       const { data: matches } = await supabase
         .from("matches")
-        .select("id, sport, location, scheduled_at, max_players, current_players, status")
+        .select("id, sport, location, scheduled_at, max_players, current_players, status, cancel_reason")
         .in("id", matchIds)
         .order("scheduled_at", { ascending: false });
 
@@ -121,6 +126,11 @@ export default function MatchActivityScreen() {
         completed: items.filter((i) => i.status === "completed").length,
         pending: items.filter((i) => i.my_status === "pending").length,
       });
+
+      // Load pending ratings
+      const { pendingMatches } = await getPendingRatingsForUser();
+      setPendingRatingCount(pendingMatches.length);
+      setFirstPendingMatchId(pendingMatches.length > 0 ? pendingMatches[0].matchId : null);
     } catch (err) {
       console.error("Failed to load activity:", err);
     } finally {
@@ -142,8 +152,9 @@ export default function MatchActivityScreen() {
   });
 
   const getStatusColor = (status: string) => {
-    if (status === "open") return "#16A34A";
+    if (status === "open" || status === "upcoming") return "#16A34A";
     if (status === "full") return "#D97706";
+    if (status === "live") return "#DC2626";
     if (status === "completed") return "#2563EB";
     if (status === "cancelled") return "#DC2626";
     return "#64748B";
@@ -173,6 +184,12 @@ export default function MatchActivityScreen() {
         </View>
       ) : (
         <>
+          {/* Pending ratings banner */}
+          <PendingRatingBanner
+            pendingCount={pendingRatingCount}
+            onPress={() => firstPendingMatchId && router.push(`/rate-match/${firstPendingMatchId}` as any)}
+          />
+
           {/* Stats cards */}
           <View style={styles.statsRow}>
             <View style={[styles.statCard, { backgroundColor: "#ECFDF5" }]}>
@@ -262,6 +279,21 @@ export default function MatchActivityScreen() {
                   </View>
                 </View>
 
+                {item.status === "cancelled" && (
+                  <View style={styles.cancelReasonBox}>
+                    <Ionicons name="information-circle-outline" size={14} color="#DC2626" style={{ marginTop: 2 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: "800", color: "#991B1B", marginBottom: 2 }}>Status: Cancelled</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#991B1B", marginBottom: 2 }}>
+                        Cancelled by: {item.role === "host" ? "You / Host" : "Host"}
+                      </Text>
+                      <Text style={styles.cancelReasonText}>
+                        Reason: {item.cancel_reason?.trim() || "No reason was provided."}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
                 {/* Role + pending count for hosts */}
                 <View style={styles.tagRow}>
                   <View style={[styles.roleTag, item.role === "host" ? styles.hostTag : styles.playerTag]}>
@@ -282,6 +314,24 @@ export default function MatchActivityScreen() {
                       <Ionicons name="time" size={12} color="#92400E" />
                       <Text style={styles.pendingText}>Awaiting approval</Text>
                     </View>
+                  )}
+                  {item.status === "live" && (
+                    <TouchableOpacity
+                      style={[styles.pendingTag, { backgroundColor: "#FEE2E2" }]}
+                      onPress={() => router.push(`/live-match/${item.id}` as any)}
+                    >
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#DC2626" }} />
+                      <Text style={[styles.pendingText, { color: "#DC2626" }]}>Watch Live</Text>
+                    </TouchableOpacity>
+                  )}
+                  {item.status === "completed" && (
+                    <TouchableOpacity
+                      style={[styles.pendingTag, { backgroundColor: "#DBEAFE" }]}
+                      onPress={() => router.push(`/live-match/${item.id}` as any)}
+                    >
+                      <Ionicons name="stats-chart" size={12} color="#2563EB" />
+                      <Text style={[styles.pendingText, { color: "#2563EB" }]}>Summary</Text>
+                    </TouchableOpacity>
                   )}
                 </View>
               </TouchableOpacity>
@@ -371,6 +421,17 @@ const styles = StyleSheet.create({
   matchTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
   metaRow: { flexDirection: "row", alignItems: "center", marginTop: 3, gap: 4 },
   metaText: { fontSize: 12, color: "#64748B" },
+  cancelReasonBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#FEF2F2",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 10,
+    gap: 6,
+  },
+  cancelReasonText: { flex: 1, color: "#991B1B", fontSize: 12, lineHeight: 17, fontWeight: "600" },
 
   // Status
   statusPill: {

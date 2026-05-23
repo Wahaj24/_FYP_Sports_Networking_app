@@ -45,6 +45,7 @@ export type SearchUser = {
   city: string | null;
   favorite_sport: string | null;
   skill_level: string | null;
+  role?: string | null;
 };
 
 export type BackendMessage = {
@@ -62,21 +63,7 @@ export type BackendMessage = {
 
 
 
-function directConversationId(userA: string, userB: string) {
-  return [userA, userB].sort().join(":");
-}
-
-
-
 export async function getInboxUsers(search = "") {
-  const apiResponse = await apiRequest<SearchUser[]>(
-    `/api/chat/users?search=${encodeURIComponent(search)}`,
-    { method: "GET" }
-  );
-  if (apiResponse) {
-    return { data: apiResponse.data ?? [], error: apiResponse.error };
-  }
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -87,29 +74,32 @@ export async function getInboxUsers(search = "") {
 
   let query = supabase
     .from("profiles")
-    .select("id, full_name, username, avatar_url, city, favorite_sport, skill_level")
+    .select("id, full_name, username, avatar_url, city, favorite_sport, skill_level, role")
     .neq("id", user.id)
     .order("full_name", { ascending: true })
-    .limit(100);
-
-  if (search.trim()) {
-    const term = search.trim();
-    query = query.or(`full_name.ilike.%${term}%,username.ilike.%${term}%,city.ilike.%${term}%`);
-  }
+    .limit(1000);
 
   const { data, error } = await query;
-  return { data: (data as SearchUser[]) ?? [], error };
+  if (error) return { data: [], error };
+
+  const users = ((data as SearchUser[]) ?? []).filter((profile) => {
+    const role = profile.role?.toLowerCase();
+    return role !== "vendor" && role !== "admin";
+  });
+  const term = search.trim().toLowerCase();
+  if (!term) return { data: users, error: null };
+
+  return {
+    data: users.filter((profile) =>
+      [profile.full_name, profile.username, profile.city, profile.favorite_sport]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term))
+    ),
+    error: null,
+  };
 }
 
 export async function getDirectMessages(otherUserId: string) {
-  const apiResponse = await apiRequest<ChatMessage[]>(
-    `/api/chat/direct/${encodeURIComponent(otherUserId)}`,
-    { method: "GET" }
-  );
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -133,17 +123,6 @@ export async function getDirectMessages(otherUserId: string) {
 }
 
 export async function sendDirectMessage(otherUserId: string, content: string) {
-  const apiResponse = await apiRequest<ChatMessage>(
-    `/api/chat/direct/${encodeURIComponent(otherUserId)}`,
-    {
-      method: "POST",
-      body: JSON.stringify({ content }),
-    }
-  );
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   const {
     data: { user },
     error: authError,
@@ -157,6 +136,17 @@ export async function sendDirectMessage(otherUserId: string, content: string) {
 
   if (conversationError || !conversation) {
     return { data: null, error: conversationError ?? new Error("Conversation not found") };
+  }
+
+  // Check allow_messages setting
+  const { data: settings } = await supabase
+    .from("user_settings")
+    .select("allow_messages")
+    .eq("user_id", otherUserId)
+    .maybeSingle();
+
+  if (settings && settings.allow_messages === false) {
+    return { data: null, error: new Error("This user does not accept direct messages") };
   }
 
   return supabase
@@ -188,6 +178,12 @@ export type ChatRoom = {
   name: string | null;
   match_id: string | null;
   created_at: string;
+  last_message?: {
+    message: string;
+    sender_id: string;
+    created_at: string;
+    is_read: boolean;
+  } | null;
 };
 
 export type RoomMessage = {
@@ -212,13 +208,6 @@ export async function getOrCreateDirectRoom(otherUserId: string) {
 }
 
 export async function getMyChatRooms() {
-  const apiResponse = await apiRequest<ChatRoom[]>("/api/chat/rooms", {
-    method: "GET",
-  });
-  if (apiResponse) {
-    return { data: apiResponse.data ?? [], error: apiResponse.error };
-  }
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -244,16 +233,16 @@ export async function getMyChatRooms() {
   const [{ data: profiles }, { data: messages }] = await Promise.all([
     otherUserIds.length
       ? supabase
-          .from("profiles")
-          .select("id, full_name, username, avatar_url, city, favorite_sport")
-          .in("id", otherUserIds)
+        .from("profiles")
+        .select("id, full_name, username, avatar_url, city, favorite_sport")
+        .in("id", otherUserIds)
       : Promise.resolve({ data: [] }),
     conversationIds.length
       ? supabase
-          .from("messages")
-          .select("id, conversation_id, sender_id, receiver_id, message, is_read, is_delivered, delivered_at, read_at, created_at")
-          .in("conversation_id", conversationIds)
-          .order("created_at", { ascending: false })
+        .from("messages")
+        .select("id, conversation_id, sender_id, receiver_id, message, is_read, is_delivered, delivered_at, read_at, created_at")
+        .in("conversation_id", conversationIds)
+        .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -273,7 +262,7 @@ export async function getMyChatRooms() {
     }
   }
 
-  const rooms = rows
+  const directRooms = rows
     .map((conversation) => {
       const otherUserId = conversation.user1_id === user.id ? conversation.user2_id : conversation.user1_id;
       return {
@@ -294,7 +283,7 @@ export async function getMyChatRooms() {
       return new Date(bTime).getTime() - new Date(aTime).getTime();
     });
 
-  return { data: rooms as ChatRoom[], error: null };
+  return { data: directRooms as ChatRoom[], error: null };
 }
 
 export async function getRoomMessages(roomId: string) {
@@ -304,6 +293,20 @@ export async function getRoomMessages(roomId: string) {
   );
   if (apiResponse) {
     return { data: apiResponse.data ?? [], error: apiResponse.error };
+  }
+
+  const { data: chatRoom } = await supabase
+    .from("chat_rooms")
+    .select("id")
+    .eq("id", roomId)
+    .maybeSingle();
+
+  if (chatRoom) {
+    return supabase
+      .from("chat_messages")
+      .select("id, room_id, sender_id, content, created_at")
+      .eq("room_id", roomId)
+      .order("created_at", { ascending: true });
   }
 
   const { data, error } = await getSupabaseMessages(roomId);
@@ -338,15 +341,25 @@ export async function sendRoomMessage(roomId: string, content: string) {
     return { data: null, error: authError ?? new Error("You must be logged in") };
   }
 
-  return supabase
-    .from("chat_messages")
-    .insert({
-      room_id: roomId,
-      sender_id: user.id,
-      content: content,
-    })
-    .select("*")
-    .single();
+  const { data: chatRoom } = await supabase
+    .from("chat_rooms")
+    .select("id")
+    .eq("id", roomId)
+    .maybeSingle();
+
+  if (chatRoom) {
+    return supabase
+      .from("chat_messages")
+      .insert({
+        room_id: roomId,
+        sender_id: user.id,
+        content: content,
+      })
+      .select("*")
+      .single();
+  }
+
+  return { data: null, error: new Error("Chat room not found") };
 }
 
 export async function getOrCreateSupabaseConversation(user1Id: string, user2Id: string) {
@@ -379,17 +392,9 @@ export async function getSupabaseMessages(conversationId: string) {
 }
 
 export async function markConversationRead(conversationId: string, userId: string) {
-  const apiResponse = await apiRequest<{ updated: boolean }>(
-    `/api/chat/conversations/${encodeURIComponent(conversationId)}/read`,
-    { method: "POST" }
-  );
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   return supabase
     .from("messages")
-    .update({ 
+    .update({
       is_read: true,
       read_at: new Date().toISOString()
     })
@@ -399,17 +404,9 @@ export async function markConversationRead(conversationId: string, userId: strin
 }
 
 export async function markMessageDelivered(messageId: string) {
-  const apiResponse = await apiRequest<{ id: string; is_delivered: boolean }>(
-    `/api/chat/messages/${encodeURIComponent(messageId)}/delivered`,
-    { method: "POST" }
-  );
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   return supabase
     .from("messages")
-    .update({ 
+    .update({
       is_delivered: true,
       delivered_at: new Date().toISOString()
     })
@@ -428,7 +425,7 @@ export async function markMessageSeen(messageId: string) {
 
   return supabase
     .from("messages")
-    .update({ 
+    .update({
       is_read: true,
       read_at: new Date().toISOString()
     })

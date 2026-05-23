@@ -1,8 +1,11 @@
 import { getUpcomingMatches } from "@/services/matches";
+import { getUnreadNotificationCount } from "@/services/notifications";
+import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -12,6 +15,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import VendorDashboard from "../vendor/dashboard";
 
 const quickActions = [
   {
@@ -32,6 +36,14 @@ const quickActions = [
   },
   {
     id: "3",
+    title: "Find Players",
+    subtitle: "AI player matchmaking",
+    icon: "people-outline",
+    route: "/matchmaking/find-players",
+    accent: "#16A34A",
+  },
+  {
+    id: "3b",
     title: "Team Chat",
     subtitle: "Message players fast",
     icon: "chatbubbles-outline",
@@ -48,19 +60,43 @@ const quickActions = [
   },
   {
     id: "5",
-    title: "Venues",
-    subtitle: "Find sports facilities",
+    title: "Book Venue",
+    subtitle: "Find & book sports courts",
     icon: "location-outline",
     route: "/venues",
     accent: "#EC4899",
   },
   {
+    id: "club",
+    title: "Join Club",
+    subtitle: "Find academies & groups",
+    icon: "business-outline",
+    route: "/clubs",
+    accent: "#14B8A6",
+  },
+  {
+    id: "coach",
+    title: "Find Coach",
+    subtitle: "Book training sessions",
+    icon: "person-outline",
+    route: "/coaches",
+    accent: "#F59E0B",
+  },
+  {
     id: "6",
-    title: "Match Activity",
-    subtitle: "History & pending requests",
-    icon: "analytics-outline",
-    route: "/match-activity",
+    title: "My Bookings",
+    subtitle: "View & cancel bookings",
+    icon: "receipt-outline",
+    route: "/my-bookings",
     accent: "#8B5CF6",
+  },
+  {
+    id: "7",
+    title: "Challenges",
+    subtitle: "Earn points & compete",
+    icon: "trophy-outline",
+    route: "/challenges",
+    accent: "#EAB308",
   },
 ];
 
@@ -135,7 +171,10 @@ const bodyFont = Platform.select({
 
 export default function Home() {
   const router = useRouter();
+  const [role, setRole] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { width } = useWindowDimensions();
   const isDesktop = width >= 980;
   const isTablet = width >= 680;
@@ -144,27 +183,108 @@ export default function Home() {
     Array.from({ length: 6 }, () => new Animated.Value(0))
   ).current;
 
-  useEffect(() => {
-    Animated.stagger(
-      85,
-      sectionAnimations.map((value) =>
-        Animated.timing(value, {
-          toValue: 1,
-          duration: 460,
-          useNativeDriver: true,
-        })
-      )
-    ).start();
-  }, [sectionAnimations]);
+  const lastUserIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    const loadMatches = async () => {
-      const { data } = await getUpcomingMatches(4);
-      setLiveMatches((data as LiveMatch[]) ?? []);
-    };
+  // Optimized initialization: Parallelize user, profile, and initial matches fetch
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const init = async () => {
+        try {
+          // 1. Get user from cached session (avoids a network round-trip)
+          const { data: { session } } = await supabase.auth.getSession();
+          const user = session?.user;
+          if (!user) {
+            // Session not available yet; stay on loading spinner
+            return;
+          }
 
-    loadMatches();
-  }, []);
+          if (!active) return;
+
+          // If the logged-in user has changed, reset state to avoid showing stale UI from previous session
+          if (user.id !== lastUserIdRef.current) {
+            lastUserIdRef.current = user.id;
+            setRole(null);
+            setLoading(true);
+          }
+
+          // 2. Fetch profile role first (fast primary key lookup)
+          const { data: profileRes, error: profileError } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single();
+
+          if (!active) return;
+
+          if (profileError) {
+            console.error("[Home] Error fetching profile role:", profileError);
+            setRole('user');
+            setLoading(false);
+            return;
+          }
+
+          const userRole = profileRes?.role || 'user';
+          setRole(userRole);
+
+          if (userRole === 'vendor') {
+            // Vendors don't need player matches, so resolve loading immediately
+            setLoading(false);
+            return;
+          }
+
+          // Players need matches and notification count
+          const [matchesRes] = await Promise.all([
+            getUpcomingMatches(4),
+            getUnreadNotificationCount().then((count) => {
+              if (active) setUnreadCount(count);
+            }),
+          ]);
+
+          if (!active) return;
+
+          setLiveMatches((matchesRes.data as LiveMatch[]) ?? []);
+          setLoading(false);
+        } catch (err) {
+          console.error("[Home] Init error:", err);
+          if (active) {
+            setRole('user');
+            setLoading(false);
+          }
+        }
+      };
+
+      init();
+      return () => { active = false; };
+    }, [])
+  );
+
+  // Trigger animations when loading finishes
+  useEffect(() => {
+    if (!loading) {
+      Animated.stagger(100,
+        sectionAnimations.map(anim =>
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+          })
+        )
+      ).start();
+    }
+  }, [loading, sectionAnimations]);
+
+  if (loading || role === null) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F0FDF4' }}>
+        <ActivityIndicator size="large" color="#16A34A" />
+      </View>
+    );
+  }
+
+  if (role === 'vendor') {
+    return <VendorDashboard />;
+  }
 
   const animatedSectionStyle = (index: number) => ({
     opacity: sectionAnimations[index],
@@ -203,6 +323,11 @@ export default function Home() {
 
           <Pressable style={styles.notificationButton} onPress={() => router.push("/notifications" as any)}>
             <Ionicons name="notifications-outline" size={20} color="#0F172A" />
+            {unreadCount > 0 && (
+              <View style={styles.bellBadge}>
+                <Text style={styles.bellBadgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
+              </View>
+            )}
           </Pressable>
         </Animated.View>
 
@@ -290,14 +415,14 @@ export default function Home() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {(liveMatches.length > 0
               ? liveMatches.map((match, index) => ({
-                  id: match.id,
-                  sport: match.sport,
-                  title: `${match.sport} Match`,
-                  time: new Date(match.scheduled_at).toLocaleString(),
-                  players: `${match.current_players} / ${match.max_players} players`,
-                  badge: "Open",
-                  color: ["#0F766E", "#2563EB", "#9333EA", "#F97316"][index % 4],
-                }))
+                id: match.id,
+                sport: match.sport,
+                title: `${match.sport} Match`,
+                time: new Date(match.scheduled_at).toLocaleString(),
+                players: `${match.current_players} / ${match.max_players} players`,
+                badge: "Open",
+                color: ["#0F766E", "#2563EB", "#9333EA", "#F97316"][index % 4],
+              }))
               : spotlightMatches
             ).map((match) => (
               <View key={match.id} style={[styles.matchCard, { borderColor: `${match.color}44` }]}>
@@ -326,7 +451,7 @@ export default function Home() {
                 styles.venueItem,
                 pressed && styles.quickCardPressed,
               ]}
-              onPress={() => router.push("/(tabs)/discover")}
+              onPress={() => router.push('/venues' as any)}
             >
               <View style={styles.venueMarker}>
                 <Ionicons name="location" size={14} color="#0F766E" />
@@ -719,5 +844,25 @@ const styles = StyleSheet.create({
 
   buttonPressed: {
     opacity: 0.9,
+  },
+
+  bellBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    backgroundColor: "#DC2626",
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  bellBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
   },
 });

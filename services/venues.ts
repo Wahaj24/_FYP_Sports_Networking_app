@@ -19,6 +19,10 @@ export interface Venue {
   capacity?: number;
   photos?: string[];
   created_at: string;
+  price_per_hour?: number;
+  open_time?: string;
+  close_time?: string;
+  vendor_id?: string;
 }
 
 export interface VenueSearchFilters {
@@ -33,6 +37,36 @@ export interface VenueBookingInput {
   durationMinutes: number;
   matchId?: string | null;
 }
+
+export interface VenueSlot {
+  id: string;
+  venue_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  status: 'available' | 'booked' | 'blocked';
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface VenueBooking {
+  id: string;
+  venue_id: string;
+  user_id: string;
+  match_id?: string | null;
+  starts_at: string;
+  duration_minutes: number;
+  status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+  total_price: number;
+  payment_status: 'unpaid' | 'paid';
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  cancelled_by?: 'user' | 'vendor' | 'host' | null;
+  created_at: string;
+  venue?: Venue;
+  slot?: VenueSlot;
+}
+
 
 // Get all venues
 export async function getVenues(): Promise<Venue[]> {
@@ -172,6 +206,29 @@ export async function searchVenues(filters: VenueSearchFilters): Promise<Venue[]
   }
 
   return data || [];
+}
+
+/** Cancel a booking. Works for both the booking owner and the venue vendor. */
+export async function cancelBooking(
+  bookingId: string,
+  cancelReason?: string,
+  cancelledBy?: 'user' | 'vendor'
+): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const { data, error } = await supabase.rpc('cancel_venue_booking', {
+    p_booking_id: bookingId,
+    p_cancel_reason: cancelReason || null,
+    p_cancelled_by: cancelledBy || null,
+  });
+
+  if (error) {
+    console.error('cancelBooking RPC error:', error);
+    return { success: false, error: error.message };
+  }
+
+  return data as any;
 }
 
 // Get venues near a location (simple distance calculation)
@@ -342,6 +399,173 @@ export async function getMyVenueBookings() {
 
   return supabase
     .from('venue_bookings')
-    .select('id, venue_id, match_id, starts_at, duration_minutes, status, created_at')
+    .select('id, venue_id, match_id, starts_at, duration_minutes, status, total_price, payment_status, created_at, cancel_reason, cancelled_by')
     .order('starts_at', { ascending: true });
 }
+
+export async function getMyBookings(): Promise<VenueBooking[]> {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('venue_bookings')
+    .select(`
+      id, venue_id, user_id, match_id, slot_id, starts_at, duration_minutes,
+      status, total_price, payment_status, created_at,
+      cancelled_at, cancel_reason, cancelled_by,
+      venue:venues(*),
+      slot:venue_slots(*)
+    `)
+    .eq('user_id', user.id)
+    .order('starts_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching getMyBookings:', error);
+    return [];
+  }
+
+  return (data || []) as unknown as VenueBooking[];
+}
+
+let bookingsSubscriptionCounter = 0;
+
+export function subscribeToMyBookings(userId: string, callback: () => void): () => void {
+  bookingsSubscriptionCounter++;
+  const channelName = `my_bookings:${userId}:${bookingsSubscriptionCounter}`;
+
+  // Remove any stale channel with the same name before creating a new one.
+  const existing = supabase.getChannels().find(
+    (c) => c.topic === `realtime:${channelName}`
+  );
+  if (existing) {
+    void supabase.removeChannel(existing);
+  }
+
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'venue_bookings',
+        filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        callback();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+export async function getSlotsByVenueAndDate(venueId: string, dateStr: string): Promise<VenueSlot[]> {
+  await supabase.rpc('ensure_venue_slots_for_date', {
+    p_venue_id: venueId,
+    p_date: dateStr,
+  });
+
+  const { data, error } = await supabase
+    .from('venue_slots')
+    .select('*')
+    .eq('venue_id', venueId)
+    .eq('date', dateStr)
+    .order('start_time', { ascending: true });
+
+  if (error) {
+    console.error('Error in getSlotsByVenueAndDate:', error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function resolveVenueSlotForAction(slot: VenueSlot): Promise<VenueSlot | null> {
+  const { data, error } = await supabase
+    .from('venue_slots')
+    .select('*')
+    .eq('id', slot.id)
+    .single();
+  if (error || !data) {
+    return null;
+  }
+  return data as VenueSlot;
+}
+
+let slotSubscriptionCounter = 0;
+
+export function subscribeToVenueSlots(
+  venueId: string,
+  dateStr: string,
+  callback: (slots: VenueSlot[]) => void
+): () => void {
+  slotSubscriptionCounter++;
+  const channelName = `venue_slots:${venueId}:${dateStr}:${slotSubscriptionCounter}`;
+
+  // Remove any stale channel to avoid "cannot add callbacks after subscribe()" error
+  const existing = supabase.getChannels().find(
+    (c) => c.topic === `realtime:${channelName}`
+  );
+  if (existing) {
+    void supabase.removeChannel(existing);
+  }
+
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'venue_slots',
+        filter: `venue_id=eq.${venueId}`,
+      },
+      async () => {
+        const slots = await getSlotsByVenueAndDate(venueId, dateStr);
+        callback(slots);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+export async function bookSlot(slotId: string): Promise<{ success: boolean; total_price?: number; error?: string }> {
+  const { data, error } = await supabase.rpc('book_venue_slot', {
+    p_slot_id: slotId,
+  });
+
+  if (error) {
+    console.error('bookSlot error:', error);
+    return { success: false, error: error.message };
+  }
+
+  return data as any;
+}
+
+export async function getAllVenueCities(): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('venues')
+    .select('city');
+
+  if (error) {
+    console.error('Error fetching venue cities:', error);
+    return [];
+  }
+
+  const cities = new Set<string>();
+  (data || []).forEach((v) => {
+    if (v.city) {
+      cities.add(v.city);
+    }
+  });
+
+  return Array.from(cities).sort();
+}
+

@@ -129,6 +129,14 @@ export default function Signup() {
     }
   };
 
+  const showTerms = () => {
+    router.push({ pathname: "/legal", params: { type: "terms" } } as any);
+  };
+
+  const showPrivacyPolicy = () => {
+    router.push("/legal" as any);
+  };
+
   const handleSignup = async () => {
     if (!validateForm()) {
       return;
@@ -152,7 +160,17 @@ export default function Signup() {
     setIsSubmitting(false);
 
     if (error) {
-      Alert.alert("Sign up failed", error.message);
+      if (__DEV__) {
+        console.error("[Signup] error:", error);
+      }
+      const msg = error.message?.toLowerCase() || "";
+      if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("email_taken") || msg.includes("unique_email")) {
+        Alert.alert("Sign up failed", "An account with this email already exists.");
+      } else if (msg.includes("username") && (msg.includes("duplicate") || msg.includes("unique") || msg.includes("already exists"))) {
+        Alert.alert("Sign up failed", "This username is already taken. Please choose another one.");
+      } else {
+        Alert.alert("Sign up failed", "Something went wrong. Please try again.");
+      }
       return;
     }
 
@@ -172,7 +190,7 @@ export default function Signup() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -380,7 +398,14 @@ export default function Signup() {
               {acceptTerms ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
             </View>
             <Text style={styles.termsText}>
-              I agree to the <Text style={styles.link}>Terms</Text> and <Text style={styles.link}>Privacy Policy</Text>
+              I agree to the{" "}
+              <Text style={styles.link} onPress={showTerms}>
+                Terms
+              </Text>{" "}
+              and{" "}
+              <Text style={styles.link} onPress={showPrivacyPolicy}>
+                Privacy Policy
+              </Text>
             </Text>
           </TouchableOpacity>
           {errors.acceptTerms ? <Text style={styles.errorText}>{errors.acceptTerms}</Text> : null}
@@ -407,7 +432,12 @@ export default function Signup() {
               style={styles.socialBtn}
               onPress={async () => {
                 const { error } = await signInWithGoogle();
-                if (error) Alert.alert("Google Sign Up Failed", (error as any).message);
+                if (error) {
+                  if (__DEV__) {
+                    console.error("Google signup error:", error);
+                  }
+                  Alert.alert("Sign up failed", "Google sign up is currently unavailable. Please sign up using the form.");
+                }
               }}
             >
               <Ionicons name="logo-google" size={20} color="#EA4335" />
@@ -418,7 +448,12 @@ export default function Signup() {
               style={styles.socialBtn}
               onPress={async () => {
                 const { error } = await signInWithFacebook();
-                if (error) Alert.alert("Facebook Sign Up Failed", (error as any).message);
+                if (error) {
+                  if (__DEV__) {
+                    console.error("Facebook signup error:", error);
+                  }
+                  Alert.alert("Sign up failed", "Facebook sign up is currently unavailable. Please sign up using the form.");
+                }
               }}
             >
               <Ionicons name="logo-facebook" size={20} color="#1877F2" />

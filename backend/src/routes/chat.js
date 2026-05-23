@@ -176,7 +176,7 @@ router.get(
       }
     });
 
-    const rooms = rows
+    const directRooms = rows
       .map((conversation) => {
         const otherUserId =
           conversation.user1_id === req.user.id
@@ -195,12 +195,59 @@ router.get(
           last_message: lastMessageByConversation.get(conversation.id) || null,
           unread_count: unreadByConversation.get(conversation.id) || 0,
         };
-      })
-      .sort((a, b) => {
-        const aTime = a.last_message?.created_at || a.created_at;
-        const bTime = b.last_message?.created_at || b.created_at;
-        return new Date(bTime).getTime() - new Date(aTime).getTime();
       });
+
+    const { data: memberships } = await req.supabase
+      .from("chat_room_members")
+      .select("room_id")
+      .eq("user_id", req.user.id);
+
+    const groupRoomIds = (memberships || []).map((member) => member.room_id);
+    const [{ data: groupRooms }, { data: groupMessages }] = await Promise.all([
+      groupRoomIds.length
+        ? req.supabase
+            .from("chat_rooms")
+            .select("id, type, name, match_id, created_at")
+            .in("id", groupRoomIds)
+        : Promise.resolve({ data: [] }),
+      groupRoomIds.length
+        ? req.supabase
+            .from("chat_messages")
+            .select("id, room_id, sender_id, content, created_at")
+            .in("room_id", groupRoomIds)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const lastMessageByRoom = new Map();
+    (groupMessages || []).forEach((message) => {
+      if (!lastMessageByRoom.has(message.room_id)) {
+        lastMessageByRoom.set(message.room_id, message);
+      }
+    });
+
+    const groupChatRooms = (groupRooms || []).map((room) => {
+      const lastMessage = lastMessageByRoom.get(room.id);
+      return {
+        ...room,
+        type: "group",
+        last_message: lastMessage
+          ? {
+              message: lastMessage.content,
+              sender_id: lastMessage.sender_id,
+              created_at: lastMessage.created_at,
+              is_read: true,
+            }
+          : null,
+        unread_count: 0,
+      };
+    });
+
+    const rooms = [...directRooms, ...groupChatRooms].sort((a, b) => {
+      const aTime = a.last_message?.created_at || a.created_at;
+      const bTime = b.last_message?.created_at || b.created_at;
+      return new Date(bTime).getTime() - new Date(aTime).getTime();
+    });
 
     return sendData(res, rooms);
   })

@@ -1,5 +1,9 @@
 import { supabase } from "@/utils/supabase";
 import * as WebBrowser from "expo-web-browser";
+import {
+  buildAvailabilityPersistencePayload,
+  isAvailabilityColumnMissingError,
+} from "@/utils/availability";
 
 // Make sure the browser activity modal closes
 WebBrowser.maybeCompleteAuthSession();
@@ -19,8 +23,21 @@ export async function signUpWithEmail(params: {
   skillLevel?: string;
   latitude?: number | null;
   longitude?: number | null;
+  availability?: { day: string; start: string; end: string }[] | null;
 }) {
-  const { email, password, fullName, username, phone, city, favoriteSport, skillLevel, latitude, longitude } = params;
+  const {
+    email,
+    password,
+    fullName,
+    username,
+    phone,
+    city,
+    favoriteSport,
+    skillLevel,
+    latitude,
+    longitude,
+    availability,
+  } = params;
 
   const signUpResult = await supabase.auth.signUp({
     email,
@@ -41,7 +58,9 @@ export async function signUpWithEmail(params: {
     return signUpResult;
   }
 
-  const { error: profileError } = await supabase.from("profiles").upsert({
+  const availabilityPayload = buildAvailabilityPersistencePayload(availability ?? []);
+
+  let { error: profileError } = await supabase.from("profiles").upsert({
     id: signUpResult.data.user.id,
     full_name: fullName,
     username,
@@ -52,9 +71,44 @@ export async function signUpWithEmail(params: {
     skill_level: skillLevel || "Intermediate",
     latitude,
     longitude,
+    ...availabilityPayload,
   });
 
+  if (profileError && isAvailabilityColumnMissingError(profileError)) {
+    const fallback = await supabase.from("profiles").upsert({
+      id: signUpResult.data.user.id,
+      full_name: fullName,
+      username,
+      email,
+      phone,
+      city,
+      favorite_sport: favoriteSport,
+      skill_level: skillLevel || "Intermediate",
+      latitude,
+      longitude,
+      preferred_times: (availabilityPayload as any).preferred_times,
+    });
+    profileError = fallback.error;
+  }
+
   if (profileError) {
+    if (__DEV__) {
+      console.warn("[SignUp] Primary profile upsert failed, trying minimal fallback:", profileError);
+    }
+    const fallbackMinimal = await supabase.from("profiles").upsert({
+      id: signUpResult.data.user.id,
+      email,
+      full_name: fullName,
+      username,
+      role: "user",
+    });
+    profileError = fallbackMinimal.error;
+  }
+
+  if (profileError) {
+    if (__DEV__) {
+      console.error("[SignUp] Profile minimal fallback failed:", profileError);
+    }
     return { data: signUpResult.data, error: profileError };
   }
 

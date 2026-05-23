@@ -10,8 +10,20 @@ import {
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function DirectChatScreen() {
   const router = useRouter();
@@ -22,6 +34,9 @@ export default function DirectChatScreen() {
   const [myUserId, setMyUserId] = useState("");
   const [errorText, setErrorText] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const listRef = useRef<FlatList<BackendMessage>>(null);
+  const { width } = useWindowDimensions();
+  const isWide = width >= 700;
 
   const upsertIncomingMessage = (message: BackendMessage) => {
     setMessages((prev) => {
@@ -70,14 +85,14 @@ export default function DirectChatScreen() {
           .select("id")
           .or(`and(user1_id.eq.${user.id},user2_id.eq.${id}),and(user1_id.eq.${id},user2_id.eq.${user.id})`)
           .single();
-        
+
         if (conversation) {
           await markConversationRead(conversation.id, user.id);
         }
       }
     } catch (err: any) {
       console.error("Failed to load direct chat", err);
-      setErrorText(err?.message || String(err));
+      setErrorText("Could not load messages. Please try again.");
     }
   }, [id]);
 
@@ -89,7 +104,7 @@ export default function DirectChatScreen() {
     if (!id || !myUserId) return;
 
     const channel = supabase
-      .channel(`direct-chat:${myUserId}:${id}`)
+      .channel(`direct-chat:${myUserId}:${id}:${Math.random().toString(36).slice(2, 9)}`)
       .on(
         "postgres_changes",
         {
@@ -112,13 +127,13 @@ export default function DirectChatScreen() {
           if (message.receiver_id === myUserId) {
             markMessageDelivered(message.id);
             // Also mark as read since I am on the screen
-            supabase.from("messages").update({ 
-              is_read: true, 
+            supabase.from("messages").update({
+              is_read: true,
               read_at: new Date().toISOString(),
               is_delivered: true,
               delivered_at: new Date().toISOString()
             }).eq("id", message.id).then();
-            
+
             // Update local copy for immediate UI feedback
             message.is_read = true;
             message.is_delivered = true;
@@ -178,13 +193,14 @@ export default function DirectChatScreen() {
   const sendMessage = async () => {
     if (!input.trim() || !id || isSending) return;
     const messageText = input.trim();
+    let optimisticId = "";
     setInput("");
     setIsSending(true);
     setErrorText("");
 
     try {
       const userId = await ensureCurrentUser();
-      const optimisticId = `temp-${Date.now()}`;
+      optimisticId = `temp-${Date.now()}`;
 
       const optimisticMessage: BackendMessage = {
         id: optimisticId,
@@ -213,77 +229,97 @@ export default function DirectChatScreen() {
       }
     } catch (err: any) {
       console.error("Failed to send message", err);
+      if (optimisticId) {
+        setMessages((current) => current.filter((message) => message.id !== optimisticId));
+      }
       setInput(messageText);
-      setErrorText(err?.message || String(err));
-      Alert.alert("Message not sent", err?.message || String(err));
+      setErrorText("Message not sent. Please try again.");
+      Alert.alert("Message not sent", "Please try again.");
     } finally {
       setIsSending(false);
     }
   };
 
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerName}>{recipientName}</Text>
-      </View>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior="padding"
+    >
+      <View style={[styles.shell, isWide && styles.wideShell]}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          </TouchableOpacity>
+          <Text style={styles.headerName} numberOfLines={1}>{recipientName}</Text>
+        </View>
 
-      <FlatList
-        data={messages}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={{ padding: 16 }}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => {
-          const mine = item.sender_id === myUserId;
-          const isTemp = item.id.startsWith('temp-');
-          
-          return (
-            <View style={[styles.messageBubble, mine ? styles.myMessage : styles.otherMessage]}>
-              <Text style={[styles.messageText, mine && styles.myMessageText]}>{item.message}</Text>
-              
-              {mine && (
-                <View style={styles.statusContainer}>
-                  {isTemp ? (
-                    <Ionicons name="time-outline" size={12} color="#D1FAE5" />
-                  ) : item.is_read ? (
-                    <Ionicons name="checkmark-done" size={14} color="#34B7F1" />
-                  ) : item.is_delivered ? (
-                    <Ionicons name="checkmark-done" size={14} color="#D1FAE5" />
-                  ) : (
-                    <Ionicons name="checkmark" size={14} color="#D1FAE5" />
-                  )}
-                </View>
-              )}
-            </View>
-          );
-        }}
-      />
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const mine = item.sender_id === myUserId;
+            const isTemp = item.id.startsWith("temp-");
 
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+            return (
+              <View style={[styles.messageBubble, isWide && styles.messageBubbleWide, mine ? styles.myMessage : styles.otherMessage]}>
+                <Text style={[styles.messageText, mine && styles.myMessageText]}>{item.message}</Text>
 
-      <View style={styles.inputBar}>
-        <TextInput
-          placeholder="Type a message"
-          style={styles.input}
-          value={input}
-          onChangeText={handleInputChange}
+                {mine && (
+                  <View style={styles.statusContainer}>
+                    {isTemp ? (
+                      <>
+                        <Text style={styles.sendingText}>Sending</Text>
+                        <Ionicons name="time-outline" size={12} color="#D1FAE5" />
+                      </>
+                    ) : item.is_read ? (
+                      <Ionicons name="checkmark-done" size={14} color="#34B7F1" />
+                    ) : item.is_delivered ? (
+                      <Ionicons name="checkmark-done" size={14} color="#D1FAE5" />
+                    ) : (
+                      <Ionicons name="checkmark" size={14} color="#D1FAE5" />
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          }}
         />
-        <TouchableOpacity
-          style={[styles.sendButton, isSending && styles.sendButtonDisabled]}
-          disabled={isSending}
-          onPress={sendMessage}
-        >
-          <Ionicons name="send" size={18} color="#FFFFFF" />
-        </TouchableOpacity>
+
+        {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+
+        <View style={[styles.inputBar, { paddingBottom: 10 + insets.bottom }]}>
+          <TextInput
+            placeholder="Type a message"
+            style={styles.input}
+            value={input}
+            onChangeText={handleInputChange}
+            multiline
+          />
+          <TouchableOpacity
+            style={[styles.sendButton, isSending && styles.sendButtonDisabled]}
+            disabled={isSending}
+            onPress={sendMessage}
+          >
+            <Ionicons name="send" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F1F5F9" },
+  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: "#F1F5F9" },
+  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E5E7EB" },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -292,15 +328,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
   },
-  headerName: { marginLeft: 12, fontSize: 17, fontWeight: "700", color: "#0F172A" },
+  headerName: { flex: 1, marginLeft: 12, fontSize: 17, fontWeight: "700", color: "#0F172A" },
+  messagesContent: { padding: 16, paddingBottom: 24 },
   messageBubble: { padding: 12, borderRadius: 16, marginBottom: 10, maxWidth: "75%" },
-  myMessage: { 
-    backgroundColor: "#16A34A", 
+  messageBubbleWide: { maxWidth: "62%" },
+  myMessage: {
+    backgroundColor: "#16A34A",
     alignSelf: "flex-end",
     borderBottomRightRadius: 4,
   },
-  otherMessage: { 
-    backgroundColor: "#FFFFFF", 
+  otherMessage: {
+    backgroundColor: "#FFFFFF",
     alignSelf: "flex-start",
     borderBottomLeftRadius: 4,
   },
@@ -311,7 +349,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     marginTop: 2,
     alignItems: "center",
+    gap: 4,
   },
+  sendingText: { color: "#D1FAE5", fontSize: 10, fontWeight: "700" },
   inputBar: {
     flexDirection: "row",
     alignItems: "center",

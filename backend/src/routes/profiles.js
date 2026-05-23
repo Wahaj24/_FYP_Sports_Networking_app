@@ -10,7 +10,7 @@ router.get(
     const { data, error } = await req.supabase
       .from("profiles")
       .select(
-        "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins"
+        "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins, role"
       )
       .eq("id", req.user.id)
       .maybeSingle();
@@ -31,7 +31,7 @@ router.patch(
       .update(req.body)
       .eq("id", req.user.id)
       .select(
-        "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins"
+        "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins, role"
       )
       .single();
 

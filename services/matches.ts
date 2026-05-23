@@ -1,5 +1,7 @@
 import { supabase } from "@/utils/supabase";
 import { apiRequest } from "@/services/apiClient";
+import { createNotification } from "@/services/notifications";
+import { isUserBlocked } from "@/services/safety";
 
 export type MatchInput = {
   sport: string;
@@ -14,14 +16,183 @@ export type MatchRow = {
   id: string;
   host_user_id: string;
   venue_id: string | null;
+  venue_slot_id: string | null;
+  venue_booking_id: string | null;
   sport: string;
   level: string | null;
   location: string;
   scheduled_at: string;
   max_players: number;
   current_players: number;
-  status: "open" | "full" | "cancelled" | "completed";
+  status: "open" | "full" | "upcoming" | "live" | "cancelled" | "completed";
+  title?: string | null;
+  description?: string | null;
+  home_score?: number;
+  away_score?: number;
+  winner_team?: string | null;
+  started_at?: string | null;
+  ended_at?: string | null;
+  cancel_reason?: string | null;
+  cancelled_by?: string | null;
 };
+
+export type DiscoverMatchesFilters = {
+  sport?: string;
+  city?: string;
+  skillLevel?: string;
+  date?: string;
+  includeOwnMatches?: boolean;
+  limit?: number;
+};
+
+export type DiscoverMatchesDebugCounts = {
+  rawMatches: number;
+  afterStatusFilter: number;
+  afterHostFilter: number;
+  afterCapacityFilter: number;
+  exactFiltered: number;
+  finalMatches: number;
+};
+
+export type DiscoverMatchesResult = {
+  matches: MatchRow[];
+  usedBroadFallback: boolean;
+  exactMatchesCount: number;
+  debugCounts: DiscoverMatchesDebugCounts;
+};
+
+const DISCOVER_FETCH_LIMIT = 100;
+const UPCOMING_STATUS_VALUES = new Set(["open", "upcoming", "live", "full"]);
+const PAST_MATCH_GRACE_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+function normalizeMatchText(value: string | null | undefined): string {
+  return value?.trim().toLowerCase() ?? "";
+}
+
+function normalizeMatchStatus(status: string | null | undefined): string {
+  return normalizeMatchText(status) || "upcoming";
+}
+
+function parseScheduledAt(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function isMatchFull(match: MatchRow): boolean {
+  if (match.status === "full") return true;
+  if (
+    typeof match.current_players === "number" &&
+    typeof match.max_players === "number" &&
+    match.max_players > 0
+  ) {
+    return match.current_players >= match.max_players;
+  }
+  return false;
+}
+
+function isDiscoverableMatch(match: MatchRow, now: Date): boolean {
+  const normalizedStatus = normalizeMatchStatus(match.status);
+  if (normalizedStatus === "cancelled" || normalizedStatus === "completed") {
+    return false;
+  }
+
+  if (!UPCOMING_STATUS_VALUES.has(normalizedStatus) && match.status != null) {
+    return false;
+  }
+
+  if (isMatchFull(match)) {
+    return false;
+  }
+
+  const scheduledAt = parseScheduledAt(match.scheduled_at);
+  if (!scheduledAt) return true;
+
+  if (normalizedStatus === "live") {
+    return true;
+  }
+
+  return scheduledAt.getTime() >= now.getTime() - PAST_MATCH_GRACE_WINDOW_MS;
+}
+
+function matchesDateFilter(match: MatchRow, date?: string): boolean {
+  if (!date) return true;
+  const scheduledAt = parseScheduledAt(match.scheduled_at);
+  if (!scheduledAt) return false;
+
+  const start = new Date(date);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(date);
+  end.setHours(23, 59, 59, 999);
+
+  return scheduledAt >= start && scheduledAt <= end;
+}
+
+function matchesDiscoverFilters(match: MatchRow, filters?: DiscoverMatchesFilters): boolean {
+  if (!filters) return true;
+
+  if (filters.sport && filters.sport !== "All") {
+    if (normalizeMatchText(match.sport) !== normalizeMatchText(filters.sport)) {
+      return false;
+    }
+  }
+
+  if (filters.skillLevel && filters.skillLevel !== "All") {
+    if (normalizeMatchText(match.level) !== normalizeMatchText(filters.skillLevel)) {
+      return false;
+    }
+  }
+
+  if (filters.city?.trim()) {
+    const cityQuery = normalizeMatchText(filters.city);
+    if (!normalizeMatchText(match.location).includes(cityQuery)) {
+      return false;
+    }
+  }
+
+  if (!matchesDateFilter(match, filters.date)) {
+    return false;
+  }
+
+  return true;
+}
+
+function sortDiscoverMatches(matches: MatchRow[]): MatchRow[] {
+  return [...matches].sort((a, b) => {
+    const aDate = parseScheduledAt(a.scheduled_at)?.getTime() ?? Number.POSITIVE_INFINITY;
+    const bDate = parseScheduledAt(b.scheduled_at)?.getTime() ?? Number.POSITIVE_INFINITY;
+    return aDate - bDate;
+  });
+}
+
+const logDiscoverDebug = (label: string, payload: any) => {
+  if (__DEV__) {
+    console.info(`[discover-matches] ${label}`, payload);
+  }
+};
+
+// ── New: venue-slot-linked match creation ──────────────────────────────────
+export type CreateMatchWithVenueSlotInput = {
+  slotId: string;
+  sport: string;
+  level: string;
+  maxPlayers: number;
+  title?: string;
+  description?: string;
+};
+
+export type CreateMatchWithVenueSlotResult = {
+  success: boolean;
+  match_id?: string;
+  booking_id?: string;
+  total_price?: number;
+  venue_name?: string;
+  location?: string;
+  scheduled_at?: string;
+  error?: string;
+  status?: string;
+};
+// ──────────────────────────────────────────────────────────────────────────
 
 export async function createMatch(input: MatchInput) {
   const apiResponse = await apiRequest<MatchRow>("/api/matches", {
@@ -52,15 +223,15 @@ export async function createMatch(input: MatchInput) {
   const { data: match, error } = await supabase
     .from("matches")
     .insert({
-    host_user_id: user.id,
-    venue_id: input.venueId ?? null,
-    sport: input.sport,
-    level: input.level,
-    location: input.location,
-    scheduled_at: input.scheduledAt,
-    max_players: input.maxPlayers,
-    current_players: 1,
-    status: "open",
+      host_user_id: user.id,
+      venue_id: input.venueId ?? null,
+      sport: input.sport,
+      level: input.level,
+      location: input.location,
+      scheduled_at: input.scheduledAt,
+      max_players: input.maxPlayers,
+      current_players: 1,
+      status: "open",
     })
     .select("id, sport")
     .single();
@@ -80,43 +251,117 @@ export async function createMatch(input: MatchInput) {
     return { data: match, error: participantError };
   }
 
-  const { data: room, error: roomError } = await supabase
-    .from("chat_rooms")
-    .insert({
-      type: "group",
-      name: `${input.sport} Match`,
-      match_id: match.id,
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
-
-  if (!roomError && room) {
-    await supabase.from("chat_room_members").insert({
-      room_id: room.id,
-      user_id: user.id,
-    });
-  }
-
   return { data: match, error: null };
 }
 
 export async function getUpcomingMatches(limit = 8) {
-  const apiResponse = await apiRequest<MatchRow[]>(
-    `/api/matches/upcoming?limit=${encodeURIComponent(String(limit))}`,
-    { method: "GET" }
-  );
+  try {
+    const result = await getDiscoverableMatches({ limit, includeOwnMatches: true });
+    return { data: result.matches, error: null };
+  } catch (error) {
+    const apiResponse = await apiRequest<MatchRow[]>(
+      `/api/matches/upcoming?limit=${encodeURIComponent(String(limit))}`,
+      { method: "GET" }
+    );
 
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
+    return {
+      data: apiResponse?.data ?? [],
+      error:
+        (error instanceof Error ? error : null) ||
+        apiResponse?.error ||
+        new Error("Failed to load upcoming matches"),
+    };
+  }
+}
+
+export async function getDiscoverableMatches(
+  filters: DiscoverMatchesFilters = {}
+): Promise<DiscoverMatchesResult> {
+  const debugCounts: DiscoverMatchesDebugCounts = {
+    rawMatches: 0,
+    afterStatusFilter: 0,
+    afterHostFilter: 0,
+    afterCapacityFilter: 0,
+    exactFiltered: 0,
+    finalMatches: 0,
+  };
+
+  const {
+    data: { session },
+    error: authError,
+  } = await supabase.auth.getSession();
+
+  if (authError) {
+    throw authError;
   }
 
-  return supabase
+  const user = session?.user ?? null;
+
+  const queryLimit = Math.max(filters.limit ?? 20, DISCOVER_FETCH_LIMIT);
+  const { data, error } = await supabase
     .from("matches")
-    .select("id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id")
-    .gte("scheduled_at", new Date().toISOString())
+    .select(
+      "id, host_user_id, venue_id, venue_slot_id, venue_booking_id, sport, level, location, scheduled_at, max_players, current_players, status, title, description, home_score, away_score, winner_team, started_at, ended_at"
+    )
     .order("scheduled_at", { ascending: true })
-    .limit(limit);
+    .limit(queryLimit);
+
+  if (error) {
+    throw new Error(error.message || "Failed to load matches");
+  }
+
+  const rawMatches = (data as MatchRow[] | null) ?? [];
+  debugCounts.rawMatches = rawMatches.length;
+
+  const now = new Date();
+  const discoverableMatches = rawMatches.filter((match) =>
+    isDiscoverableMatch(match, now)
+  );
+  debugCounts.afterStatusFilter = discoverableMatches.length;
+
+  const hostFilteredMatches =
+    filters.includeOwnMatches === false && user?.id
+      ? discoverableMatches.filter((match) => match.host_user_id !== user.id)
+      : discoverableMatches;
+  debugCounts.afterHostFilter = hostFilteredMatches.length;
+
+  const capacityFilteredMatches = hostFilteredMatches.filter(
+    (match) => !isMatchFull(match)
+  );
+  debugCounts.afterCapacityFilter = capacityFilteredMatches.length;
+
+  const exactFilteredMatches = capacityFilteredMatches.filter((match) =>
+    matchesDiscoverFilters(match, filters)
+  );
+  debugCounts.exactFiltered = exactFilteredMatches.length;
+
+  const hasActiveFilters = Boolean(
+    (filters.sport && filters.sport !== "All") ||
+      (filters.skillLevel && filters.skillLevel !== "All") ||
+      filters.city?.trim() ||
+      filters.date
+  );
+  const usedBroadFallback =
+    hasActiveFilters &&
+    exactFilteredMatches.length === 0 &&
+    capacityFilteredMatches.length > 0;
+
+  const finalMatches = sortDiscoverMatches(
+    (usedBroadFallback ? capacityFilteredMatches : exactFilteredMatches).slice(
+      0,
+      filters.limit ?? 20
+    )
+  );
+  debugCounts.finalMatches = finalMatches.length;
+
+  logDiscoverDebug("counts", { debugCounts, filters, usedBroadFallback });
+
+  return {
+    matches: finalMatches,
+    usedBroadFallback,
+    exactMatchesCount: exactFilteredMatches.length,
+    debugCounts,
+  };
 }
 
 export async function getMatchById(matchId: string) {
@@ -131,7 +376,7 @@ export async function getMatchById(matchId: string) {
 
   return supabase
     .from("matches")
-    .select("id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id")
+    .select("id, title, description, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, cancel_reason, cancelled_by, venue_booking_id")
     .eq("id", matchId)
     .single();
 }
@@ -155,15 +400,6 @@ export async function getMatchParticipants(matchId: string) {
 }
 
 export async function requestToJoinMatch(matchId: string) {
-  const apiResponse = await apiRequest<any>(
-    `/api/matches/${encodeURIComponent(matchId)}/requests`,
-    { method: "POST" }
-  );
-
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   const {
     data: { user },
     error: authError,
@@ -190,11 +426,43 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: null, error: new Error("This match is full") };
   }
 
-  return supabase.from("match_requests").insert({
+  const [{ data: existingParticipant }, { data: existingRequest }] = await Promise.all([
+    supabase
+      .from("match_participants")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("user_id", user.id)
+      .eq("status", "accepted")
+      .maybeSingle(),
+    supabase
+      .from("match_requests")
+      .select("id, status")
+      .eq("match_id", matchId)
+      .eq("requester_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (existingParticipant) {
+    return { data: existingParticipant, error: new Error("You already joined this match") };
+  }
+
+  if (existingRequest?.status === "pending") {
+    return { data: existingRequest, error: new Error("Your request is already pending") };
+  }
+
+  const { data, error } = await supabase.from("match_requests").insert({
     match_id: matchId,
     requester_id: user.id,
     status: "pending",
-  });
+  }).select().single();
+
+  if (error) {
+    return { data: null, error: new Error("Could not send your request") };
+  }
+
+  return { data, error: null };
 }
 
 export async function getMatchRequests(matchId: string) {
@@ -215,18 +483,6 @@ export async function getMatchRequests(matchId: string) {
 }
 
 export async function respondToJoinRequest(matchId: string, requestId: string, status: "accepted" | "rejected") {
-  const apiResponse = await apiRequest<any>(
-    `/api/matches/${encodeURIComponent(matchId)}/requests/${encodeURIComponent(requestId)}/respond`,
-    {
-      method: "POST",
-      body: JSON.stringify({ status }),
-    }
-  );
-
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   const { data: request, error: requestError } = await supabase
     .from("match_requests")
     .update({ status })
@@ -239,26 +495,104 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
   }
 
   if (status === "accepted") {
-    // Add to participants
-    const { error: participantError } = await supabase.from("match_participants").upsert({
-      match_id: matchId,
-      user_id: request.requester_id,
-      role: "player",
-      status: "accepted",
-    });
+    // Check if player is already participant
+    const { data: existingParticipant } = await supabase
+      .from("match_participants")
+      .select("id, status")
+      .eq("match_id", matchId)
+      .eq("user_id", request.requester_id)
+      .maybeSingle();
 
-    if (participantError) return { error: participantError };
+    let isNewJoined = false;
+    if (!existingParticipant) {
+      const { error: participantError } = await supabase.from("match_participants").insert({
+        match_id: matchId,
+        user_id: request.requester_id,
+        role: "player",
+        status: "accepted",
+      });
 
-    // Update match count
-    const { data: match } = await getMatchById(matchId);
-    if (match) {
-      const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
-      const nextStatus = nextCount >= match.max_players ? "full" : "open";
-      await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
+      if (participantError && participantError.code !== "23505") {
+        return { error: participantError };
+      }
+      isNewJoined = true;
+    } else if (existingParticipant.status !== "accepted") {
+      const { error: participantError } = await supabase
+        .from("match_participants")
+        .update({ status: "accepted" })
+        .eq("match_id", matchId)
+        .eq("user_id", request.requester_id);
+
+      if (participantError) {
+        return { error: participantError };
+      }
+      isNewJoined = true;
+    }
+
+    if (isNewJoined) {
+      // Only increment player counts if the player was NOT already in the match
+      const { data: match } = await getMatchById(matchId);
+      if (match) {
+        const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
+        const nextStatus = nextCount >= match.max_players ? "full" : "open";
+        await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
+      }
+
+      addAcceptedPlayerToExistingGroupChat(matchId, request.requester_id);
     }
   }
 
+  notifyJoinRequestDecision(matchId, request.requester_id, status);
+
   return { data: request, error: null };
+}
+
+function addAcceptedPlayerToExistingGroupChat(matchId: string, userId: string) {
+  void (async () => {
+    try {
+      const { data: room } = await supabase
+        .from("chat_rooms")
+        .select("id")
+        .eq("match_id", matchId)
+        .eq("type", "group")
+        .limit(1)
+        .maybeSingle();
+
+      if (room?.id) {
+        await supabase.from("chat_room_members").upsert({
+          room_id: room.id,
+          user_id: userId,
+        });
+      }
+    } catch {
+      // Group chat membership should not delay accept/reject.
+    }
+  })();
+}
+
+function notifyJoinRequestDecision(matchId: string, requesterId: string, status: "accepted" | "rejected") {
+  void (async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: hostProfile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user?.id ?? "")
+        .single();
+
+      await createNotification({
+        userId: requesterId,
+        type: status === "accepted" ? "match_joined" : "invite_rejected",
+        title: status === "accepted" ? "You're In! 🎉" : "Request Declined",
+        message: status === "accepted"
+          ? `${hostProfile?.full_name || "The host"} accepted your join request`
+          : `${hostProfile?.full_name || "The host"} declined your join request`,
+        relatedId: matchId,
+      });
+    } catch {
+      // Non-critical
+    }
+  })();
 }
 
 export async function leaveMatch(matchId: string) {
@@ -299,12 +633,12 @@ export async function leaveMatch(matchId: string) {
   return { data: { left: !error }, error };
 }
 
-export async function updateMatchStatus(matchId: string, status: "cancelled" | "completed") {
+export async function updateMatchStatus(matchId: string, status: "cancelled" | "completed", cancelReason?: string) {
   const apiResponse = await apiRequest<any>(
     `/api/matches/${encodeURIComponent(matchId)}/status`,
     {
       method: "PATCH",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, cancelReason }),
     }
   );
 
@@ -312,7 +646,13 @@ export async function updateMatchStatus(matchId: string, status: "cancelled" | "
     return { data: apiResponse.data, error: apiResponse.error };
   }
 
-  return supabase.from("matches").update({ status }).eq("id", matchId);
+  const updatePayload: any = { status };
+  if (status === "cancelled" && cancelReason) {
+    updatePayload.cancel_reason = cancelReason;
+    updatePayload.cancelled_by = "host";
+  }
+
+  return supabase.from("matches").update(updatePayload).eq("id", matchId);
 }
 
 export async function createInvitation(matchId: string, receiverId: string) {
@@ -335,6 +675,21 @@ export async function createInvitation(matchId: string, receiverId: string) {
 
   if (authError || !user) {
     return { data: null, error: authError ?? new Error("You must be logged in") };
+  }
+
+  const { data: blocked } = await isUserBlocked(receiverId);
+  if (blocked) {
+    return { data: null, error: new Error("You cannot invite this user") };
+  }
+
+  const { data: settings } = await supabase
+    .from("user_settings")
+    .select("allow_invites")
+    .eq("user_id", receiverId)
+    .single();
+
+  if (settings && settings.allow_invites === false) {
+    return { data: null, error: new Error("This user does not accept match invites") };
   }
 
   return supabase.from("match_invites").insert({
@@ -436,18 +791,6 @@ export async function invitePlayer(matchId: string, userId: string) {
 }
 
 export async function respondToInvite(matchId: string, inviteId: string, status: "accepted" | "rejected") {
-  const apiResponse = await apiRequest<any>(
-    `/api/matches/${encodeURIComponent(matchId)}/invites/${encodeURIComponent(inviteId)}/respond`,
-    {
-      method: "POST",
-      body: JSON.stringify({ status }),
-    }
-  );
-
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
   const { data: invite, error: inviteError } = await supabase
     .from("match_invites")
     .update({ status })
@@ -460,24 +803,88 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
   }
 
   if (status === "accepted") {
-    // Add to participants
-    const { error: participantError } = await supabase.from("match_participants").upsert({
-      match_id: matchId,
-      user_id: invite.invited_user_id,
-      role: "player",
-      status: "accepted",
-    });
+    // Check if player is already participant
+    const { data: existingParticipant } = await supabase
+      .from("match_participants")
+      .select("id, status")
+      .eq("match_id", matchId)
+      .eq("user_id", invite.invited_user_id)
+      .maybeSingle();
 
-    if (participantError) return { error: participantError };
+    let isNewJoined = false;
+    if (!existingParticipant) {
+      const { error: participantError } = await supabase.from("match_participants").insert({
+        match_id: matchId,
+        user_id: invite.invited_user_id,
+        role: "player",
+        status: "accepted",
+      });
 
-    // Update match count
-    const { data: match } = await getMatchById(matchId);
-    if (match) {
-      const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
-      const nextStatus = nextCount >= match.max_players ? "full" : "open";
-      await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
+      if (participantError && participantError.code !== "23505") {
+        return { error: participantError };
+      }
+      isNewJoined = true;
+    } else if (existingParticipant.status !== "accepted") {
+      const { error: participantError } = await supabase
+        .from("match_participants")
+        .update({ status: "accepted" })
+        .eq("match_id", matchId)
+        .eq("user_id", invite.invited_user_id);
+
+      if (participantError) {
+        return { error: participantError };
+      }
+      isNewJoined = true;
+    }
+
+    if (isNewJoined) {
+      // Only increment player counts if the player was NOT already in the match
+      const { data: match } = await getMatchById(matchId);
+      if (match) {
+        const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
+        const nextStatus = nextCount >= match.max_players ? "full" : "open";
+        await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
+      }
     }
   }
 
   return { data: invite, error: null };
+}
+
+// ── Create match + book venue slot in one atomic RPC call ──────────────────
+export async function createMatchWithVenueSlot(
+  input: CreateMatchWithVenueSlotInput
+): Promise<CreateMatchWithVenueSlotResult> {
+  const { data, error } = await supabase.rpc('create_match_with_venue_slot', {
+    p_slot_id:     input.slotId,
+    p_sport:       input.sport,
+    p_level:       input.level,
+    p_max_players: input.maxPlayers,
+    p_title:       input.title ?? null,
+    p_description: input.description ?? null,
+  });
+
+  if (error) {
+    console.error('[createMatchWithVenueSlot] RPC error:', error);
+    if (error.code === '23505') return { success: false, error: 'slot_not_available' };
+    return { success: false, error: error.message };
+  }
+
+  return (data ?? { success: false, error: 'no_response' }) as CreateMatchWithVenueSlotResult;
+}
+
+export async function cancelJoinRequest(matchId: string) {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { error: authError ?? new Error("You must be logged in") };
+
+  const { data, error } = await supabase
+    .from("match_requests")
+    .update({ status: "cancelled" })
+    .eq("match_id", matchId)
+    .eq("requester_id", user.id)
+    .eq("status", "pending")
+    .select()
+    .maybeSingle();
+
+  return { data, error };
 }
