@@ -1,14 +1,21 @@
 /**
- * matchmakingService.ts — Frontend API client for matchmaking
+ * matchmakingService.ts
  *
- * Calls the backend /api/matchmaking endpoints (not Supabase directly)
- * so all scoring logic stays server-side.
+ * Compatibility wrapper for older screens that still expect the legacy
+ * recommendation shapes. The real data fetching now lives in:
+ * - services/matchmaking.ts for player recommendations
+ * - services/matches.ts for discoverable matches
  */
 
-import { supabase } from "@/utils/supabase";
-import { apiRequest } from "@/services/apiClient";
-
-// ---------- Types ----------
+import {
+  getCurrentUserProfile,
+  getRecommendedPlayers as getRuleBasedPlayers,
+} from "@/services/matchmaking";
+import {
+  getDiscoverableMatches,
+  type DiscoverMatchesFilters,
+  type MatchRow,
+} from "@/services/matches";
 
 export type RecommendedPlayer = {
   id: string;
@@ -51,243 +58,168 @@ export type MatchFilters = {
   date?: string;
 };
 
-// ---------- Helpers ----------
-
-/** Get the current auth token for backend API calls */
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (token) {
-    return { Authorization: `Bearer ${token}` };
-  }
-  return {};
-}
-
-/** Build query string from filters, skipping empty values */
-function toQueryString(params: Record<string, string | undefined>): string {
-  const entries = Object.entries(params).filter(([, v]) => v && v.trim());
-  if (entries.length === 0) return "";
-  return "?" + entries.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join("&");
-}
-
-// ---------- API calls ----------
-
 export type MatchmakingResponse<T> = {
   recommendations: T[];
   ai_enhanced: boolean;
   provider?: string;
+  used_broad_fallback?: boolean;
+  exact_recommendations_count?: number;
 };
+
+function normalizeText(value: string | null | undefined): string {
+  return value?.trim().toLowerCase() ?? "";
+}
+
+function buildPlayerExplanation(
+  reasons: string[],
+  warnings: string[]
+): string {
+  if (reasons.length > 0) {
+    return reasons.join(", ");
+  }
+
+  if (warnings.length > 0) {
+    return warnings.join(", ");
+  }
+
+  return "Recommended based on overall compatibility.";
+}
+
+function calculateLegacyMatchScore(
+  match: MatchRow,
+  currentUserCity?: string | null,
+  currentUserSport?: string | null,
+  currentUserSkill?: string | null
+): { score: number; explanation: string } {
+  let score = 10;
+  const reasons: string[] = [];
+
+  if (
+    currentUserSport &&
+    normalizeText(currentUserSport) === normalizeText(match.sport)
+  ) {
+    score += 40;
+    reasons.push(`Same sport (${match.sport})`);
+  }
+
+  if (
+    currentUserSkill &&
+    match.level &&
+    normalizeText(currentUserSkill) === normalizeText(match.level)
+  ) {
+    score += 20;
+    reasons.push(`${match.level} level`);
+  }
+
+  if (
+    currentUserCity &&
+    normalizeText(match.location).includes(normalizeText(currentUserCity))
+  ) {
+    score += 20;
+    reasons.push("Nearby location");
+  }
+
+  if (
+    typeof match.current_players === "number" &&
+    typeof match.max_players === "number" &&
+    match.max_players > match.current_players
+  ) {
+    score += 10;
+    reasons.push("Open player slots");
+  }
+
+  if (normalizeText(match.status) === "live") {
+    score += 5;
+    reasons.push("Live now");
+  }
+
+  return {
+    score: Math.min(score, 100),
+    explanation:
+      reasons.length > 0
+        ? reasons.join(", ")
+        : "Available match based on your preferences.",
+  };
+}
 
 export async function getRecommendedPlayers(
   filters: PlayerFilters = {}
 ): Promise<MatchmakingResponse<RecommendedPlayer>> {
-  const apiResponse = await apiRequest<MatchmakingResponse<RecommendedPlayer>>(
-    `/api/matchmaking/players${toQueryString({
-      sport: filters.sport,
-      city: filters.city,
-      skillLevel: filters.skillLevel,
-    })}`,
-    { method: "GET" }
-  );
-
-  if (apiResponse) {
-    if (apiResponse.error || !apiResponse.data) {
-      return { recommendations: [], ai_enhanced: false };
-    }
-    return apiResponse.data;
-  }
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { recommendations: [], ai_enhanced: false };
-
-  // Fetch current user profile for scoring
-  const { data: currentUser } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
-  let query = supabase
-    .from("profiles")
-    .select("*")
-    .neq("id", user.id)
-    .limit(30);
-
-  if (filters.sport) query = query.eq("favorite_sport", filters.sport);
-  if (filters.city) query = query.ilike("city", `%${filters.city}%`);
-  if (filters.skillLevel) query = query.eq("skill_level", filters.skillLevel);
-
-  const { data: players, error } = await query;
-  if (error || !players) return { recommendations: [], ai_enhanced: false };
-
-  // 1. Initial heuristic scoring
-  const recommendations: RecommendedPlayer[] = players.map(p => {
-    let score = 10; // Base score
-    const reasons: string[] = ["Base matching"];
-
-    if (currentUser?.favorite_sport === p.favorite_sport) {
-      score += 40;
-      reasons.push(`Plays ${p.favorite_sport}`);
-    }
-    if (currentUser?.city?.toLowerCase() === p.city?.toLowerCase()) {
-      score += 25;
-      reasons.push(`In ${p.city}`);
-    }
-    if (currentUser?.skill_level === p.skill_level) {
-      score += 20;
-      reasons.push(`${p.skill_level} level`);
-    }
-    
-    const ratingBonus = Math.round(((p.rating || 4.5) / 5) * 5);
-    score += ratingBonus;
-    if (ratingBonus > 3) reasons.push("Top rated");
-
-    return {
-      ...p,
-      match_score: score,
-      explanation: `Match Score ${score}%: ${reasons.join(", ")}.`
-    };
+  const result = await getRuleBasedPlayers({
+    sport: filters.sport,
+    skillLevel: filters.skillLevel,
+    searchQuery: filters.city?.trim() || undefined,
   });
 
-  recommendations.sort((a, b) => b.match_score - a.match_score);
-
-  // 2. AI Enhancement for top 3
-  const top3 = recommendations.slice(0, 3);
-  if (top3.length > 0) {
-    try {
-      const { data: aiData } = await supabase.functions.invoke('ai-assistant', {
-        body: {
-          action: 'explain',
-          systemInstruction: "You are an expert sports scout. Generate a one-sentence punchy explanation why this player is a good match for the user. Mention sport, skill level, or location.",
-          prompt: `User: ${currentUser.full_name}, Sport: ${currentUser.favorite_sport}, Skill: ${currentUser.skill_level}, City: ${currentUser.city}. Match: ${top3.map(p => `${p.full_name} (${p.favorite_sport}, ${p.skill_level}, ${p.city})`).join("; ")}`
-        }
-      });
-
-      if (aiData?.result) {
-        // Split result if AI returned multiple lines, otherwise use for top 1
-        const lines = aiData.result.split('\n').filter((l: string) => l.trim());
-        top3.forEach((p, idx) => {
-          if (lines[idx]) p.explanation = lines[idx];
-          else if (idx === 0) p.explanation = aiData.result;
-        });
-      }
-    } catch (err) {
-      console.warn("AI Matchmaking explanation failed, falling back to heuristics.", err);
-    }
-  }
-
   return {
-    recommendations,
-    ai_enhanced: true,
-    provider: "NVIDIA"
+    recommendations: result.players.map((recommendation) => ({
+      id: recommendation.player.id,
+      full_name: recommendation.player.full_name,
+      city: recommendation.player.city,
+      favorite_sport: recommendation.player.favorite_sport,
+      skill_level: recommendation.player.skill_level,
+      rating: recommendation.player.rating,
+      total_matches: recommendation.player.total_matches,
+      avatar_url: recommendation.player.avatar_url,
+      match_score: recommendation.compatibilityScore,
+      explanation: buildPlayerExplanation(
+        recommendation.reasons,
+        recommendation.warnings
+      ),
+    })),
+    ai_enhanced: false,
+    provider: "Rule-based",
+    used_broad_fallback: result.usedBroadFallback,
+    exact_recommendations_count: result.exactMatchesCount,
   };
 }
 
 export async function getRecommendedMatches(
   filters: MatchFilters = {}
 ): Promise<MatchmakingResponse<RecommendedMatch>> {
-  const apiResponse = await apiRequest<MatchmakingResponse<RecommendedMatch>>(
-    `/api/matchmaking/matches${toQueryString({
-      sport: filters.sport,
-      city: filters.city,
-      skillLevel: filters.skillLevel,
-      date: filters.date,
-    })}`,
-    { method: "GET" }
-  );
+  const currentUser = await getCurrentUserProfile();
+  const discoverFilters: DiscoverMatchesFilters = {
+    sport: filters.sport,
+    city: filters.city,
+    skillLevel: filters.skillLevel,
+    date: filters.date,
+    includeOwnMatches: true,
+    limit: 30,
+  };
 
-  if (apiResponse) {
-    if (apiResponse.error || !apiResponse.data) {
-      return { recommendations: [], ai_enhanced: false };
-    }
-    return apiResponse.data;
-  }
+  const result = await getDiscoverableMatches(discoverFilters);
 
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { recommendations: [], ai_enhanced: false };
+  const recommendations = result.matches
+    .map((match) => {
+      const { score, explanation } = calculateLegacyMatchScore(
+        match,
+        currentUser?.city,
+        currentUser?.favorite_sport,
+        currentUser?.skill_level
+      );
 
-  // Fetch current user profile for scoring
-  const { data: currentUser } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
-  let query = supabase
-    .from("matches")
-    .select("*")
-    .eq("status", "open")
-    .gte("scheduled_at", new Date().toISOString())
-    .neq("host_user_id", user.id)
-    .limit(30);
-
-  if (filters.sport) query = query.eq("sport", filters.sport);
-  if (filters.city) query = query.ilike("location", `%${filters.city}%`);
-  if (filters.skillLevel) query = query.eq("level", filters.skillLevel);
-  if (filters.date) {
-    const start = new Date(filters.date);
-    start.setHours(0,0,0,0);
-    const end = new Date(filters.date);
-    end.setHours(23,59,59,999);
-    query = query.gte("scheduled_at", start.toISOString()).lte("scheduled_at", end.toISOString());
-  }
-
-  const { data: matches, error } = await query;
-  if (error || !matches) return { recommendations: [], ai_enhanced: false };
-
-  const recommendations: RecommendedMatch[] = matches.map(m => {
-    let score = 10; // Base score
-    const reasons: string[] = ["Base matching"];
-
-    if (currentUser?.favorite_sport === m.sport) {
-      score += 40;
-      reasons.push(`Same sport (${m.sport})`);
-    }
-    if (currentUser?.city?.toLowerCase() && m.location.toLowerCase().includes(currentUser.city.toLowerCase())) {
-      score += 25;
-      reasons.push("Nearby location");
-    }
-    if (currentUser?.skill_level === m.level) {
-      score += 20;
-      reasons.push(`${m.level} level`);
-    }
-    
-    if (m.current_players < m.max_players) {
-      score += 10;
-      reasons.push("Available slots");
-    }
-
-    return {
-      ...m,
-      match_score: score,
-      explanation: `Match Score ${score}%: ${reasons.join(", ")}.`
-    };
-  });
-
-  recommendations.sort((a, b) => b.match_score - a.match_score);
-
-  // AI Enhancement for top match
-  if (recommendations.length > 0) {
-    try {
-      const topMatch = recommendations[0];
-      const { data: aiData } = await supabase.functions.invoke('ai-assistant', {
-        body: {
-          action: 'explain',
-          systemInstruction: "Explain why this match is perfect for the user in 10 words or less.",
-          prompt: `User: ${currentUser.favorite_sport} (${currentUser.skill_level}) in ${currentUser.city}. Match: ${topMatch.sport} at ${topMatch.location} (${topMatch.level}).`
-        }
-      });
-      if (aiData?.result) {
-        topMatch.explanation = aiData.result;
-      }
-    } catch (err) {
-      console.warn("AI Match explanation failed.");
-    }
-  }
+      return {
+        id: match.id,
+        host_user_id: match.host_user_id,
+        sport: match.sport,
+        level: match.level ?? null,
+        location: match.location,
+        scheduled_at: match.scheduled_at,
+        max_players: match.max_players,
+        current_players: match.current_players,
+        status: match.status ?? "upcoming",
+        venue_id: match.venue_id ?? null,
+        match_score: score,
+        explanation,
+      };
+    })
+    .sort((a, b) => b.match_score - a.match_score);
 
   return {
     recommendations,
-    ai_enhanced: true,
-    provider: "NVIDIA"
+    ai_enhanced: false,
+    provider: "Rule-based",
+    used_broad_fallback: result.usedBroadFallback,
+    exact_recommendations_count: result.exactMatchesCount,
   };
 }

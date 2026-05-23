@@ -204,7 +204,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { data, error } = await req.supabase
       .from("venue_bookings")
-      .select("id, venue_id, match_id, starts_at, duration_minutes, status, created_at")
+      .select("id, venue_id, match_id, slot_id, starts_at, duration_minutes, status, total_price, payment_status, created_at, cancelled_at, cancel_reason, cancelled_by")
       .order("starts_at", { ascending: true });
 
     if (error) {

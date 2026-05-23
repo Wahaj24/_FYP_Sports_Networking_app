@@ -4,7 +4,7 @@ import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
 
 type InboxUser = {
   id: string;
@@ -35,29 +35,37 @@ type Room = {
 export default function Chat() {
   const router = useRouter();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [users, setUsers] = useState<InboxUser[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [myUserId, setMyUserId] = useState("");
+  const { width } = useWindowDimensions();
+  const isWide = width >= 700;
 
   const loadChat = useCallback(async () => {
     try {
       const user = await getCurrentUser();
       setMyUserId(user?.id ?? "");
 
-      const { data: userData } = await getInboxUsers(search);
+      const { data: userData } = await getInboxUsers(debouncedSearch);
       setUsers((userData as InboxUser[]) ?? []);
 
       try {
         const { data: roomData } = await getMyChatRooms();
-        setRooms((roomData as Room[]) ?? []);
+        setRooms(((roomData as Room[]) ?? []).filter((room) => room.type === "direct"));
       } catch (roomError) {
         console.warn("Recent rooms unavailable", roomError);
         setRooms([]);
       }
     } catch (err: any) {
       console.error("Failed to load chat users/rooms", err);
-      Alert.alert("Failed to load messages", err?.message || String(err));
+      Alert.alert("Messages unavailable", "Could not load chats. Please try again.");
     }
+  }, [debouncedSearch]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
   }, [search]);
 
   useEffect(() => {
@@ -68,7 +76,7 @@ export default function Chat() {
     if (!myUserId) return;
 
     const channel = supabase
-      .channel(`chat-inbox:${myUserId}`)
+      .channel(`chat-inbox:${myUserId}:${Math.random().toString(36).slice(2, 9)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, loadChat)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, loadChat)
       .subscribe();
@@ -88,9 +96,10 @@ export default function Chat() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Messages</Text>
-        <Ionicons name="create-outline" size={24} color="#16A34A" />
+        <View style={styles.headerSpacer} />
       </View>
 
+      <View style={[styles.content, isWide && styles.wideContent]}>
       {/* Search */}
       <View style={styles.searchBox}>
         <Ionicons name="search" size={18} color="#94A3B8" />
@@ -113,7 +122,7 @@ export default function Chat() {
         <Ionicons name="chevron-forward" size={20} color="#64748B" />
       </TouchableOpacity>
 
-      {rooms.length > 0 && (
+      {!debouncedSearch.trim() && rooms.length > 0 && (
         <View style={styles.roomsSection}>
           <Text style={styles.sectionLabel}>Recent chats</Text>
           {rooms.map((room) => (
@@ -165,11 +174,14 @@ export default function Chat() {
       )}
 
       {/* Player List */}
-      <Text style={styles.sectionLabel}>All registered players</Text>
+      <Text style={styles.sectionLabel}>
+        {debouncedSearch.trim() ? "Search results" : "All registered players"}
+      </Text>
       <FlatList
         data={users}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Ionicons name="people-outline" size={28} color="#94A3B8" />
@@ -213,12 +225,15 @@ export default function Chat() {
           </TouchableOpacity>
         )}
       />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F8FAFC" },
+  content: { flex: 1, width: "100%", alignSelf: "center" },
+  wideContent: { maxWidth: 860 },
   header: {
     padding: 20,
     flexDirection: "row",
@@ -226,6 +241,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   title: { fontSize: 24, fontWeight: "800" },
+  headerSpacer: { width: 24, height: 24 },
 
   searchBox: {
     flexDirection: "row",

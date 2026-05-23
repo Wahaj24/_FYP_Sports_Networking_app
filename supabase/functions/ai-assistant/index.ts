@@ -44,12 +44,12 @@ serve(async (req) => {
         model: NVIDIA_MODEL,
         messages: aiMessages,
         temperature: 0.3,
-        max_tokens: 500,
+        max_tokens: 1024,
       }),
     })
 
     const data = await response.json()
-    result = data?.choices?.[0]?.message?.content?.trim() || "No response from AI."
+    result = data?.choices?.[0]?.message?.content?.trim() || "Sorry, I couldn't generate a response. Please try again."
 
     return new Response(JSON.stringify({ result }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -57,7 +57,9 @@ serve(async (req) => {
     })
 
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    // Never expose internal error details to the client
+    console.error("[ai-assistant] Error:", error)
+    return new Response(JSON.stringify({ error: "AI assistant is unavailable right now. Please try again." }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
     })

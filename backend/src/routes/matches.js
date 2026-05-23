@@ -301,11 +301,19 @@ router.patch(
       return sendError(res, 400, "Invalid status");
     }
 
+    const updatePayload = { status };
+    if (status === "cancelled") {
+      updatePayload.cancelled_by = "host";
+      if (req.body.cancelReason) {
+        updatePayload.cancel_reason = req.body.cancelReason;
+      }
+    }
+
     const { data, error } = await req.supabase
       .from("matches")
-      .update({ status })
+      .update(updatePayload)
       .eq("id", req.params.id)
-      .select("id, status")
+      .select("id, status, cancel_reason, cancelled_by")
       .single();
 
     if (error) {

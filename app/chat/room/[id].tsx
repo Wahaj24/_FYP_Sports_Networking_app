@@ -3,8 +3,20 @@ import { getRoomMessages, sendRoomMessage, type RoomMessage } from "@/services/c
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useState, useRef } from "react";
+import {
+  Alert,
+  FlatList,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  Platform,
+  KeyboardAvoidingView,
+  useWindowDimensions,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function RoomChatScreen() {
   const router = useRouter();
@@ -12,6 +24,11 @@ export default function RoomChatScreen() {
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [input, setInput] = useState("");
   const [myUserId, setMyUserId] = useState("");
+
+  const listRef = useRef<FlatList<RoomMessage>>(null);
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 700;
 
   const loadMessages = useCallback(async () => {
     if (!id) return;
@@ -26,8 +43,8 @@ export default function RoomChatScreen() {
       }
       setMessages((data as RoomMessage[]) ?? []);
     } catch (err: any) {
-      console.error("Failed to load room messages", err);
-      Alert.alert("Failed to load chat", err?.message || String(err));
+      if (__DEV__) console.error("Failed to load room messages", err);
+      Alert.alert("Failed to load chat", "Please try again.");
     }
   }, [id]);
 
@@ -39,7 +56,7 @@ export default function RoomChatScreen() {
     if (!id) return;
 
     const channel = supabase
-      .channel(`room:${id}`)
+      .channel(`room:${id}:${Math.random().toString(36).slice(2, 9)}`)
       .on(
         "postgres_changes",
         {
@@ -71,51 +88,64 @@ export default function RoomChatScreen() {
       const { error } = await sendRoomMessage(id, content);
       if (error) throw error;
     } catch (err: any) {
-      console.error("Failed to send message", err);
-      Alert.alert("Message not sent", err?.message || String(err));
+      if (__DEV__) console.error("Failed to send message", err);
+      Alert.alert("Message not sent", "Please try again.");
     }
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.title}>{name || "Team Chat"}</Text>
-      </View>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior="padding"
+    >
+      <View style={[styles.shell, isWide && styles.wideShell]}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          </TouchableOpacity>
+          <Text style={styles.title}>{name || "Team Chat"}</Text>
+        </View>
 
-      <FlatList
-        data={messages}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.messages}
-        renderItem={({ item }) => {
-          const mine = item.sender_id === myUserId;
-          return (
-            <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-              <Text style={[styles.messageText, mine && styles.mineText]}>{item.content}</Text>
-            </View>
-          );
-        }}
-      />
-
-      <View style={styles.inputBar}>
-        <TextInput
-          placeholder="Type a message"
-          value={input}
-          onChangeText={setInput}
-          style={styles.input}
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.messages}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const mine = item.sender_id === myUserId;
+            return (
+              <View style={[styles.bubble, isWide && styles.bubbleWide, mine ? styles.mine : styles.theirs]}>
+                <Text style={[styles.messageText, mine && styles.mineText]}>{item.content}</Text>
+              </View>
+            );
+          }}
         />
-        <TouchableOpacity style={styles.sendButton} onPress={onSend}>
-          <Ionicons name="send" size={18} color="#FFFFFF" />
-        </TouchableOpacity>
+
+        <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
+          <TextInput
+            placeholder="Type a message"
+            value={input}
+            onChangeText={setInput}
+            style={styles.input}
+            multiline
+          />
+          <TouchableOpacity style={styles.sendButton} onPress={onSend}>
+            <Ionicons name="send" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F8FAFC" },
+  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: "#F8FAFC" },
+  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E5E7EB" },
   header: {
     backgroundColor: "#FFFFFF",
     padding: 16,
@@ -127,6 +157,7 @@ const styles = StyleSheet.create({
   title: { marginLeft: 12, fontSize: 18, fontWeight: "800", color: "#0F172A" },
   messages: { padding: 16, paddingBottom: 24 },
   bubble: { maxWidth: "78%", padding: 12, borderRadius: 16, marginBottom: 10 },
+  bubbleWide: { maxWidth: "62%" },
   mine: { alignSelf: "flex-end", backgroundColor: "#16A34A" },
   theirs: { alignSelf: "flex-start", backgroundColor: "#E5E7EB" },
   messageText: { color: "#0F172A", fontSize: 15 },
@@ -146,6 +177,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginRight: 10,
+    fontSize: 15,
   },
   sendButton: {
     width: 38,

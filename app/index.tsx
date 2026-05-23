@@ -1,4 +1,5 @@
 import { resetPassword, signInWithEmail } from "@/services/auth";
+import { ensureCurrentProfileRecord } from "@/services/profiles";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -52,12 +53,72 @@ export default function Login() {
     }
 
     setIsSubmitting(true);
-    const { error } = await signInWithEmail(email.trim(), password);
+    if (__DEV__) {
+      console.log("[Login] Attempting sign in for:", email.trim());
+    }
+    
+    const { data, error } = await signInWithEmail(email.trim(), password);
+    
+    if (error) {
+      if (__DEV__) {
+        console.error("[Login] Supabase error:", error);
+      }
+      setIsSubmitting(false);
+      const isInvalidCreds = 
+        error.message?.toLowerCase().includes("invalid") || 
+        error.message?.toLowerCase().includes("credentials") || 
+        error.message?.toLowerCase().includes("email") || 
+        error.message?.toLowerCase().includes("password");
+      
+      setErrors({ 
+        form: isInvalidCreds 
+          ? "Login failed. Please check your email and password." 
+          : "Something went wrong. Please try again." 
+      });
+      return;
+    }
+
+    const user = data?.user;
+    if (!user) {
+      if (__DEV__) {
+        console.error("[Login] No user data returned after successful sign in");
+      }
+      setIsSubmitting(false);
+      setErrors({ form: "Something went wrong. Please try again." });
+      return;
+    }
+
+    if (__DEV__) {
+      console.log("[Login] Success. Verifying/Ensuring profile for ID:", user.id);
+    }
+
+    // Verify profile exists and has role, auto-creating a default one if missing
+    const { data: profile, error: profileError } = await ensureCurrentProfileRecord<{ id: string; role: string }>();
+
     setIsSubmitting(false);
 
-    if (error) {
-      setErrors({ form: error.message });
+    if (profileError) {
+      if (__DEV__) {
+        console.error("[Login] Profile fetch/ensure error:", profileError);
+      }
+      setErrors({ form: "Could not load your profile. Please try again." });
       return;
+    }
+
+    if (!profile) {
+      if (__DEV__) {
+        console.error("[Login] Profile row missing for user and bootstrap failed:", user.id);
+      }
+      setErrors({ form: "Could not load your profile. Please try again." });
+      return;
+    }
+
+    if (__DEV__) {
+      console.log("[Login] Profile validated. Role:", profile.role);
+    }
+    
+    if (!profile.role && __DEV__) {
+      console.warn("[Login] Role is missing in profile for user:", user.id);
     }
 
     router.replace("/(tabs)/home");
@@ -169,7 +230,10 @@ export default function Login() {
               const { signInWithGoogle } = await import("@/services/auth");
               const { error } = await signInWithGoogle();
               if (error) {
-                Alert.alert("Google Sign In Failed", (error as any).message);
+                if (__DEV__) {
+                  console.error("Google sign in error:", error);
+                }
+                Alert.alert("Login failed", "Google login is currently unavailable. Please sign in with your email and password.");
               }
             }}
           >

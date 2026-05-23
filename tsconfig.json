@@ -21,5 +21,8 @@
     "**/*.ts",
     "**/*.tsx"
   ],
+  "exclude": [
+    "supabase/functions"
+  ],
   "extends": "expo/tsconfig.base"
 }

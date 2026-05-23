@@ -35,36 +35,52 @@ export async function apiRequest<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-
-  const text = await response.text();
-  let payload: any = null;
-  if (text) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
     try {
-      payload = JSON.parse(text);
-    } catch (err) {
-      payload = { raw: text };
-    }
-  }
+      controller.abort();
+    } catch (e) {}
+  }, 3500);
 
-  if (!response.ok) {
-    const message =
-      payload?.error?.message || payload?.message || response.statusText;
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    const text = await response.text();
+    let payload: any = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch (err) {
+        payload = { raw: text };
+      }
+    }
+
+    if (!response.ok) {
+      const message =
+        payload?.error?.message || payload?.message || response.statusText;
+      return {
+        data: null,
+        error: new Error(message),
+        status: response.status,
+        raw: payload,
+      };
+    }
+
     return {
-      data: null,
-      error: new Error(message),
+      data: (payload?.data ?? payload) as T,
+      error: null,
       status: response.status,
       raw: payload,
     };
+  } catch (err) {
+    // Silence common network errors if backend is known to be optional/offline
+    // but keep it for debugging in dev if needed.
+    // console.log(`[API] Optional backend offline for ${path}`);
+    return null; // Return null so the caller can fall back to Supabase
   }
-
-  return {
-    data: (payload?.data ?? payload) as T,
-    error: null,
-    status: response.status,
-    raw: payload,
-  };
 }
