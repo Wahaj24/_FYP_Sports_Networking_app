@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 type SlotWithBooking = VenueSlot & {
   booking?: { id: string; status: string; total_price?: number; user?: { full_name: string } };
@@ -39,6 +40,8 @@ function fmtDisplay(d: Date) {
 
 export default function ManageSlots() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { venueId } = useLocalSearchParams<{ venueId: string }>();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slots, setSlots] = useState<SlotWithBooking[]>([]);
@@ -178,7 +181,7 @@ export default function ManageSlots() {
           <View style={styles.venueSection}>
             <View style={styles.venueCardHeader}>
               <View style={styles.venueIconBg}>
-                <Ionicons name="business" size={20} color="#16A34A" />
+                <Ionicons name="business" size={20} color={theme.primary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.venueNameText}>{venue.name}</Text>
@@ -191,7 +194,7 @@ export default function ManageSlots() {
         {/* Section 2: Date Selector Section */}
         <View style={styles.dateSelectorSection}>
           <View style={styles.sectionHeaderRow}>
-            <Ionicons name="calendar-number-outline" size={18} color="#16A34A" />
+            <Ionicons name="calendar-number-outline" size={18} color={theme.primary} />
             <Text style={styles.sectionTitleText}>Select Date</Text>
           </View>
           <Text style={styles.selectedDateDisplay}>{getSelectedDateLabel()}</Text>
@@ -221,17 +224,17 @@ export default function ManageSlots() {
 
         {/* Section 3: Status Summary Badges Section */}
         <View style={styles.statusBadgesSection}>
-          <View style={[styles.statusBadgeCard, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
-            <Text style={[styles.statusBadgeCount, { color: '#166534' }]}>{available}</Text>
-            <Text style={[styles.statusBadgeLabel, { color: '#15803D' }]}>Available</Text>
+          <View style={[styles.statusBadgeCard, { backgroundColor: theme.success + '22', borderColor: theme.success + '44' }]}>
+            <Text style={[styles.statusBadgeCount, { color: theme.success }]}>{available}</Text>
+            <Text style={[styles.statusBadgeLabel, { color: theme.success }]}>Available</Text>
           </View>
-          <View style={[styles.statusBadgeCard, { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' }]}>
-            <Text style={[styles.statusBadgeCount, { color: '#991B1B' }]}>{booked}</Text>
-            <Text style={[styles.statusBadgeLabel, { color: '#B91C1C' }]}>Booked</Text>
+          <View style={[styles.statusBadgeCard, { backgroundColor: theme.danger + '22', borderColor: theme.danger + '44' }]}>
+            <Text style={[styles.statusBadgeCount, { color: theme.danger }]}>{booked}</Text>
+            <Text style={[styles.statusBadgeLabel, { color: theme.danger }]}>Booked</Text>
           </View>
-          <View style={[styles.statusBadgeCard, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
-            <Text style={[styles.statusBadgeCount, { color: '#334155' }]}>{blocked}</Text>
-            <Text style={[styles.statusBadgeLabel, { color: '#475569' }]}>Blocked</Text>
+          <View style={[styles.statusBadgeCard, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+            <Text style={[styles.statusBadgeCount, { color: theme.mutedText }]}>{blocked}</Text>
+            <Text style={[styles.statusBadgeLabel, { color: theme.mutedText }]}>Blocked</Text>
           </View>
         </View>
 
@@ -263,13 +266,13 @@ export default function ManageSlots() {
         <View style={styles.slotList}>
           {loading ? (
             <View style={styles.loadingBox}>
-              <ActivityIndicator color="#16A34A" />
+              <ActivityIndicator color={theme.primary} />
               <Text style={styles.loadingText}>Loading slots...</Text>
             </View>
           ) : slots.length === 0 ? (
             <View style={styles.emptyBox}>
               <View style={styles.emptyIconContainer}>
-                <Ionicons name="calendar-outline" size={44} color="#16A34A" />
+                <Ionicons name="calendar-outline" size={44} color={theme.primary} />
               </View>
               <Text style={styles.emptyTitle}>No slots for this date</Text>
               <Text style={styles.emptySubtitle}>
@@ -313,13 +316,13 @@ export default function ManageSlots() {
                       <Ionicons 
                         name="time-outline" 
                         size={14} 
-                        color={isBooked ? '#991B1B' : isBlocked ? '#475569' : '#15803D'} 
+                        color={isBooked ? theme.danger : isBlocked ? theme.mutedText : theme.success} 
                       />
                       <Text style={[
                         styles.slotTimeStart,
-                        isBooked && { color: '#991B1B' },
-                        isBlocked && { color: '#475569' },
-                        isAvailable && { color: '#15803D' }
+                        isBooked && { color: theme.danger },
+                        isBlocked && { color: theme.mutedText },
+                        isAvailable && { color: theme.success }
                       ]}>
                         {formatTime(slot.start_time)}
                       </Text>
@@ -331,13 +334,13 @@ export default function ManageSlots() {
                   <View style={styles.slotDetailsCol}>
                     {isBooked ? (
                       <View style={statusStyleHelper().statusContent}>
-                        <View style={[styles.badgeContainer, { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' }]}>
-                          <View style={[styles.statusDot, { backgroundColor: '#EF4444' }]} />
-                          <Text style={[styles.badgeLabelText, { color: '#991B1B' }]}>Booked</Text>
+                        <View style={[styles.badgeContainer, { backgroundColor: theme.danger + '22', borderColor: theme.danger + '44' }]}>
+                          <View style={[styles.statusDot, { backgroundColor: theme.danger }]} />
+                          <Text style={[styles.badgeLabelText, { color: theme.danger }]}>Booked</Text>
                         </View>
                         {slot.booking?.user?.full_name && (
                           <View style={styles.userRow}>
-                            <Ionicons name="person-circle-outline" size={14} color="#64748B" />
+                            <Ionicons name="person-circle-outline" size={14} color={theme.mutedText} />
                             <Text style={styles.userNameText} numberOfLines={1}>
                               {slot.booking.user.full_name}
                             </Text>
@@ -346,17 +349,17 @@ export default function ManageSlots() {
                       </View>
                     ) : isBlocked ? (
                       <View style={statusStyleHelper().statusContent}>
-                        <View style={[styles.badgeContainer, { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }]}>
-                          <View style={[styles.statusDot, { backgroundColor: '#94A3B8' }]} />
-                          <Text style={[styles.badgeLabelText, { color: '#334155' }]}>Blocked</Text>
+                        <View style={[styles.badgeContainer, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                          <View style={[styles.statusDot, { backgroundColor: theme.mutedText }]} />
+                          <Text style={[styles.badgeLabelText, { color: theme.mutedText }]}>Blocked</Text>
                         </View>
                         <Text style={styles.statusSubText}>Unavailable for booking</Text>
                       </View>
                     ) : (
                       <View style={statusStyleHelper().statusContent}>
-                        <View style={[styles.badgeContainer, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
-                          <View style={[styles.statusDot, { backgroundColor: '#22C55E' }]} />
-                          <Text style={[styles.badgeLabelText, { color: '#166534' }]}>Available</Text>
+                        <View style={[styles.badgeContainer, { backgroundColor: theme.success + '22', borderColor: theme.success + '44' }]}>
+                          <View style={[styles.statusDot, { backgroundColor: theme.success }]} />
+                          <Text style={[styles.badgeLabelText, { color: theme.success }]}>Available</Text>
                         </View>
                         <Text style={styles.statusSubText}>Open for bookings</Text>
                       </View>
@@ -407,11 +410,12 @@ const statusStyleHelper = () => ({
   }
 });
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
+  headerCenter: { flex: 1 },
 
   header: {
-    backgroundColor: '#16A34A', 
+    backgroundColor: theme.primary, 
     paddingTop: 50, 
     paddingBottom: 14,
     paddingHorizontal: 16, 
@@ -421,25 +425,24 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
     elevation: 4,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.1,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
   },
-  headerCenter: { flex: 1 },
   headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
   headerSub: { color: 'rgba(255,255,255,0.9)', fontSize: 12, marginTop: 2 },
 
   // Venue Section
   venueSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginTop: 16,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    borderColor: theme.border,
+    shadowColor: theme.shadow,
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 8,
@@ -454,18 +457,18 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: theme.chip,
     alignItems: 'center',
     justifyContent: 'center',
   },
   venueNameText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   venueAddressText: {
     fontSize: 12,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 2,
   },
 
@@ -473,9 +476,9 @@ const styles = StyleSheet.create({
   actionsPanel: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: theme.softGreen,
     borderWidth: 1,
-    borderColor: '#DCFCE7',
+    borderColor: theme.border,
     marginHorizontal: 16,
     marginTop: 12,
     padding: 12,
@@ -485,22 +488,22 @@ const styles = StyleSheet.create({
   actionsPanelTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#14532D',
+    color: theme.text,
   },
   actionsPanelSub: {
     fontSize: 11,
-    color: '#166534',
+    color: theme.mutedText,
     marginTop: 1,
   },
   actionGenerateButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
-    shadowColor: '#16A34A',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
@@ -514,14 +517,14 @@ const styles = StyleSheet.create({
 
   // Date Selector Section
   dateSelectorSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginTop: 12,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    borderColor: theme.border,
+    shadowColor: theme.shadow,
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 8,
@@ -535,12 +538,12 @@ const styles = StyleSheet.create({
   sectionTitleText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   selectedDateDisplay: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#16A34A',
+    color: theme.primary,
     marginTop: 8,
     marginBottom: 12,
   },
@@ -557,16 +560,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, 
     paddingVertical: 8, 
     borderRadius: 20,
-    backgroundColor: '#F1F5F9', 
+    backgroundColor: theme.chip, 
     borderWidth: 1, 
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     justifyContent: 'center',
     alignItems: 'center',
   },
   dateChipActive: { 
-    backgroundColor: '#16A34A', 
-    borderColor: '#16A34A',
-    shadowColor: '#16A34A',
+    backgroundColor: theme.primary, 
+    borderColor: theme.primary,
+    shadowColor: theme.shadow,
     shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
@@ -574,7 +577,7 @@ const styles = StyleSheet.create({
   },
   dateChipText: { 
     fontSize: 12, 
-    color: '#475569', 
+    color: theme.mutedText, 
     fontWeight: '700' 
   },
   dateChipTextActive: { 
@@ -598,7 +601,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
     borderWidth: 1,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.02,
     shadowOffset: { width: 0, height: 1 },
     shadowRadius: 2,
@@ -623,25 +626,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row', 
     alignItems: 'center', 
     gap: 12,
-    backgroundColor: '#FFFFFF', 
+    backgroundColor: theme.card, 
     borderRadius: 16, 
     padding: 16,
     marginBottom: 10, 
     borderWidth: 1, 
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    borderColor: theme.border,
+    shadowColor: theme.shadow,
     shadowOpacity: 0.03,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
     elevation: 1,
   },
   slotCardBooked: { 
-    backgroundColor: '#FEF2F2', 
-    borderColor: '#FEE2E2' 
+    backgroundColor: theme.danger + '11', 
+    borderColor: theme.danger + '33' 
   },
   slotCardBlocked: { 
-    backgroundColor: '#F8FAFC', 
-    borderColor: '#E2E8F0', 
+    backgroundColor: theme.chip, 
+    borderColor: theme.border, 
   },
   slotTimeCol: { 
     width: 90 
@@ -654,11 +657,11 @@ const styles = StyleSheet.create({
   slotTimeStart: { 
     fontSize: 14, 
     fontWeight: '800', 
-    color: '#0F172A' 
+    color: theme.text 
   },
   slotTimeEnd: { 
     fontSize: 11, 
-    color: '#64748B', 
+    color: theme.mutedText, 
     marginTop: 2,
     marginLeft: 18,
   },
@@ -688,7 +691,7 @@ const styles = StyleSheet.create({
   userNameText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#334155',
+    color: theme.text,
   },
   userRow: {
     flexDirection: 'row',
@@ -698,7 +701,7 @@ const styles = StyleSheet.create({
   },
   statusSubText: {
     fontSize: 11,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 2,
   },
   slotActionButton: { 
@@ -712,10 +715,10 @@ const styles = StyleSheet.create({
     minWidth: 80, 
   },
   slotActionBlock: { 
-    backgroundColor: '#EF4444' 
+    backgroundColor: theme.danger 
   },
   slotActionUnblock: { 
-    backgroundColor: '#16A34A' 
+    backgroundColor: theme.primary 
   },
   slotActionButtonText: { 
     color: '#FFFFFF', 
@@ -724,18 +727,18 @@ const styles = StyleSheet.create({
   },
 
   loadingBox: { alignItems: 'center', paddingVertical: 60, gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14, fontWeight: '600' },
+  loadingText: { color: theme.mutedText, fontSize: 14, fontWeight: '600' },
   
   // Empty State
   emptyBox: { 
     alignItems: 'center', 
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 20,
     padding: 32,
     marginTop: 24,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    borderColor: theme.border,
+    shadowColor: theme.shadow,
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,
@@ -745,17 +748,17 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: theme.chip,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#DCFCE7',
+    borderColor: theme.border,
   },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: theme.text },
   emptySubtitle: { 
     fontSize: 13, 
-    color: '#64748B', 
+    color: theme.mutedText, 
     marginTop: 6, 
     textAlign: 'center', 
     lineHeight: 18,
@@ -765,11 +768,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
-    shadowColor: '#16A34A',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.25,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 8,

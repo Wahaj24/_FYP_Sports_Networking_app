@@ -1,19 +1,16 @@
-/**
- * components/RatingCard.tsx — Displays a single rating/review
- *
- * Shows rater name, overall + breakdown ratings, feedback text, and date.
- */
-
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { PlayerRatingWithDetails } from "@/services/ratings";
+import { useTheme } from "@/constants/theme";
 
 interface RatingCardProps {
   review: PlayerRatingWithDetails;
 }
 
 export default function RatingCard({ review }: RatingCardProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const rater = review.profiles;
   const match = review.matches;
 
@@ -44,7 +41,7 @@ export default function RatingCard({ review }: RatingCardProps) {
           </Text>
         </View>
         <View style={styles.overallBadge}>
-          <Ionicons name="star" size={14} color="#F59E0B" />
+          <Ionicons name="star" size={14} color={isDark ? theme.warning : "#D97706"} />
           <Text style={styles.overallText}>
             {(review.overall_rating ?? 0).toFixed(1)}
           </Text>
@@ -67,6 +64,8 @@ export default function RatingCard({ review }: RatingCardProps) {
 }
 
 function BreakdownItem({ label, value }: { label: string; value: number }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.breakdownItem}>
       <Text style={styles.breakdownLabel}>{label}</Text>
@@ -76,7 +75,7 @@ function BreakdownItem({ label, value }: { label: string; value: number }) {
             key={s}
             name={s <= value ? "star" : "star-outline"}
             size={12}
-            color={s <= value ? "#F59E0B" : "#E2E8F0"}
+            color={s <= value ? (isDark ? theme.warning : "#D97706") : theme.border}
           />
         ))}
       </View>
@@ -84,15 +83,15 @@ function BreakdownItem({ label, value }: { label: string; value: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 14,
     padding: 14,
     marginHorizontal: 16,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
   header: {
     flexDirection: "row",
@@ -102,6 +101,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: theme.background,
   },
   headerInfo: {
     flex: 1,
@@ -110,17 +110,17 @@ const styles = StyleSheet.create({
   raterName: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
   },
   date: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: theme.mutedText,
     marginTop: 2,
   },
   overallBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFBEB",
+    backgroundColor: isDark ? "rgba(250, 204, 21, 0.15)" : "#FEF3C7",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
@@ -129,13 +129,13 @@ const styles = StyleSheet.create({
   overallText: {
     fontSize: 14,
     fontWeight: "800",
-    color: "#92400E",
+    color: isDark ? theme.warning : "#B45309",
   },
   breakdownRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginTop: 12,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: isDark ? theme.background : "#F3F4F6",
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   breakdownLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#94A3B8",
+    color: theme.mutedText,
     marginBottom: 4,
   },
   miniStars: {
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   feedback: {
     marginTop: 10,
     fontSize: 13,
-    color: "#475569",
+    color: theme.text,
     fontStyle: "italic",
     lineHeight: 18,
   },

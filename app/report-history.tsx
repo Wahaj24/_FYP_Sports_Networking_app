@@ -1,3 +1,4 @@
+import { useTheme } from "@/constants/theme";
 import { getMyReports } from "@/services/safety";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -8,6 +9,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function ReportHistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,21 +25,21 @@ export default function ReportHistoryScreen() {
   }, []);
 
   const renderStatusBadge = (status: string) => {
-    let bg = "#F1F5F9";
-    let color = "#64748B";
+    let bg = theme.chip;
+    let color = theme.mutedText;
     let label = "Pending";
 
     if (status === "reviewed") {
-      bg = "#FEF9C3";
-      color = "#CA8A04";
+      bg = isDark ? "rgba(245, 158, 11, 0.15)" : "#FEF9C3";
+      color = isDark ? theme.warning : "#CA8A04";
       label = "Reviewed";
     } else if (status === "resolved") {
-      bg = "#DCFCE7";
-      color = "#16A34A";
+      bg = isDark ? "rgba(16, 185, 129, 0.15)" : "#DCFCE7";
+      color = isDark ? theme.success : "#16A34A";
       label = "Resolved";
     } else if (status === "dismissed") {
-      bg = "#FEE2E2";
-      color = "#DC2626";
+      bg = isDark ? "rgba(239, 68, 68, 0.15)" : "#FEE2E2";
+      color = isDark ? theme.danger : "#DC2626";
       label = "Dismissed";
     }
 
@@ -79,18 +82,18 @@ export default function ReportHistoryScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Report History</Text>
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : reports.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="shield-checkmark-outline" size={64} color="#CBD5E1" />
+          <Ionicons name="shield-checkmark-outline" size={64} color={theme.border} />
           <Text style={styles.emptyTitle}>No Reports</Text>
           <Text style={styles.emptyDesc}>You haven't submitted any reports yet.</Text>
         </View>
@@ -107,27 +110,27 @@ export default function ReportHistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
   },
   backBtn: { padding: 4, marginRight: 8 },
-  headerTitle: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  headerTitle: { fontSize: 20, fontWeight: "800", color: theme.text },
   listContent: { padding: 16, gap: 12, paddingBottom: 40 },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
   },
   cardHeader: {
     flexDirection: "row",
@@ -138,7 +141,7 @@ const styles = StyleSheet.create({
   cardType: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#64748B",
+    color: theme.mutedText,
     textTransform: "uppercase",
   },
   badge: {
@@ -154,35 +157,35 @@ const styles = StyleSheet.create({
   cardTarget: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
     marginBottom: 4,
   },
   cardReason: {
     fontSize: 14,
-    color: "#334155",
+    color: theme.text,
     marginBottom: 4,
   },
   cardDesc: {
     fontSize: 13,
-    color: "#64748B",
+    color: theme.mutedText,
     fontStyle: "italic",
     marginBottom: 8,
   },
   cardDate: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: theme.mutedText,
     marginTop: 8,
     textAlign: "right",
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
     marginTop: 16,
   },
   emptyDesc: {
     fontSize: 14,
-    color: "#64748B",
+    color: theme.mutedText,
     marginTop: 8,
   },
 });

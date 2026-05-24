@@ -21,6 +21,7 @@ import {
   Modal,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/constants/theme";
 
 const CITY_OPTIONS = [
   "Karachi", "Lahore", "Islamabad", "Rawalpindi", "Faisalabad",
@@ -69,6 +70,8 @@ function Field({
   autoCapitalize?: TextInputProps["autoCapitalize"];
   multiline?: boolean;
 }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -78,7 +81,7 @@ function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder ?? label}
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={theme.placeholder}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         multiline={multiline}
@@ -102,15 +105,17 @@ function PickerField({
   hint?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{label}</Text>
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       <TouchableOpacity style={styles.pickerBtn} onPress={() => setOpen(true)}>
-        <Text style={[styles.pickerBtnText, !value && { color: "#94A3B8" }]}>
+        <Text style={[styles.pickerBtnText, !value && { color: theme.placeholder }]}>
           {value || `Select ${label}`}
         </Text>
-        <Ionicons name="chevron-down" size={16} color="#64748B" />
+        <Ionicons name="chevron-down" size={16} color={theme.mutedText} />
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade">
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setOpen(false)}>
@@ -127,7 +132,7 @@ function PickerField({
                   <Text style={[styles.pickerOptionText, item === value && styles.pickerOptionTextSelected]}>
                     {item}
                   </Text>
-                  {item === value && <Ionicons name="checkmark" size={18} color="#16A34A" />}
+                  {item === value && <Ionicons name="checkmark" size={18} color={theme.success} />}
                 </TouchableOpacity>
               )}
             />
@@ -140,6 +145,9 @@ function PickerField({
 
 export default function EditProfile() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -238,7 +246,6 @@ export default function EditProfile() {
     try {
       const { error } = await updateCurrentProfile(updates);
       if (error) {
-        // updateCurrentProfile already returns a friendly message
         Alert.alert("Could not save profile", error.message || "Please try again.");
         return;
       }
@@ -260,17 +267,17 @@ export default function EditProfile() {
   if (loading) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#0F766E" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
 
   const isVendor = role === "vendor";
-  const accentColor = isVendor ? "#0F766E" : "#16A34A";
+  const accentColor = theme.primary;
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "#F8FAFC" }}
+      style={{ flex: 1, backgroundColor: theme.background }}
       behavior="padding"
     >
       <View style={[styles.header, { backgroundColor: accentColor }]}>
@@ -334,7 +341,7 @@ export default function EditProfile() {
             </View>
 
             <View style={styles.infoCard}>
-              <Ionicons name="information-circle-outline" size={18} color="#0F766E" />
+              <Ionicons name="information-circle-outline" size={18} color={theme.primary} />
               <Text style={styles.infoText}>
                 To update venue details (name, hours, pricing, sports), use the{" "}
                 <Text style={{ fontWeight: "800" }}>Edit</Text> button on each venue card in
@@ -430,8 +437,8 @@ export default function EditProfile() {
   );
 }
 
-const styles = StyleSheet.create({
-  loader: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  loader: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.background },
 
   header: {
     paddingTop: 50,
@@ -466,7 +473,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
     marginTop: 20,
     marginBottom: 14,
     borderLeftWidth: 3,
@@ -474,24 +481,24 @@ const styles = StyleSheet.create({
   },
 
   fieldWrap: { marginBottom: 14 },
-  fieldLabel: { fontSize: 12, fontWeight: "700", color: "#334155", marginBottom: 4 },
-  fieldHint: { fontSize: 11, color: "#64748B", marginBottom: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: theme.text, marginBottom: 4 },
+  fieldHint: { fontSize: 11, color: theme.mutedText, marginBottom: 6 },
   input: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: "#0F172A",
+    color: theme.text,
   },
   inputMulti: { minHeight: 90 },
 
   pickerBtn: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -499,14 +506,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  pickerBtnText: { fontSize: 14, color: "#0F172A" },
+  pickerBtnText: { fontSize: 14, color: theme.text },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: theme.overlay,
     justifyContent: "flex-end",
   },
   pickerSheet: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -515,7 +522,7 @@ const styles = StyleSheet.create({
   pickerSheetTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
     marginBottom: 14,
     textAlign: "center",
   },
@@ -526,34 +533,34 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 4,
     borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
+    borderBottomColor: theme.border,
   },
-  pickerOptionSelected: { backgroundColor: "#F0FDF4", borderRadius: 8 },
-  pickerOptionText: { fontSize: 15, color: "#0F172A" },
-  pickerOptionTextSelected: { color: "#16A34A", fontWeight: "700" },
+  pickerOptionSelected: { backgroundColor: theme.softGreen, borderRadius: 8 },
+  pickerOptionText: { fontSize: 15, color: theme.text },
+  pickerOptionTextSelected: { color: theme.primary, fontWeight: "700" },
 
   readonlyField: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.chip,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     padding: 14,
     marginBottom: 14,
   },
-  readonlyText: { fontSize: 14, color: "#64748B", marginTop: 4 },
+  readonlyText: { fontSize: 14, color: theme.mutedText, marginTop: 4 },
 
   infoCard: {
     flexDirection: "row",
-    backgroundColor: "#F0FDF9",
+    backgroundColor: theme.softGreen,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#99F6E4",
+    borderColor: theme.border,
     padding: 14,
     gap: 10,
     marginTop: 8,
     alignItems: "flex-start",
   },
-  infoText: { flex: 1, fontSize: 13, color: "#0F766E", lineHeight: 19 },
+  infoText: { flex: 1, fontSize: 13, color: theme.text, lineHeight: 19 },
 
   saveBtn: {
     borderRadius: 14,
@@ -564,5 +571,5 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 24,
   },
-  saveText: { color: "#FFFFFF", fontWeight: "800", fontSize: 16 },
+  saveText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "800", fontSize: 16 },
 });

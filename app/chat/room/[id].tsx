@@ -17,9 +17,12 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/constants/theme";
 
 export default function RoomChatScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [input, setInput] = useState("");
@@ -101,7 +104,7 @@ export default function RoomChatScreen() {
       <View style={[styles.shell, isWide && styles.wideShell]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
           <Text style={styles.title}>{name || "Team Chat"}</Text>
         </View>
@@ -128,13 +131,14 @@ export default function RoomChatScreen() {
         <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
           <TextInput
             placeholder="Type a message"
+            placeholderTextColor={theme.placeholder}
             value={input}
             onChangeText={setInput}
             style={styles.input}
             multiline
           />
           <TouchableOpacity style={styles.sendButton} onPress={onSend}>
-            <Ionicons name="send" size={18} color="#FFFFFF" />
+            <Ionicons name="send" size={18} color={isDark ? theme.background : "#FFFFFF"} />
           </TouchableOpacity>
         </View>
       </View>
@@ -142,48 +146,51 @@ export default function RoomChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
-  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: "#F8FAFC" },
-  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E5E7EB" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: theme.background },
+  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.border },
   header: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: theme.border,
   },
-  title: { marginLeft: 12, fontSize: 18, fontWeight: "800", color: "#0F172A" },
+  title: { marginLeft: 12, fontSize: 18, fontWeight: "800", color: theme.text },
   messages: { padding: 16, paddingBottom: 24 },
   bubble: { maxWidth: "78%", padding: 12, borderRadius: 16, marginBottom: 10 },
   bubbleWide: { maxWidth: "62%" },
-  mine: { alignSelf: "flex-end", backgroundColor: "#16A34A" },
-  theirs: { alignSelf: "flex-start", backgroundColor: "#E5E7EB" },
-  messageText: { color: "#0F172A", fontSize: 15 },
-  mineText: { color: "#FFFFFF" },
+  mine: { alignSelf: "flex-end", backgroundColor: theme.primary },
+  theirs: { alignSelf: "flex-start", backgroundColor: theme.chip },
+  messageText: { color: theme.text, fontSize: 15 },
+  mineText: { color: isDark ? theme.background : "#FFFFFF" },
   inputBar: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     flexDirection: "row",
     alignItems: "center",
     padding: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
   input: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.input,
+    borderColor: theme.border,
+    borderWidth: 1,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginRight: 10,
     fontSize: 15,
+    color: theme.text,
   },
   sendButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     alignItems: "center",
     justifyContent: "center",
   },

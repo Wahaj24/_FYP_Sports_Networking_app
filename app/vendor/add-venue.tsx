@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '@/constants/theme';
 
 const SPORTS = [
   'Football', 'Cricket', 'Tennis', 'Basketball',
@@ -38,6 +39,8 @@ function HourPicker({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [open, setOpen] = useState(false);
   const selected = HOURS.find(h => h.value === value);
   return (
@@ -45,7 +48,7 @@ function HourPicker({
       <Text style={styles.fieldLabel}>{label}</Text>
       <TouchableOpacity style={styles.pickerBtn} onPress={() => setOpen(!open)}>
         <Text style={styles.pickerBtnText}>{selected?.label ?? 'Select time'}</Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color="#64748B" />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={theme.mutedText} />
       </TouchableOpacity>
       {open && (
         <View style={styles.pickerDropdown}>
@@ -70,6 +73,8 @@ function HourPicker({
 
 export default function AddVenue() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [saving, setSaving] = useState(false);
   const insets = useSafeAreaInsets();
 
@@ -137,7 +142,7 @@ export default function AddVenue() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#F0FDF4' }}
+      style={{ flex: 1, backgroundColor: theme.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Header */}
@@ -160,7 +165,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="e.g. DHA Sports Complex"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           value={name}
           onChangeText={setName}
         />
@@ -169,7 +174,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="Street, Area"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           value={address}
           onChangeText={setAddress}
         />
@@ -178,7 +183,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="e.g. Lahore"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           value={city}
           onChangeText={setCity}
         />
@@ -187,7 +192,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="03XX-XXXXXXX"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           keyboardType="phone-pad"
           value={phone}
           onChangeText={setPhone}
@@ -217,7 +222,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="e.g. 2500"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           keyboardType="numeric"
           value={pricePerHour}
           onChangeText={setPricePerHour}
@@ -227,7 +232,7 @@ export default function AddVenue() {
         <TextInput
           style={styles.input}
           placeholder="e.g. 22"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           keyboardType="numeric"
           value={capacity}
           onChangeText={setCapacity}
@@ -240,7 +245,7 @@ export default function AddVenue() {
           onPress={() => setShowSurfaces(!showSurfaces)}
         >
           <Text style={styles.pickerBtnText}>{surfaceType || 'Select surface...'}</Text>
-          <Ionicons name={showSurfaces ? 'chevron-up' : 'chevron-down'} size={16} color="#64748B" />
+          <Ionicons name={showSurfaces ? 'chevron-up' : 'chevron-down'} size={16} color={theme.mutedText} />
         </TouchableOpacity>
         {showSurfaces && (
           <View style={styles.pickerDropdown}>
@@ -301,9 +306,9 @@ export default function AddVenue() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   header: {
-    backgroundColor: '#0F766E',
+    backgroundColor: theme.primary,
     paddingTop: 50,
     paddingBottom: 18,
     paddingHorizontal: 16,
@@ -327,26 +332,26 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
     marginTop: 24,
     marginBottom: 10,
     borderLeftWidth: 3,
-    borderLeftColor: '#0F766E',
+    borderLeftColor: theme.primary,
     paddingLeft: 10,
   },
 
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6 },
-  fieldHint: { fontSize: 12, color: '#64748B', marginBottom: 10, marginTop: -6 },
+  fieldLabel: { fontSize: 13, fontWeight: '700', color: theme.text, marginBottom: 6 },
+  fieldHint: { fontSize: 12, color: theme.mutedText, marginBottom: 10, marginTop: -6 },
 
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.input,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: '#0F172A',
+    color: theme.text,
     marginBottom: 14,
   },
 
@@ -355,19 +360,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: theme.chip,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
   },
-  chipActive: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
-  chipText: { fontSize: 13, color: '#475569', fontWeight: '600' },
+  chipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  chipText: { fontSize: 13, color: theme.mutedText, fontWeight: '600' },
   chipTextActive: { color: '#FFFFFF' },
 
   pickerBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.input,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -375,16 +380,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
-  pickerBtnText: { fontSize: 14, color: '#0F172A' },
+  pickerBtnText: { fontSize: 14, color: theme.text },
   pickerDropdown: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     marginBottom: 14,
     overflow: 'hidden',
     elevation: 4,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
@@ -393,27 +398,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: theme.border,
   },
-  pickerOptionActive: { backgroundColor: '#F0FDF9' },
-  pickerOptionText: { fontSize: 14, color: '#334155' },
-  pickerOptionTextActive: { color: '#0F766E', fontWeight: '700' },
+  pickerOptionActive: { backgroundColor: theme.softGreen },
+  pickerOptionText: { fontSize: 14, color: theme.mutedText },
+  pickerOptionTextActive: { color: theme.primary, fontWeight: '700' },
 
   previewCard: {
-    backgroundColor: '#F0FDF9',
+    backgroundColor: theme.softGreen,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: theme.border,
     padding: 16,
     marginTop: 20,
     marginBottom: 8,
   },
-  previewTitle: { fontSize: 11, color: '#0F766E', fontWeight: '800', textTransform: 'uppercase', marginBottom: 8 },
-  previewName: { fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
-  previewDetail: { fontSize: 13, color: '#334155', marginBottom: 4 },
+  previewTitle: { fontSize: 11, color: theme.primary, fontWeight: '800', textTransform: 'uppercase', marginBottom: 8 },
+  previewName: { fontSize: 17, fontWeight: '800', color: theme.text, marginBottom: 8 },
+  previewDetail: { fontSize: 13, color: theme.text, marginBottom: 4 },
 
   saveBtn: {
-    backgroundColor: '#0F766E',
+    backgroundColor: theme.primary,
     borderRadius: 14,
     paddingVertical: 15,
     flexDirection: 'row',
@@ -423,5 +428,5 @@ const styles = StyleSheet.create({
     marginTop: 24,
     elevation: 2,
   },
-  saveBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  saveBtnText: { color: isDark ? theme.background : '#FFFFFF', fontSize: 16, fontWeight: '800' },
 });

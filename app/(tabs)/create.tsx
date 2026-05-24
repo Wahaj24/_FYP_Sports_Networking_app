@@ -1,4 +1,5 @@
 // app/(tabs)/create.tsx - Create Match with Venue + Slot selection
+import { useTheme, Colors } from "@/constants/theme";
 import { createMatchWithVenueSlot } from "@/services/matches";
 import {
   getSlotsByVenueAndDate,
@@ -49,10 +50,10 @@ function formatTime(t: string) {
   return `${display}:${m} ${ampm}`;
 }
 
-
-
-export default function CreateMatch() {
+export default function CreateMatchScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -85,59 +86,158 @@ export default function CreateMatch() {
     }
 
     setVenuesLoading(true);
-    setVenue(null);
-    setDate(null);
-    setSlots([]);
-    setSlot(null);
-
     searchVenuesBySport(selectedSport)
-      .then(setVenues)
-      .catch(() => setVenues([]))
+      .then((data) => setVenues(data || []))
+      .catch((err) => {
+        if (__DEV__) console.error("Failed to load venues", err);
+        Alert.alert("Error", "Failed to load venues for " + selectedSport);
+      })
       .finally(() => setVenuesLoading(false));
   }, [selectedSport]);
 
+  const loadSlots = async () => {
+    if (!selectedVenue || !selectedDate) return;
+    setSlotsLoading(true);
+    try {
+      const dateStr = formatYMD(selectedDate);
+      const data = await getSlotsByVenueAndDate(selectedVenue.id, dateStr);
+      
+      const isToday = dateStr === formatYMD(new Date());
+      let filteredSlots = data || [];
+      if (isToday) {
+        const now = new Date();
+        const currentHour = now.getHours();
+        const currentMinute = now.getMinutes();
+
+        filteredSlots = filteredSlots.filter(slot => {
+          const [hour, minute] = slot.start_time.split(':').map(Number);
+          if (hour > currentHour) return true;
+          if (hour === currentHour && minute > currentMinute) return true;
+          return false;
+        });
+      }
+      setSlots(filteredSlots);
+
+      // If our selected slot was taken by someone else, reset it
+      if (selectedSlot) {
+        const stillAvailable = filteredSlots?.some(
+          (s) => s.id === selectedSlot.id && s.status === "available"
+        );
+        if (!stillAvailable && !bookingInProgress.current) {
+          setSlot(null);
+          Alert.alert("Slot Taken", "The slot you selected was booked by someone else.");
+        }
+      }
+    } catch (err: any) {
+      if (__DEV__) console.error("Failed to load slots", err);
+      Alert.alert("Error", "Could not load slots for selected date.");
+    } finally {
+      setSlotsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (realtimeUnsub.current) {
-      realtimeUnsub.current();
-      realtimeUnsub.current = null;
+    realtimeUnsub.current?.();
+    loadSlots();
+
+    if (selectedVenue && selectedDate) {
+      const dateStr = formatYMD(selectedDate);
+      realtimeUnsub.current = subscribeToVenueSlots(selectedVenue.id, dateStr, () => {
+        loadSlots();
+      });
     }
 
-    if (!selectedVenue || !selectedDate) {
-      setSlots([]);
+    return () => {
+      realtimeUnsub.current?.();
+    };
+  }, [selectedVenue, selectedDate]);
+
+  const onDateChange = (event: any, date?: Date) => {
+    setShowDate(false);
+    if (date) {
+      setDate(date);
       setSlot(null);
+    }
+  };
+
+  const validate = () => {
+    if (!title.trim()) return "Please enter a match title.";
+    if (!selectedSport) return "Please select a sport.";
+    if (!selectedLevel) return "Please select a match skill level.";
+    if (!selectedVenue) return "Please select a venue.";
+    if (!selectedDate) return "Please select a date.";
+    if (!selectedSlot) return "Please select an available slot.";
+
+    const playersCount = parseInt(maxPlayers.trim(), 10);
+    if (isNaN(playersCount) || playersCount < MIN_PLAYERS || playersCount > MAX_PLAYERS) {
+      return `Max players must be a number between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`;
+    }
+
+    return null;
+  };
+
+  const onCreateMatch = async () => {
+    const err = validate();
+    if (err) {
+      Alert.alert("Validation Error", err);
       return;
     }
 
-    const dateStr = formatYMD(selectedDate);
-    setSlotsLoading(true);
-    setSlot(null);
+    setSubmitting(true);
+    bookingInProgress.current = true;
 
-    getSlotsByVenueAndDate(selectedVenue.id, dateStr)
-      .then(setSlots)
-      .catch(() => setSlots([]))
-      .finally(() => setSlotsLoading(false));
-
-    realtimeUnsub.current = subscribeToVenueSlots(selectedVenue.id, dateStr, (updated) => {
-      setSlots(updated);
-      setSlot((prev) => {
-        if (!prev) return null;
-        const refreshed = updated.find((s) => s.id === prev.id);
-        // Only alert if slot changed to unavailable AND it wasn't caused by our own booking
-        if (refreshed && refreshed.status !== "available" && !bookingInProgress.current) {
-          Alert.alert("Slot Taken", "This slot was just booked by someone else. Please choose another.");
-          return null;
-        }
-        return prev;
+    try {
+      const { success, match_id, error } = await createMatchWithVenueSlot({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        sport: selectedSport!,
+        level: selectedLevel!,
+        maxPlayers: parseInt(maxPlayers.trim(), 10),
+        slotId: selectedSlot!.id,
       });
-    });
 
-    return () => {
-      if (realtimeUnsub.current) {
-        realtimeUnsub.current();
-        realtimeUnsub.current = null;
+      if (!success || error) {
+        throw error || new Error("Failed to create match.");
       }
-    };
-  }, [selectedVenue, selectedDate]);
+
+      Alert.alert(
+        "✅ Match Created!",
+        `"${title}" has been successfully created. Your venue slot is booked.`,
+        [
+          {
+            text: "OK",
+            onPress: () => {
+              // Reset local state
+              setTitle("");
+              setDescription("");
+              setSport(null);
+              setLevel(null);
+              setMaxPlayers("");
+              setVenue(null);
+              setDate(null);
+              setSlots([]);
+              setSlot(null);
+              // Redirect
+              router.push("/(tabs)/home");
+            },
+          },
+        ]
+      );
+    } catch (err: any) {
+      if (__DEV__) console.error("Match creation failed", err);
+      // Call services level solver helper to see if it was taken
+      const isTaken = await resolveVenueSlotForAction(selectedSlot!);
+      if (isTaken) {
+        Alert.alert("Slot Taken", "This slot was just booked by another player. Please choose another slot.");
+        loadSlots();
+      } else {
+        Alert.alert("Error", err?.message || "Could not publish match. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+      bookingInProgress.current = false;
+    }
+  };
 
   const isFormComplete =
     title.trim() &&
@@ -148,104 +248,8 @@ export default function CreateMatch() {
     selectedSlot &&
     maxPlayers.trim();
 
-  const validate = (): string | null => {
-    if (!title.trim()) return "Please enter a match title";
-    if (!selectedSport) return "Please select a sport";
-    if (!selectedLevel) return "Please select a match level";
-    if (!selectedVenue) return "Please select a venue";
-    if (!selectedDate) return "Please select a date";
-    if (!selectedSlot) return "Please select an available time slot";
-    if (!maxPlayers.trim()) return "Please enter maximum players";
-    const p = parseInt(maxPlayers, 10);
-    if (!Number.isFinite(p)) return "Max players must be a valid number";
-    if (p < MIN_PLAYERS) return `Minimum ${MIN_PLAYERS} players required`;
-    if (p > MAX_PLAYERS) return `Maximum ${MAX_PLAYERS} players allowed`;
-    return null;
-  };
-
-  const onCreateMatch = async () => {
-    const err = validate();
-    if (err) {
-      Alert.alert("Invalid Input", err);
-      return;
-    }
-
-    setSubmitting(true);
-    bookingInProgress.current = true;
-    const resolvedSlot = await resolveVenueSlotForAction(selectedSlot!);
-    if (!resolvedSlot) {
-      setSubmitting(false);
-      Alert.alert(
-        "Slots Not Ready",
-        "This venue schedule is visible, but the backend slot records are not published yet. Please generate venue slots first or apply the venue slot migration."
-      );
-      return;
-    }
-
-    const result = await createMatchWithVenueSlot({
-      slotId: resolvedSlot.id,
-      sport: selectedSport!,
-      level: selectedLevel!,
-      maxPlayers: parseInt(maxPlayers, 10),
-      title: title.trim(),
-      description: description.trim() || undefined,
-    });
-    setSubmitting(false);
-    // Clear our own-booking flag shortly after, giving the realtime event time to fire first
-    setTimeout(() => { bookingInProgress.current = false; }, 3000);
-
-    if (!result.success) {
-      bookingInProgress.current = false;
-      if (result.error === "slot_not_available") {
-        Alert.alert("Slot Taken", "This slot was just booked by someone else. Please choose another slot.");
-        setSlot(null);
-      } else if (result.error === "not_authenticated") {
-        Alert.alert("Not Logged In", "Please log in to create a match.");
-      } else {
-        Alert.alert("Could Not Create Match", "Something went wrong. Please try again.");
-        if (__DEV__) console.error('[CreateMatch] error:', result.error);
-      }
-      return;
-    }
-
-    Alert.alert("Match Created! 🎉", `Your ${selectedSport} match at ${result.venue_name} is now live and visible in Discover.`, [
-      {
-        text: "View Match",
-        onPress: () => {
-          resetForm();
-          router.push(`/match/${result.match_id}` as any);
-        },
-      },
-    ]);
-  };
-
-  const resetForm = () => {
-    setTitle("");
-    setDescription("");
-    setSport(null);
-    setLevel(null);
-    setMaxPlayers("");
-    setVenue(null);
-    setDate(null);
-    setSlots([]);
-    setSlot(null);
-  };
-
-  const onDateChange = (_: any, date?: Date) => {
-    setShowDate(false);
-    if (date) {
-      setDate(date);
-      setSlot(null);
-    }
-  };
-
   return (
-    <ScrollView
-      style={styles.container}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 140 }}
-      keyboardShouldPersistTaps="handled"
-    >
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <Text style={styles.pageTitle}>Create Match</Text>
         <Text style={styles.pageSubtitle}>Pick a venue, choose a slot, and go!</Text>
@@ -253,10 +257,10 @@ export default function CreateMatch() {
 
       <SectionLabel>Match Title</SectionLabel>
       <View style={[styles.inputBox, title.trim() && styles.inputBoxFilled]}>
-        <Ionicons name="text-outline" size={18} color="#64748B" />
+        <Ionicons name="text-outline" size={18} color={theme.placeholder} />
         <TextInput
           placeholder="e.g. Weekend Knockout"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           style={styles.textInput}
           value={title}
           onChangeText={setTitle}
@@ -265,10 +269,10 @@ export default function CreateMatch() {
 
       <SectionLabel>Description (Optional)</SectionLabel>
       <View style={[styles.inputBox, { height: 72, alignItems: "flex-start" }]}>
-        <Ionicons name="document-text-outline" size={18} color="#64748B" style={{ marginTop: 2 }} />
+        <Ionicons name="document-text-outline" size={18} color={theme.placeholder} style={{ marginTop: 2 }} />
         <TextInput
           placeholder="Rules, equipment, notes..."
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           style={[styles.textInput, { height: "100%", textAlignVertical: "top" }]}
           value={description}
           onChangeText={setDescription}
@@ -286,7 +290,7 @@ export default function CreateMatch() {
               style={[styles.sportChip, active && styles.sportChipActive]}
               onPress={() => setSport(name)}
             >
-              <MaterialCommunityIcons name={icon as any} size={18} color={active ? "#FFF" : "#16A34A"} />
+              <MaterialCommunityIcons name={icon as any} size={18} color={active ? "#FFF" : theme.primary} />
               <Text style={[styles.sportText, active && styles.sportTextActive]}>{name}</Text>
             </TouchableOpacity>
           );
@@ -333,7 +337,7 @@ export default function CreateMatch() {
                         {v.name}
                       </Text>
                       <Text style={styles.venueCity} numberOfLines={1}>
-                        <Ionicons name="location-outline" size={12} /> {v.city}
+                        <Ionicons name="location-outline" size={12} color={theme.mutedText} /> {v.city}
                         {v.address ? `  -  ${v.address}` : ""}
                       </Text>
                       {v.price_per_hour !== undefined && (
@@ -353,7 +357,7 @@ export default function CreateMatch() {
                         </ScrollView>
                       )}
                     </View>
-                    {active && <Ionicons name="checkmark-circle" size={24} color="#16A34A" style={{ marginLeft: 8 }} />}
+                    {active && <Ionicons name="checkmark-circle" size={24} color={theme.success} style={{ marginLeft: 8 }} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -369,7 +373,7 @@ export default function CreateMatch() {
             style={[styles.dateBox, selectedDate && styles.dateBoxSelected]}
             onPress={() => setShowDate(true)}
           >
-            <Ionicons name="calendar-outline" size={20} color={selectedDate ? "#16A34A" : "#64748B"} />
+            <Ionicons name="calendar-outline" size={20} color={selectedDate ? theme.primary : theme.placeholder} />
             <Text style={[styles.dateText, selectedDate && styles.dateTextSelected]}>
               {selectedDate ? formatDate(selectedDate) : "Tap to choose a date"}
             </Text>
@@ -381,6 +385,7 @@ export default function CreateMatch() {
               display={Platform.OS === "ios" ? "inline" : "default"}
               minimumDate={new Date()}
               onChange={onDateChange}
+              themeVariant={isDark ? "dark" : "light"}
             />
           )}
         </>
@@ -424,7 +429,7 @@ export default function CreateMatch() {
           )}
           {selectedSlot && (
             <View style={styles.slotSelectedBanner}>
-              <Ionicons name="time" size={16} color="#16A34A" />
+              <Ionicons name="time" size={16} color={theme.primary} />
               <Text style={styles.slotSelectedText}>
                 {formatTime(selectedSlot.start_time)} - {formatTime(selectedSlot.end_time)} selected
               </Text>
@@ -437,10 +442,10 @@ export default function CreateMatch() {
         Max Players <Text style={styles.hint}>({MIN_PLAYERS}-{MAX_PLAYERS})</Text>
       </SectionLabel>
       <View style={[styles.inputBox, maxPlayers.trim() && styles.inputBoxFilled]}>
-        <Ionicons name="people-outline" size={18} color="#64748B" />
+        <Ionicons name="people-outline" size={18} color={theme.placeholder} />
         <TextInput
           placeholder="e.g. 10"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           keyboardType="number-pad"
           style={styles.textInput}
           value={maxPlayers}
@@ -481,33 +486,42 @@ export default function CreateMatch() {
           </>
         )}
       </TouchableOpacity>
+      <View style={{ height: 40 }} />
     </ScrollView>
   );
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return <Text style={styles.sectionLabel}>{children}</Text>;
 }
 
 function LoadingRow({ label }: { label: string }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.loadingRow}>
-      <ActivityIndicator color="#16A34A" size="small" />
+      <ActivityIndicator color={theme.primary} size="small" />
       <Text style={styles.loadingText}>{label}</Text>
     </View>
   );
 }
 
 function EmptyState({ icon, text }: { icon: any; text: string }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.emptyState}>
-      <Ionicons name={icon} size={28} color="#94A3B8" />
+      <Ionicons name={icon} size={28} color={theme.mutedText} />
       <Text style={styles.emptyText}>{text}</Text>
     </View>
   );
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}:</Text>
@@ -518,28 +532,28 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC", paddingHorizontal: 16 },
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background, paddingHorizontal: 16 },
   header: { marginTop: 16, marginBottom: 18 },
-  pageTitle: { fontSize: 28, fontWeight: "800", color: "#0F172A" },
-  pageSubtitle: { marginTop: 4, fontSize: 13, color: "#64748B" },
-  sectionLabel: { marginTop: 18, marginBottom: 8, fontSize: 14, fontWeight: "700", color: "#0F172A" },
-  hint: { fontSize: 11, fontWeight: "500", color: "#94A3B8" },
+  pageTitle: { fontSize: 28, fontWeight: "800", color: theme.text },
+  pageSubtitle: { marginTop: 4, fontSize: 13, color: theme.mutedText },
+  sectionLabel: { marginTop: 18, marginBottom: 8, fontSize: 14, fontWeight: "700", color: theme.text },
+  hint: { fontSize: 11, fontWeight: "500", color: theme.mutedText },
 
   inputBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF",
+    backgroundColor: theme.card,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
-  inputBoxFilled: { borderColor: "#16A34A", backgroundColor: "#F0FDF4" },
-  textInput: { flex: 1, marginLeft: 8, fontSize: 14, color: "#0F172A", padding: 0 },
+  inputBoxFilled: { borderColor: theme.primary, backgroundColor: theme.softGreen },
+  textInput: { flex: 1, marginLeft: 8, fontSize: 14, color: theme.text, padding: 0 },
   playerBadge: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     color: "#FFF",
     fontWeight: "700",
     paddingHorizontal: 10,
@@ -554,7 +568,7 @@ const styles = StyleSheet.create({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 12,
@@ -562,122 +576,122 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     minWidth: 72,
   },
-  sportChipActive: { backgroundColor: "#16A34A", borderColor: "#16A34A" },
-  sportText: { marginTop: 4, fontWeight: "600", color: "#16A34A", fontSize: 10, textAlign: "center" },
+  sportChipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  sportText: { marginTop: 4, fontWeight: "600", color: theme.primary, fontSize: 10, textAlign: "center" },
   sportTextActive: { color: "#FFF" },
 
   levelRow: { flexDirection: "row", gap: 8 },
   levelChip: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     paddingVertical: 10,
     borderRadius: 11,
     alignItems: "center",
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
   },
-  levelChipActive: { backgroundColor: "#16A34A", borderColor: "#16A34A" },
-  levelText: { fontWeight: "600", color: "#334155", fontSize: 11 },
+  levelChipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  levelText: { fontWeight: "600", color: theme.text, fontSize: 11 },
   levelTextActive: { color: "#FFF" },
 
   venueCard: {
-    backgroundColor: "#FFF",
+    backgroundColor: theme.card,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
   },
-  venueCardActive: { borderColor: "#16A34A", backgroundColor: "#F0FDF4" },
+  venueCardActive: { borderColor: theme.primary, backgroundColor: theme.softGreen },
   venueCardInner: { flexDirection: "row", alignItems: "center" },
-  venueName: { fontSize: 15, fontWeight: "700", color: "#0F172A", marginBottom: 2 },
-  venueNameActive: { color: "#15803D" },
-  venueCity: { fontSize: 12, color: "#64748B", marginBottom: 2 },
-  venuePrice: { fontSize: 12, fontWeight: "700", color: "#16A34A", marginBottom: 4 },
+  venueName: { fontSize: 15, fontWeight: "700", color: theme.text, marginBottom: 2 },
+  venueNameActive: { color: theme.primaryDark },
+  venueCity: { fontSize: 12, color: theme.mutedText, marginBottom: 2 },
+  venuePrice: { fontSize: 12, fontWeight: "700", color: theme.primary, marginBottom: 4 },
   sportTagRow: { flexDirection: "row", gap: 6, marginTop: 4 },
-  sportTag: { backgroundColor: "#F1F5F9", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  sportTagHighlight: { backgroundColor: "#DCFCE7" },
-  sportTagText: { fontSize: 10, color: "#475569", fontWeight: "600" },
-  sportTagTextHighlight: { color: "#15803D" },
+  sportTag: { backgroundColor: theme.chip, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  sportTagHighlight: { backgroundColor: theme.softGreen },
+  sportTagText: { fontSize: 10, color: theme.mutedText, fontWeight: "600" },
+  sportTagTextHighlight: { color: theme.primaryDark },
 
   dateBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFF",
+    backgroundColor: theme.card,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 13,
   },
-  dateBoxSelected: { borderColor: "#16A34A", backgroundColor: "#F0FDF4" },
-  dateText: { marginLeft: 10, fontSize: 14, color: "#64748B" },
-  dateTextSelected: { color: "#16A34A", fontWeight: "600" },
+  dateBoxSelected: { borderColor: theme.primary, backgroundColor: theme.softGreen },
+  dateText: { marginLeft: 10, fontSize: 14, color: theme.mutedText },
+  dateTextSelected: { color: theme.primary, fontWeight: "600" },
 
   slotsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 4 },
   slotChip: {
     width: "22%",
     alignItems: "center",
-    backgroundColor: "#F0FDF4",
+    backgroundColor: theme.softGreen,
     borderWidth: 1.5,
-    borderColor: "#22C55E",
+    borderColor: theme.primary,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 4,
   },
-  slotChipSelected: { backgroundColor: "#16A34A", borderColor: "#15803D" },
-  slotChipDisabled: { backgroundColor: "#F1F5F9", borderColor: "#E2E8F0", opacity: 0.7 },
-  slotTime: { fontSize: 11, fontWeight: "700", color: "#16A34A", textAlign: "center" },
+  slotChipSelected: { backgroundColor: theme.primary, borderColor: theme.primaryDark },
+  slotChipDisabled: { backgroundColor: theme.chip, borderColor: theme.border, opacity: 0.7 },
+  slotTime: { fontSize: 11, fontWeight: "700", color: theme.primary, textAlign: "center" },
   slotTimeSelected: { color: "#FFF" },
-  slotTimeDisabled: { color: "#94A3B8", textDecorationLine: "line-through" },
-  slotStatus: { fontSize: 9, color: "#16A34A", fontWeight: "600", marginTop: 2 },
-  slotStatusDisabled: { color: "#94A3B8" },
+  slotTimeDisabled: { color: theme.mutedText, textDecorationLine: "line-through" },
+  slotStatus: { fontSize: 9, color: theme.primary, fontWeight: "600", marginTop: 2 },
+  slotStatusDisabled: { color: theme.mutedText },
   slotSelectedBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#ECFDF5",
+    backgroundColor: theme.softGreen,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: 4,
   },
-  slotSelectedText: { color: "#16A34A", fontWeight: "600", fontSize: 13 },
+  slotSelectedText: { color: theme.primary, fontWeight: "600", fontSize: 13 },
 
   summaryCard: {
     marginTop: 16,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: theme.softGreen,
     borderWidth: 1.5,
-    borderColor: "#22C55E",
+    borderColor: theme.primary,
     borderRadius: 14,
     padding: 14,
   },
-  summaryTitle: { fontSize: 13, fontWeight: "700", color: "#16A34A", marginBottom: 10 },
+  summaryTitle: { fontSize: 13, fontWeight: "700", color: theme.primary, marginBottom: 10 },
   summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "#D4FCD7",
+    borderBottomColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#D4FCD7",
   },
-  summaryLabel: { fontSize: 12, fontWeight: "600", color: "#64748B" },
-  summaryValue: { fontSize: 12, fontWeight: "700", color: "#15803D", flex: 1, textAlign: "right", marginLeft: 10 },
+  summaryLabel: { fontSize: 12, fontWeight: "600", color: theme.mutedText },
+  summaryValue: { fontSize: 12, fontWeight: "700", color: theme.primaryDark, flex: 1, textAlign: "right", marginLeft: 10 },
 
   createBtn: {
     marginTop: 20,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingVertical: 14,
     borderRadius: 14,
     gap: 8,
   },
-  createBtnDisabled: { backgroundColor: "#D1D5DB", opacity: 0.6 },
+  createBtnDisabled: { backgroundColor: theme.border, opacity: 0.6 },
   createBtnText: { color: "#FFF", fontWeight: "800", fontSize: 15 },
 
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14 },
-  loadingText: { color: "#64748B", fontSize: 13 },
+  loadingText: { color: theme.mutedText, fontSize: 13 },
   emptyState: { alignItems: "center", paddingVertical: 20, gap: 8 },
-  emptyText: { color: "#94A3B8", fontSize: 13, textAlign: "center" },
+  emptyText: { color: theme.mutedText, fontSize: 13, textAlign: "center" },
 });

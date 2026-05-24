@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/utils/supabase";
+import { useTheme } from "@/constants/theme";
 
 const PRIVACY_SECTIONS = [
   {
@@ -178,6 +179,8 @@ const PLAYER_ABOUT_SECTIONS = [
 export default function LegalScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { type } = useLocalSearchParams<{ type?: string }>();
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -207,8 +210,8 @@ export default function LegalScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
-        <ActivityIndicator size="large" color="#16A34A" />
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center", backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -263,7 +266,7 @@ export default function LegalScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.introBanner}>
-          <Ionicons name={bannerOutline as any} size={22} color="#16A34A" />
+          <Ionicons name={bannerOutline as any} size={22} color={theme.primary} />
           <Text style={styles.introText}>
             {bannerText}
           </Text>
@@ -289,10 +292,10 @@ export default function LegalScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   header: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingHorizontal: 16,
     paddingBottom: 20,
     paddingTop: 12,
@@ -319,32 +322,33 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: theme.softGreen,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: theme.border,
     padding: 16,
     marginBottom: 20,
   },
-  introText: { flex: 1, fontSize: 14, color: "#166534", lineHeight: 20 },
+  introText: { flex: 1, fontSize: 14, color: theme.text, lineHeight: 20 },
 
   section: {
     marginBottom: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
     padding: 16,
   },
   sectionTitle: {
-    fontSize: 14, fontWeight: "800", color: "#0F172A", marginBottom: 8,
+    fontSize: 14, fontWeight: "800", color: theme.text, marginBottom: 8,
   },
-  sectionBody: { fontSize: 14, color: "#475569", lineHeight: 22 },
+  sectionBody: { fontSize: 14, color: theme.mutedText, lineHeight: 22 },
 
   footer: {
     marginTop: 12, alignItems: "center", paddingTop: 20,
-    borderTopWidth: 1, borderTopColor: "#E5E7EB",
+    borderTopWidth: 1, borderTopColor: theme.border,
   },
-  footerText: { fontSize: 12, color: "#94A3B8", fontWeight: "600" },
-  footerContact: { fontSize: 12, color: "#16A34A", marginTop: 4 },
+  footerText: { fontSize: 12, color: theme.mutedText, fontWeight: "600" },
+  footerContact: { fontSize: 12, color: theme.primary, marginTop: 4 },
 });
+

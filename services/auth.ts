@@ -5,6 +5,9 @@ import {
   isAvailabilityColumnMissingError,
 } from "@/utils/availability";
 
+import { Platform } from "react-native";
+import { makeRedirectUri } from "expo-auth-session";
+
 // Make sure the browser activity modal closes
 WebBrowser.maybeCompleteAuthSession();
 
@@ -128,20 +131,96 @@ export async function getCurrentUser() {
   return data.user;
 }
 
+export async function handleAuthCallback(url: string) {
+  try {
+    const params: Record<string, string> = {};
+    const hashIndex = url.indexOf("#");
+    if (hashIndex !== -1) {
+      const hash = url.substring(hashIndex + 1);
+      hash.split("&").forEach((pair) => {
+        const [key, val] = pair.split("=");
+        if (key && val) {
+          params[decodeURIComponent(key)] = decodeURIComponent(val);
+        }
+      });
+    }
+
+    const queryIndex = url.indexOf("?");
+    const queryEnd = hashIndex !== -1 ? hashIndex : url.length;
+    if (queryIndex !== -1) {
+      const query = url.substring(queryIndex + 1, queryEnd);
+      query.split("&").forEach((pair) => {
+        const [key, val] = pair.split("=");
+        if (key && val) {
+          params[decodeURIComponent(key)] = decodeURIComponent(val);
+        }
+      });
+    }
+
+    const { access_token, refresh_token } = params;
+    if (access_token && refresh_token) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+      if (error) throw error;
+      return { data, error: null };
+    }
+    return { data: null, error: null };
+  } catch (error) {
+    if (__DEV__) {
+      console.error("Error setting session from callback:", error);
+    }
+    return { data: null, error };
+  }
+}
+
 export async function signInWithGoogle() {
   try {
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        queryParams: {
-          access_type: "offline",
-          prompt: "consent",
-        },
-      },
+    const redirectTo = makeRedirectUri({
+      scheme: "playpal",
+      path: "auth/callback",
     });
 
-    if (error) throw error;
-    return { data, error: null };
+    if (Platform.OS === "web") {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          queryParams: {
+            access_type: "offline",
+            prompt: "consent",
+          },
+        },
+      });
+      if (error) throw error;
+      return { data, error: null };
+    } else {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: {
+            access_type: "offline",
+            prompt: "consent",
+          },
+        },
+      });
+
+      if (error) throw error;
+      if (!data?.url) throw new Error("No URL returned from Supabase OAuth.");
+
+      const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+
+      if (res.type === "success" && res.url) {
+        const callbackResult = await handleAuthCallback(res.url);
+        if (callbackResult.error) throw callbackResult.error;
+        return { data: callbackResult.data, error: null };
+      }
+
+      return { data: null, error: new Error("Authentication flow cancelled or failed.") };
+    }
   } catch (error) {
     return { data: null, error };
   }

@@ -23,6 +23,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme, Colors } from "@/constants/theme";
 
 const SPORTS = [
   "Cricket",
@@ -39,6 +40,9 @@ const SKILL_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 
 export default function Onboarding() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [sport, setSport] = useState<string | null>(null);
   const [skillLevel, setSkillLevel] = useState<string | null>(null);
   const [city, setCity] = useState("");
@@ -237,7 +241,7 @@ export default function Onboarding() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Ionicons name="trophy-outline" size={50} color="#16A34A" />
+        <Ionicons name="trophy-outline" size={50} color={theme.primary} />
         <Text style={styles.title}>Complete Your Profile</Text>
         <Text style={styles.subtitle}>Help us match you with the right players.</Text>
       </View>
@@ -272,11 +276,11 @@ export default function Onboarding() {
 
       <Text style={styles.sectionTitle}>City</Text>
       <View style={styles.inputWrapper}>
-        <Ionicons name="location-outline" size={20} color="#94A3B8" />
+        <Ionicons name="location-outline" size={20} color={theme.placeholder} />
         <TextInput
           placeholder="e.g. Lahore"
           style={styles.input}
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={theme.placeholder}
           value={city}
           onChangeText={setCity}
         />
@@ -292,7 +296,7 @@ export default function Onboarding() {
         <AvailabilityEditor
           value={availability}
           onChange={setAvailability}
-          accentColor="#16A34A"
+          accentColor={theme.primary}
         />
       </View>
 
@@ -311,50 +315,50 @@ export default function Onboarding() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   content: { padding: 20, paddingBottom: 60, paddingTop: 60 },
   header: { alignItems: "center", marginBottom: 30 },
-  title: { fontSize: 24, fontWeight: "800", color: "#0F172A", marginTop: 10 },
-  subtitle: { fontSize: 14, color: "#64748B", marginTop: 6 },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A", marginBottom: 10, marginTop: 20 },
+  title: { fontSize: 24, fontWeight: "800", color: theme.text, marginTop: 10 },
+  subtitle: { fontSize: 14, color: theme.mutedText, marginTop: 6 },
+  sectionTitle: { fontSize: 16, fontWeight: "700", color: theme.text, marginBottom: 10, marginTop: 20 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   chip: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: isDark ? theme.input : theme.chip,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
   },
-  chipActive: { backgroundColor: "#16A34A", borderColor: "#16A34A" },
-  chipText: { fontSize: 14, color: "#334155", fontWeight: "600" },
+  chipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  chipText: { fontSize: 14, color: theme.mutedText, fontWeight: "600" },
   chipTextActive: { color: "#FFFFFF" },
   row: { flexDirection: "row", gap: 10 },
   levelChip: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: isDark ? theme.input : theme.chip,
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     alignItems: "center",
   },
-  levelText: { fontSize: 13, color: "#334155", fontWeight: "600" },
+  levelText: { fontSize: 13, color: theme.mutedText, fontWeight: "600" },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  input: { flex: 1, marginLeft: 10, fontSize: 15, color: "#0F172A" },
+  input: { flex: 1, marginLeft: 10, fontSize: 15, color: theme.text },
   locationBtn: {
     flexDirection: "row",
-    backgroundColor: "#3B82F6",
+    backgroundColor: isDark ? "#2563EB" : "#3B82F6",
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
@@ -364,7 +368,7 @@ const styles = StyleSheet.create({
   locationBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", marginLeft: 8 },
   availabilityWrap: { marginTop: 20 },
   btn: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: "center",

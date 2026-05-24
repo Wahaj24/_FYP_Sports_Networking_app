@@ -4,10 +4,13 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme, Colors } from "@/constants/theme";
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -52,7 +55,7 @@ export default function ChangePasswordScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Change Password</Text>
       </View>
@@ -61,11 +64,11 @@ export default function ChangePasswordScreen() {
         <View style={styles.inputGroup}>
           <Text style={styles.label}>New Password</Text>
           <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={20} color="#94A3B8" style={styles.inputIcon} />
+            <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} style={styles.inputIcon} />
             <TextInput
               style={styles.input}
               placeholder="Enter new password"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={newPassword}
               onChangeText={setNewPassword}
               secureTextEntry
@@ -76,11 +79,11 @@ export default function ChangePasswordScreen() {
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Confirm New Password</Text>
           <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={20} color="#94A3B8" style={styles.inputIcon} />
+            <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} style={styles.inputIcon} />
             <TextInput
               style={styles.input}
               placeholder="Confirm new password"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry
@@ -104,19 +107,19 @@ export default function ChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
   },
   backBtn: {
     padding: 4,
@@ -125,7 +128,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
   },
   content: {
     padding: 24,
@@ -136,16 +139,16 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
     marginBottom: 8,
     marginLeft: 4,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 12,
   },
@@ -156,10 +159,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     fontSize: 16,
-    color: "#0F172A",
+    color: theme.text,
   },
   saveBtn: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     borderRadius: 12,
     height: 52,
     alignItems: "center",

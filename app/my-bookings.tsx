@@ -19,6 +19,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 function formatDateTime(booking: VenueBooking): string {
   const slot = (booking as any).slot;
@@ -59,6 +60,8 @@ function CalendarIcon() {
   const now = new Date();
   const month = now.toLocaleString('en-US', { month: 'long' });
   const day = now.getDate();
+  const { theme, isDark } = useTheme();
+  const calStyles = getCalStyles(theme, isDark);
   return (
     <View style={calStyles.wrapper}>
       <View style={calStyles.header}>
@@ -71,36 +74,36 @@ function CalendarIcon() {
   );
 }
 
-const calStyles = StyleSheet.create({
+const getCalStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   wrapper: {
     width: 72, height: 72, borderRadius: 14, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: '#D1D5DB', marginBottom: 12,
-    elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    borderWidth: 1.5, borderColor: theme.border, marginBottom: 12,
+    elevation: 3, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12, shadowRadius: 4,
   },
   header: {
-    backgroundColor: '#EF4444', alignItems: 'center',
+    backgroundColor: theme.danger, alignItems: 'center',
     paddingVertical: 5,
   },
   month: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   body: {
-    flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+    flex: 1, backgroundColor: theme.card, alignItems: 'center', justifyContent: 'center',
   },
-  day: { fontSize: 28, fontWeight: '900', color: '#111827' },
+  day: { fontSize: 28, fontWeight: '900', color: theme.text },
 });
-
-
 
 function BookingCard({ booking, onCancel }: BookingCardProps) {
   const venue = (booking as any).venue;
   const photo = venue?.photos?.[0];
   const upcoming = isUpcoming(booking);
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
 
   const statusColor: Record<string, string> = {
-    confirmed: '#16A34A',
-    pending: '#D97706',
-    cancelled: '#EF4444',
-    completed: '#6366F1',
+    confirmed: theme.success,
+    pending: theme.warning,
+    cancelled: theme.danger,
+    completed: theme.primary,
   };
 
   return (
@@ -114,7 +117,7 @@ function BookingCard({ booking, onCancel }: BookingCardProps) {
             <Text style={styles.photoIcon}>🏟️</Text>
           </View>
         )}
-        <View style={[styles.statusBadge, { backgroundColor: statusColor[booking.status] || '#64748B' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: statusColor[booking.status] || theme.mutedText }]}>
           <Text style={styles.statusText}>{booking.status.toUpperCase()}</Text>
         </View>
       </View>
@@ -125,19 +128,19 @@ function BookingCard({ booking, onCancel }: BookingCardProps) {
         </Text>
 
         <View style={styles.infoRow}>
-          <Ionicons name="calendar-outline" size={13} color="#64748B" />
+          <Ionicons name="calendar-outline" size={13} color={theme.mutedText} />
           <Text style={styles.infoText}>{formatDateTime(booking)}</Text>
         </View>
 
         {venue?.address && (
           <View style={styles.infoRow}>
-            <Ionicons name="location-outline" size={13} color="#64748B" />
+            <Ionicons name="location-outline" size={13} color={theme.mutedText} />
             <Text style={styles.infoText} numberOfLines={1}>{venue.address}</Text>
           </View>
         )}
 
         <View style={styles.infoRow}>
-          <Ionicons name="cash-outline" size={13} color="#64748B" />
+          <Ionicons name="cash-outline" size={13} color={theme.mutedText} />
           <Text style={styles.infoText}>
             Rs {Number(booking.total_price || 0).toLocaleString()} · {booking.payment_status || 'unpaid'}
           </Text>
@@ -145,7 +148,7 @@ function BookingCard({ booking, onCancel }: BookingCardProps) {
 
         {booking.status === 'cancelled' && (
           <View style={styles.cancelBanner}>
-            <Ionicons name="information-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
+            <Ionicons name="information-circle-outline" size={14} color={theme.danger} style={{ marginTop: 2 }} />
             <View style={{ flex: 1 }}>
               <Text style={styles.cancelTitle}>Status: Cancelled</Text>
               <Text style={styles.cancelBy}>
@@ -162,7 +165,7 @@ function BookingCard({ booking, onCancel }: BookingCardProps) {
             style={styles.cancelBtn}
             onPress={() => onCancel(booking.id)}
           >
-            <Ionicons name="close-circle-outline" size={15} color="#EF4444" />
+            <Ionicons name="close-circle-outline" size={15} color={theme.danger} />
             <Text style={styles.cancelBtnText}>Cancel Booking</Text>
           </TouchableOpacity>
         )}
@@ -173,6 +176,8 @@ function BookingCard({ booking, onCancel }: BookingCardProps) {
 
 export default function MyBookingsScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [bookings, setBookings] = useState<VenueBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -278,7 +283,7 @@ export default function MyBookingsScreen() {
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
           <Text style={styles.loadingText}>Loading bookings...</Text>
         </View>
       ) : (
@@ -291,7 +296,12 @@ export default function MyBookingsScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#16A34A']} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[theme.primary]}
+              tintColor={theme.primary}
+            />
           }
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -333,7 +343,7 @@ export default function MyBookingsScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Cancel Venue Booking</Text>
               <TouchableOpacity onPress={() => setCancelModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#64748B" />
+                <Ionicons name="close" size={24} color={theme.mutedText} />
               </TouchableOpacity>
             </View>
 
@@ -344,7 +354,7 @@ export default function MyBookingsScreen() {
             <TextInput
               style={styles.reasonInput}
               placeholder="e.g. Change of plans / Personal issue"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={cancelReasonText}
               onChangeText={setCancelReasonText}
               multiline
@@ -383,36 +393,36 @@ export default function MyBookingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F0FDF4' },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
 
   header: {
-    backgroundColor: '#16A34A', paddingTop: 50, paddingBottom: 16,
+    backgroundColor: theme.primary, paddingTop: 50, paddingBottom: 16,
     paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
   },
   headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
 
   tabRow: {
-    flexDirection: 'row', backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
+    flexDirection: 'row', backgroundColor: theme.card,
+    borderBottomWidth: 1, borderBottomColor: theme.border,
   },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 3, borderBottomColor: '#16A34A' },
-  tabText: { fontSize: 14, color: '#64748B', fontWeight: '600' },
-  tabTextActive: { color: '#16A34A' },
+  tabActive: { borderBottomWidth: 3, borderBottomColor: theme.primary },
+  tabText: { fontSize: 14, color: theme.mutedText, fontWeight: '600' },
+  tabTextActive: { color: theme.primary },
 
   listContent: { padding: 16, paddingBottom: 40 },
 
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 16, marginBottom: 14,
-    overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0',
-    elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    backgroundColor: theme.card, borderRadius: 16, marginBottom: 14,
+    overflow: 'hidden', borderWidth: 1, borderColor: theme.border,
+    elevation: 2, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06, shadowRadius: 8,
   },
   cardPhoto: { height: 130, position: 'relative' },
   photo: { width: '100%', height: '100%' },
-  photoPlaceholder: { flex: 1, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center' },
+  photoPlaceholder: { flex: 1, backgroundColor: theme.chip, alignItems: 'center', justifyContent: 'center' },
   photoIcon: { fontSize: 36 },
 
   statusBadge: {
@@ -422,52 +432,52 @@ const styles = StyleSheet.create({
   statusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
 
   cardBody: { padding: 14 },
-  venueName: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
+  venueName: { fontSize: 16, fontWeight: '800', color: theme.text, marginBottom: 8 },
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginBottom: 5 },
-  infoText: { fontSize: 13, color: '#64748B', flex: 1 },
+  infoText: { fontSize: 13, color: theme.mutedText, flex: 1 },
 
   cancelBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     marginTop: 10, paddingVertical: 8, paddingHorizontal: 12,
-    borderRadius: 8, borderWidth: 1, borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2', alignSelf: 'flex-start',
+    borderRadius: 8, borderWidth: 1, borderColor: theme.danger + '44',
+    backgroundColor: theme.danger + '11', alignSelf: 'flex-start',
   },
-  cancelBtnText: { color: '#EF4444', fontSize: 13, fontWeight: '700' },
+  cancelBtnText: { color: theme.danger, fontSize: 13, fontWeight: '700' },
   cancelBanner: {
-    flexDirection: 'row', gap: 8, backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA', borderWidth: 1, borderRadius: 10,
+    flexDirection: 'row', gap: 8, backgroundColor: theme.danger + '11',
+    borderColor: theme.danger + '44', borderWidth: 1, borderRadius: 10,
     padding: 10, marginTop: 10,
   },
-  cancelTitle: { fontSize: 13, fontWeight: '800', color: '#B91C1C', marginBottom: 2 },
-  cancelBy: { fontSize: 12, fontWeight: '700', color: '#B91C1C', marginBottom: 2 },
-  cancelReason: { fontSize: 12, color: '#B91C1C', fontWeight: '500' },
+  cancelTitle: { fontSize: 13, fontWeight: '800', color: theme.danger, marginBottom: 2 },
+  cancelBy: { fontSize: 12, fontWeight: '700', color: theme.danger, marginBottom: 2 },
+  cancelReason: { fontSize: 12, color: theme.danger, fontWeight: '500' },
 
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14 },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 24 },
   emptyIcon: { fontSize: 52, marginBottom: 12 },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 6 },
-  emptySubtitle: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 20 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: theme.text, marginBottom: 6 },
+  emptySubtitle: { fontSize: 13, color: theme.mutedText, textAlign: 'center', lineHeight: 20 },
   browseBtn: {
-    marginTop: 20, backgroundColor: '#16A34A',
+    marginTop: 20, backgroundColor: theme.primary,
     paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12,
   },
   browseBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: theme.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 20,
     padding: 20,
     width: '100%',
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -482,24 +492,24 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   modalSubtitle: {
     fontSize: 14,
-    color: '#64748B',
+    color: theme.mutedText,
     marginBottom: 16,
     lineHeight: 20,
   },
   reasonInput: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 12,
     fontSize: 14,
-    color: '#0F172A',
+    color: theme.text,
     height: 100,
     textAlignVertical: 'top',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.input,
     marginBottom: 20,
   },
   modalActions: {
@@ -511,13 +521,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
   },
   backBtnText: {
-    color: '#475569',
+    color: theme.mutedText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -525,12 +535,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#EF4444',
+    backgroundColor: theme.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmCancelBtnDisabled: {
-    backgroundColor: '#FCA5A5',
+    backgroundColor: theme.danger + '88',
   },
   confirmCancelBtnText: {
     color: '#FFFFFF',
@@ -538,3 +548,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+

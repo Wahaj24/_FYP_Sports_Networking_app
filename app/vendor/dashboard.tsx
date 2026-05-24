@@ -15,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 type Stats = {
   totalVenues: number;
@@ -23,24 +24,27 @@ type Stats = {
   totalRevenue: number;
 };
 
-const renderCalendarIcon = () => {
+const renderCalendarIcon = (theme: any) => {
   const now = new Date();
   const month = now.toLocaleString('en-US', { month: 'short' }).toUpperCase();
   const day = now.getDate();
   return (
-    <View style={styles.calendarIconContainer}>
-      <View style={styles.calendarIconHeader}>
+    <View style={[styles.calendarIconContainer, { borderColor: theme.border, backgroundColor: theme.card }]}>
+      <View style={[styles.calendarIconHeader, { backgroundColor: theme.danger }]}>
         <Text style={styles.calendarIconHeaderText}>{month}</Text>
       </View>
       <View style={styles.calendarIconBody}>
-        <Text style={styles.calendarIconBodyText}>{day}</Text>
+        <Text style={[styles.calendarIconBodyText, { color: theme.text }]}>{day}</Text>
       </View>
     </View>
   );
 };
 
+
 export default function VendorDashboard() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [vendorName, setVendorName] = useState('');
@@ -130,8 +134,8 @@ export default function VendorDashboard() {
 
   if (loading) {
     return (
-      <View style={styles.loadingScreen}>
-        <ActivityIndicator size="large" color="#16A34A" />
+      <View style={[styles.loadingScreen, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
         <Text style={styles.loadingText}>Loading dashboard...</Text>
       </View>
     );
@@ -162,7 +166,14 @@ export default function VendorDashboard() {
         keyExtractor={(v) => v.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#16A34A']} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[theme.primary]}
+            tintColor={theme.primary}
+          />
+        }
         ListHeaderComponent={
           <>
             {/* Stats row */}
@@ -174,7 +185,7 @@ export default function VendorDashboard() {
                   <Text style={styles.statLabel}>Venues</Text>
                 </View>
                 <View style={styles.statCard}>
-                  {renderCalendarIcon()}
+                  {renderCalendarIcon(theme)}
                   <Text style={styles.statValue}>{stats.todayBookings}</Text>
                   <Text style={styles.statLabel}>Today, {new Date().toLocaleString('en-US', { month: 'short', day: 'numeric' })}</Text>
                 </View>
@@ -185,7 +196,7 @@ export default function VendorDashboard() {
                 </View>
                 <View style={[styles.statCard, styles.statCardGreen]}>
                   <Text style={styles.statIcon}>💰</Text>
-                  <Text style={[styles.statValue, { color: '#16A34A' }]}>
+                  <Text style={[styles.statValue, { color: theme.success }]}>
                     {stats.totalRevenue > 0 ? `Rs ${(stats.totalRevenue / 1000).toFixed(0)}k` : '0'}
                   </Text>
                   <Text style={styles.statLabel}>Revenue</Text>
@@ -199,31 +210,31 @@ export default function VendorDashboard() {
                 style={styles.actionBtn}
                 onPress={() => router.push('/vendor/bookings' as any)}
               >
-                <Ionicons name="receipt-outline" size={20} color="#16A34A" />
+                <Ionicons name="receipt-outline" size={20} color={theme.primary} />
                 <Text style={styles.actionBtnText}>All Bookings</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.actionBtn, styles.actionBtnTeal]}
                 onPress={() => router.push('/vendor/add-venue' as any)}
               >
-                <Ionicons name="add-circle-outline" size={20} color="#0F766E" />
-                <Text style={[styles.actionBtnText, { color: '#0F766E' }]}>Add Venue</Text>
+                <Ionicons name="add-circle-outline" size={20} color={theme.primary} />
+                <Text style={[styles.actionBtnText, { color: theme.primary }]}>Add Venue</Text>
               </TouchableOpacity>
             </View>
 
             {/* Search Bar */}
             <View style={styles.searchBarContainer}>
-              <Ionicons name="search-outline" size={18} color="#94A3B8" style={styles.searchIcon} />
+              <Ionicons name="search-outline" size={18} color={theme.placeholder} style={styles.searchIcon} />
               <TextInput
                 placeholder="Search venues by name, location, or sport..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={theme.placeholder}
                 style={styles.searchInput}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
               />
               {searchQuery.trim().length > 0 && (
                 <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearSearchBtn}>
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                  <Ionicons name="close-circle" size={18} color={theme.placeholder} />
                 </TouchableOpacity>
               )}
             </View>
@@ -271,7 +282,7 @@ export default function VendorDashboard() {
                   style={styles.editVenueBtn}
                   onPress={() => router.push(`/vendor/edit-venue?venueId=${item.id}` as any)}
                 >
-                  <Ionicons name="create-outline" size={15} color="#0F766E" />
+                  <Ionicons name="create-outline" size={15} color={theme.text} />
                   <Text style={styles.editVenueBtnText}>Edit</Text>
                 </TouchableOpacity>
               </View>
@@ -313,12 +324,44 @@ export default function VendorDashboard() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F0FDF4' },
+  calendarIconContainer: {
+    width: 32,
+    height: 34,
+    borderRadius: 6,
+    overflow: 'hidden',
+    borderWidth: 1,
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  calendarIconHeader: {
+    width: '100%',
+    paddingVertical: 1,
+    alignItems: 'center',
+  },
+  calendarIconHeaderText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  calendarIconBody: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calendarIconBodyText: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+});
+
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
   loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14 },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
 
   header: {
-    backgroundColor: '#16A34A', paddingTop: 50, paddingBottom: 16,
+    backgroundColor: theme.primary, paddingTop: 50, paddingBottom: 16,
     paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
   },
@@ -337,89 +380,55 @@ const styles = StyleSheet.create({
 
   statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   statCard: {
-    flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 12,
-    alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0',
+    flex: 1, backgroundColor: theme.card, borderRadius: 14, padding: 12,
+    alignItems: 'center', borderWidth: 1, borderColor: theme.border,
     elevation: 1,
   },
-  statCardGreen: { borderColor: '#DCFCE7', backgroundColor: '#F0FDF4' },
+  statCardGreen: { borderColor: theme.success + '44', backgroundColor: theme.success + '11' },
   statIcon: { fontSize: 20, marginBottom: 4 },
-  statValue: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
-  statLabel: { fontSize: 11, color: '#64748B', marginTop: 2, textAlign: 'center' },
-
-  calendarIconContainer: {
-    width: 32,
-    height: 34,
-    borderRadius: 6,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    marginBottom: 6,
-    backgroundColor: '#FFFFFF',
-  },
-  calendarIconHeader: {
-    backgroundColor: '#EF4444',
-    width: '100%',
-    paddingVertical: 1,
-    alignItems: 'center',
-  },
-  calendarIconHeaderText: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  calendarIconBody: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  calendarIconBodyText: {
-    color: '#0F172A',
-    fontSize: 14,
-    fontWeight: '800',
-  },
+  statValue: { fontSize: 20, fontWeight: '800', color: theme.text },
+  statLabel: { fontSize: 11, color: theme.mutedText, marginTop: 2, textAlign: 'center' },
 
   actionRow: { flexDirection: 'row', gap: 10, marginBottom: 20 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, backgroundColor: '#DCFCE7', borderRadius: 12, paddingVertical: 12,
-    borderWidth: 1, borderColor: '#86EFAC',
+    gap: 8, backgroundColor: theme.primary + '11', borderRadius: 12, paddingVertical: 12,
+    borderWidth: 1, borderColor: theme.primary + '44',
   },
-  actionBtnText: { color: '#166534', fontWeight: '700', fontSize: 14 },
+  actionBtnText: { color: theme.primary, fontWeight: '700', fontSize: 14 },
 
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 12 },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: theme.text, marginBottom: 12 },
 
   venueCard: {
-    backgroundColor: '#FFFFFF', borderRadius: 16, marginBottom: 14,
-    overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: theme.card, borderRadius: 16, marginBottom: 14,
+    overflow: 'hidden', borderWidth: 1, borderColor: theme.border,
     elevation: 2,
   },
   venuePhoto: { height: 140, position: 'relative' },
-  photoPlaceholder: { flex: 1, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center' },
+  photoPlaceholder: { flex: 1, backgroundColor: theme.chip, alignItems: 'center', justifyContent: 'center' },
   priceBadge: {
     position: 'absolute', bottom: 10, left: 10,
-    backgroundColor: '#16A34A', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8,
+    backgroundColor: theme.primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8,
   },
   priceBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 
   venueBody: { padding: 14 },
-  venueName: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
-  venueAddress: { fontSize: 12, color: '#64748B', marginBottom: 8 },
+  venueName: { fontSize: 16, fontWeight: '800', color: theme.text, marginBottom: 4 },
+  venueAddress: { fontSize: 12, color: theme.mutedText, marginBottom: 8 },
   sportRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
-  sportChip: { backgroundColor: '#DCFCE7', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
-  sportChipText: { fontSize: 11, color: '#166534', fontWeight: '600' },
+  sportChip: { backgroundColor: theme.chip, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
+  sportChipText: { fontSize: 11, color: theme.primary, fontWeight: '600' },
 
   manageSlotsBtn: {
     flex: 1,
-    backgroundColor: '#16A34A', borderRadius: 10, paddingVertical: 10,
+    backgroundColor: theme.primary, borderRadius: 10, paddingVertical: 10,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
   manageSlotsBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
   venueBtnRow: { flexDirection: 'row', gap: 8 },
   editVenueBtn: {
-    backgroundColor: '#F0FDF9',
+    backgroundColor: theme.chip,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -428,22 +437,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: theme.border,
   },
-  editVenueBtnText: { color: '#0F766E', fontWeight: '700', fontSize: 13 },
+  editVenueBtnText: { color: theme.text, fontWeight: '700', fontSize: 13 },
 
   actionBtnTeal: {
-    backgroundColor: '#F0FDF9',
-    borderColor: '#99F6E4',
+    backgroundColor: theme.softGreen,
+    borderColor: theme.border,
   },
 
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 52, marginBottom: 12 },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
-  emptySubtitle: { fontSize: 13, color: '#64748B', marginTop: 4, textAlign: 'center', marginHorizontal: 20 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: theme.text },
+  emptySubtitle: { fontSize: 13, color: theme.mutedText, marginTop: 4, textAlign: 'center', marginHorizontal: 20 },
   emptyAddBtn: {
     marginTop: 16,
-    backgroundColor: '#0F766E',
+    backgroundColor: theme.primary,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -455,26 +464,26 @@ const styles = StyleSheet.create({
   searchBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     elevation: 1,
   },
   searchIcon: { marginRight: 8 },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#0F172A',
+    color: theme.text,
     padding: 0,
   },
   clearSearchBtn: { padding: 4 },
   emptyClearBtn: {
     marginTop: 16,
-    backgroundColor: '#64748B',
+    backgroundColor: theme.mutedText,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 20,

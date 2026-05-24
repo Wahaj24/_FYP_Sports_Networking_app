@@ -11,9 +11,13 @@ import {
     TouchableOpacity,
     View
 } from "react-native";
+import { useTheme, Colors } from "@/constants/theme";
 
 export default function Login() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -120,7 +124,7 @@ export default function Login() {
     if (!profile.role && __DEV__) {
       console.warn("[Login] Role is missing in profile for user:", user.id);
     }
-
+    
     router.replace("/(tabs)/home");
   };
 
@@ -146,7 +150,7 @@ export default function Login() {
         <Ionicons
           name="trophy"
           size={60}
-          color="#10B981"
+          color={isDark ? theme.primary : "#10B981"}
           style={styles.headerIcon}
         />
         <Text style={styles.title}>
@@ -161,11 +165,11 @@ export default function Login() {
 
         {/* Email */}
         <View style={[styles.inputWrapper, errors.email ? styles.inputError : null]}>
-          <Ionicons name="mail-outline" size={20} color="#94A3B8" />
+          <Ionicons name="mail-outline" size={20} color={theme.placeholder} />
           <TextInput
             placeholder="Email"
             style={styles.input}
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={theme.placeholder}
             keyboardType="email-address"
             autoCapitalize="none"
             value={email}
@@ -179,12 +183,12 @@ export default function Login() {
 
         {/* Password */}
         <View style={[styles.inputWrapper, errors.password ? styles.inputError : null]}>
-          <Ionicons name="lock-closed-outline" size={20} color="#94A3B8" />
+          <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} />
           <TextInput
             placeholder="Password"
             secureTextEntry
             style={styles.input}
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={theme.placeholder}
             value={password}
             onChangeText={(text) => {
               setPassword(text);
@@ -196,7 +200,7 @@ export default function Login() {
 
         {errors.form ? (
           <View style={styles.formErrorBox}>
-            <Ionicons name="alert-circle" size={16} color="#DC2626" />
+            <Ionicons name="alert-circle" size={16} color={theme.danger} />
             <Text style={styles.formErrorText}>{errors.form}</Text>
           </View>
         ) : null}
@@ -228,12 +232,20 @@ export default function Login() {
             style={[styles.socialBtn, { width: '100%' }]} 
             onPress={async () => {
               const { signInWithGoogle } = await import("@/services/auth");
-              const { error } = await signInWithGoogle();
+              const { data, error } = await signInWithGoogle();
               if (error) {
                 if (__DEV__) {
                   console.error("Google sign in error:", error);
                 }
                 Alert.alert("Login failed", "Google login is currently unavailable. Please sign in with your email and password.");
+              } else if (data) {
+                const { ensureCurrentProfileRecord } = await import("@/services/profiles");
+                const { data: profile, error: profileError } = await ensureCurrentProfileRecord();
+                if (profileError || !profile) {
+                  Alert.alert("Could not load profile", "Login succeeded but we couldn't fetch/create your profile.");
+                  return;
+                }
+                router.replace("/(tabs)/home");
               }
             }}
           >
@@ -257,10 +269,10 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#16A34A",
+    backgroundColor: isDark ? theme.background : theme.primary,
     paddingHorizontal: 20,
     justifyContent: "center",
   },
@@ -270,39 +282,43 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   headerIcon: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     padding: 16,
     borderRadius: 40,
     marginBottom: 16,
   },
   title: {
-    color: "#FFFFFF",
+    color: isDark ? theme.text : "#FFFFFF",
     fontSize: 22,
     fontWeight: "700",
     textAlign: "center",
     marginBottom: 6,
   },
   subtitle: {
-    color: "#D1FAE5",
+    color: isDark ? theme.mutedText : "#D1FAE5",
     fontSize: 14,
   },
 
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 20,
     padding: 22,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: theme.border,
   },
   cardTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#1E293B",
+    color: theme.text,
     marginBottom: 20,
   },
 
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.input,
+    borderWidth: 1,
+    borderColor: theme.border,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -312,15 +328,15 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 10,
     fontSize: 16,
-    color: "#1E293B",
+    color: theme.text,
   },
   inputError: {
-    borderColor: "#DC2626",
+    borderColor: theme.danger,
     borderWidth: 1,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: isDark ? "rgba(239, 68, 68, 0.05)" : "#FEF2F2",
   },
   errorText: {
-    color: "#DC2626",
+    color: theme.danger,
     fontSize: 12,
     marginTop: -8,
     marginBottom: 12,
@@ -329,13 +345,13 @@ const styles = StyleSheet.create({
   formErrorBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: isDark ? "rgba(239, 68, 68, 0.05)" : "#FEF2F2",
     padding: 10,
     borderRadius: 8,
     marginBottom: 16,
   },
   formErrorText: {
-    color: "#DC2626",
+    color: theme.danger,
     fontSize: 13,
     marginLeft: 6,
     flex: 1,
@@ -346,13 +362,13 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   forgotText: {
-    color: "#16A34A",
+    color: theme.primary,
     fontWeight: "600",
     fontSize: 13,
   },
 
   loginBtn: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
@@ -364,14 +380,14 @@ const styles = StyleSheet.create({
   },
 
   futureAuthBox: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.card,
     borderRadius: 12,
     padding: 12,
     marginTop: 16,
   },
 
   futureAuthText: {
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 12,
     textAlign: "center",
   },
@@ -385,12 +401,12 @@ const styles = StyleSheet.create({
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: theme.border,
   },
   orText: {
     marginHorizontal: 10,
     fontSize: 12,
-    color: "#94A3B8",
+    color: theme.placeholder,
   },
 
   socialRow: {
@@ -402,24 +418,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
     borderRadius: 12,
     paddingVertical: 12,
     width: "48%",
+    backgroundColor: theme.card,
   },
   socialText: {
     marginLeft: 8,
     fontWeight: "600",
-    color: "#1E293B",
+    color: theme.text,
   },
 
   footer: {
     textAlign: "center",
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 14,
   },
   link: {
-    color: "#16A34A",
+    color: theme.primary,
     fontWeight: "700",
   },
 });

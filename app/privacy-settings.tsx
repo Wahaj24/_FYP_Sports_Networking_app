@@ -6,10 +6,13 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/constants/theme";
 
 export default function PrivacySettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,7 +47,7 @@ export default function PrivacySettingsScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.center, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -53,7 +56,7 @@ export default function PrivacySettingsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Privacy</Text>
       </View>
@@ -62,21 +65,21 @@ export default function PrivacySettingsScreen() {
         
         <SettingsSection title="Profile Visibility">
           <SettingsRow 
-            icon="eye-outline" iconBg="#ECFDF5" iconColor="#10B981"
+            icon="eye-outline" iconBg={isDark ? "rgba(16,185,129,0.15)" : "#ECFDF5"} iconColor={isDark ? theme.primary : "#10B981"}
             title="Public Profile" 
             subtitle="Allow others to view your full profile"
             isSwitch switchValue={settings?.profile_visibility ?? true}
             onSwitchChange={(val) => handleToggle("profile_visibility", val)}
           />
           <SettingsRow 
-            icon="location-outline" iconBg="#F1F5F9" iconColor="#64748B"
+            icon="location-outline" iconBg={isDark ? "rgba(255,255,255,0.05)" : "#F1F5F9"} iconColor={theme.mutedText}
             title="Show Location" 
             subtitle="Display your city to other players"
             isSwitch switchValue={settings?.show_location ?? true}
             onSwitchChange={(val) => handleToggle("show_location", val)}
           />
           <SettingsRow 
-            icon="star-outline" iconBg="#FFFBEB" iconColor="#F59E0B"
+            icon="star-outline" iconBg={isDark ? "rgba(245,158,11,0.15)" : "#FFFBEB"} iconColor="#F59E0B"
             title="Show Ratings" 
             subtitle="Display your player rating publicly"
             isSwitch switchValue={settings?.show_ratings ?? true}
@@ -87,21 +90,21 @@ export default function PrivacySettingsScreen() {
 
         <SettingsSection title="Interactions">
           <SettingsRow 
-            icon="sparkles-outline" iconBg="#EEF2FF" iconColor="#4F46E5"
+            icon="sparkles-outline" iconBg={isDark ? "rgba(79,70,229,0.15)" : "#EEF2FF"} iconColor="#4F46E5"
             title="Matchmaking Visibility" 
             subtitle="Appear in AI 'Find Players' results"
             isSwitch switchValue={settings?.allow_matchmaking ?? true}
             onSwitchChange={(val) => handleToggle("allow_matchmaking", val)}
           />
           <SettingsRow 
-            icon="calendar-outline" iconBg="#FDF4FF" iconColor="#C026D3"
+            icon="calendar-outline" iconBg={isDark ? "rgba(192,38,211,0.15)" : "#FDF4FF"} iconColor="#C026D3"
             title="Allow Invites" 
             subtitle="Let other players invite you to matches"
             isSwitch switchValue={settings?.allow_invites ?? true}
             onSwitchChange={(val) => handleToggle("allow_invites", val)}
           />
           <SettingsRow 
-            icon="chatbubble-ellipses-outline" iconBg="#F0FDF4" iconColor="#16A34A"
+            icon="chatbubble-ellipses-outline" iconBg={isDark ? "rgba(22,163,74,0.15)" : "#F0FDF4"} iconColor={isDark ? theme.primary : "#16A34A"}
             title="Allow Messages" 
             subtitle="Let other players start a chat with you"
             isSwitch switchValue={settings?.allow_messages ?? true}
@@ -111,7 +114,7 @@ export default function PrivacySettingsScreen() {
         </SettingsSection>
 
         <View style={styles.infoBox}>
-          <Ionicons name="information-circle-outline" size={20} color="#64748B" />
+          <Ionicons name="information-circle-outline" size={20} color={theme.mutedText} />
           <Text style={styles.infoText}>
             Turning off Matchmaking Visibility means you can still join matches, but others won't discover your profile automatically.
           </Text>
@@ -122,10 +125,10 @@ export default function PrivacySettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   center: {
     justifyContent: "center",
@@ -136,9 +139,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
   },
   backBtn: {
     padding: 4,
@@ -147,7 +150,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
   },
   scrollContent: {
     paddingTop: 24,
@@ -155,7 +158,7 @@ const styles = StyleSheet.create({
   },
   infoBox: {
     flexDirection: "row",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     marginHorizontal: 16,
     padding: 16,
     borderRadius: 12,
@@ -164,8 +167,9 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 13,
-    color: "#64748B",
+    color: theme.mutedText,
     marginLeft: 12,
     lineHeight: 18,
   },
 });
+
