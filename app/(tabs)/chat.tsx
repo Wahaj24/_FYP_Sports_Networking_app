@@ -33,6 +33,110 @@ type Room = {
   unread_count?: number;
 };
 
+type ChatListHeaderProps = {
+  search: string;
+  setSearch: (value: string) => void;
+  debouncedSearch: string;
+  rooms: Room[];
+  myUserId: string;
+  styles: ReturnType<typeof getStyles>;
+  theme: typeof Colors.light;
+  onOpenAi: () => void;
+  onOpenRoom: (room: Room) => void;
+  formatTime: (date?: string) => string;
+};
+
+function ChatListHeader({
+  search,
+  setSearch,
+  debouncedSearch,
+  rooms,
+  myUserId,
+  styles,
+  theme,
+  onOpenAi,
+  onOpenRoom,
+  formatTime,
+}: ChatListHeaderProps) {
+  return (
+    <View>
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={18} color={theme.mutedText} />
+        <TextInput
+          placeholder="Search username, name, or city"
+          placeholderTextColor={theme.placeholder}
+          style={[styles.searchInput, { color: theme.text }]}
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+        />
+      </View>
+
+      <TouchableOpacity style={styles.aiAssistantCard} onPress={onOpenAi}>
+        <View style={styles.aiIcon}>
+          <Ionicons name="sparkles" size={22} color="#FFFFFF" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.aiTitle}>AI Sports Assistant</Text>
+          <Text style={styles.aiSubtitle}>Ask for training, tactics, match prep, and fitness help</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={theme.mutedText} />
+      </TouchableOpacity>
+
+      {!debouncedSearch.trim() && (
+        <View style={styles.roomsSection}>
+          <Text style={styles.sectionLabel}>Recent Chats</Text>
+          {rooms.length === 0 ? (
+            <View style={styles.emptyRecentState}>
+              <Text style={styles.emptyRecentText}>No recent chats yet.</Text>
+            </View>
+          ) : (
+            rooms.map((room) => (
+              <TouchableOpacity
+                key={room.id}
+                style={styles.chatItem}
+                onPress={() => onOpenRoom(room)}
+              >
+                <View style={styles.roomIcon}>
+                  {room.other_user?.avatar_url ? (
+                    <Image source={{ uri: room.other_user.avatar_url }} style={styles.avatar} />
+                  ) : (
+                    <Ionicons name={room.type === "group" ? "people" : "person"} size={20} color={theme.primary} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.row}>
+                    <Text style={styles.name}>{room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")}</Text>
+                    <Text style={styles.time}>{formatTime(room.last_message?.created_at)}</Text>
+                  </View>
+                  <View style={styles.row}>
+                    <Text style={styles.message} numberOfLines={1}>
+                      {room.last_message
+                        ? `${room.last_message.sender_id === myUserId ? "You: " : ""}${room.last_message.message}`
+                        : "Tap to continue conversation"}
+                    </Text>
+                    {(room.unread_count ?? 0) > 0 && (
+                      <View style={styles.unreadBadge}>
+                        <Text style={styles.unreadText}>{room.unread_count}</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
+      )}
+
+      <Text style={styles.sectionLabel}>
+        {debouncedSearch.trim() ? "Search results" : "All Registered Players"}
+      </Text>
+    </View>
+  );
+}
+
 export default function Chat() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
@@ -94,103 +198,30 @@ export default function Chat() {
     return new Date(date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
+  const openAiAssistant = useCallback(() => {
+    router.push("/chat/ai" as any);
+  }, [router]);
+
+  const openRoom = useCallback((room: Room) => {
+    if (room.type === "direct" && room.other_user_id) {
+      router.push(
+        `/chat/${room.other_user_id}?name=${encodeURIComponent(
+          room.name || room.other_user?.full_name || room.other_user?.username || "Player"
+        )}&avatar=${encodeURIComponent(room.other_user?.avatar_url || "")}`
+      );
+      return;
+    }
+
+    router.push(
+      `/chat/room/${room.id}?name=${encodeURIComponent(
+        room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")
+      )}`
+    );
+  }, [router]);
+
   // Deduplicate: filter registered players so they don't repeat if already present in Recent Chats
   const recentChatUserIds = new Set(rooms.map((room) => room.other_user_id).filter(Boolean));
   const filteredUsers = users.filter((user) => !recentChatUserIds.has(user.id));
-
-  // Render header view containing search, AI sparkles card, and scrollable Recent Chats
-  const renderListHeader = () => {
-    return (
-      <View>
-        {/* Search */}
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={theme.mutedText} />
-          <TextInput
-            placeholder="Search username, name, or city"
-            placeholderTextColor={theme.placeholder}
-            style={[styles.searchInput, { color: theme.text }]}
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
-
-        {/* AI Assistant Card */}
-        <TouchableOpacity style={styles.aiAssistantCard} onPress={() => router.push("/chat/ai" as any)}>
-          <View style={styles.aiIcon}>
-            <Ionicons name="sparkles" size={22} color="#FFFFFF" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.aiTitle}>AI Sports Assistant</Text>
-            <Text style={styles.aiSubtitle}>Ask for training, tactics, match prep, and fitness help</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={theme.mutedText} />
-        </TouchableOpacity>
-
-        {/* Recent Chats Section */}
-        {!debouncedSearch.trim() && (
-          <View style={styles.roomsSection}>
-            <Text style={styles.sectionLabel}>Recent Chats</Text>
-            {rooms.length === 0 ? (
-              <View style={styles.emptyRecentState}>
-                <Text style={styles.emptyRecentText}>No recent chats yet.</Text>
-              </View>
-            ) : (
-              rooms.map((room) => (
-                <TouchableOpacity
-                  key={room.id}
-                  style={styles.chatItem}
-                  onPress={() =>
-                    room.type === "direct" && room.other_user_id
-                      ? router.push(
-                          `/chat/${room.other_user_id}?name=${encodeURIComponent(
-                            room.name || room.other_user?.full_name || room.other_user?.username || "Player"
-                          )}&avatar=${encodeURIComponent(room.other_user?.avatar_url || "")}`
-                        )
-                      : router.push(
-                          `/chat/room/${room.id}?name=${encodeURIComponent(
-                            room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")
-                          )}`
-                        )
-                  }
-                >
-                  <View style={styles.roomIcon}>
-                    {room.other_user?.avatar_url ? (
-                      <Image source={{ uri: room.other_user.avatar_url }} style={styles.avatar} />
-                    ) : (
-                      <Ionicons name={room.type === "group" ? "people" : "person"} size={20} color={theme.primary} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.row}>
-                      <Text style={styles.name}>{room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")}</Text>
-                      <Text style={styles.time}>{formatTime(room.last_message?.created_at)}</Text>
-                    </View>
-                    <View style={styles.row}>
-                      <Text style={styles.message} numberOfLines={1}>
-                        {room.last_message
-                          ? `${room.last_message.sender_id === myUserId ? "You: " : ""}${room.last_message.message}`
-                          : "Tap to continue conversation"}
-                      </Text>
-                      {(room.unread_count ?? 0) > 0 && (
-                        <View style={styles.unreadBadge}>
-                          <Text style={styles.unreadText}>{room.unread_count}</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-        )}
-
-        {/* Section label for registered players */}
-        <Text style={styles.sectionLabel}>
-          {debouncedSearch.trim() ? "Search results" : "All Registered Players"}
-        </Text>
-      </View>
-    );
-  };
 
   return (
     <View style={styles.container}>
@@ -204,10 +235,24 @@ export default function Chat() {
         <FlatList
           data={filteredUsers}
           keyExtractor={(item) => item.id}
-          ListHeaderComponent={renderListHeader}
+          ListHeaderComponent={
+            <ChatListHeader
+              search={search}
+              setSearch={setSearch}
+              debouncedSearch={debouncedSearch}
+              rooms={rooms}
+              myUserId={myUserId}
+              styles={styles}
+              theme={theme}
+              onOpenAi={openAiAssistant}
+              onOpenRoom={openRoom}
+              formatTime={formatTime}
+            />
+          }
           contentContainerStyle={{ paddingBottom: 130 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Ionicons name="people-outline" size={28} color={theme.placeholder} />

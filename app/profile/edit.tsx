@@ -1,8 +1,11 @@
 import AvailabilityEditor from "@/components/AvailabilityEditor";
 import { getCurrentProfile, updateCurrentProfile } from "@/services/profiles";
+import { deleteProfileImage, uploadProfileImage, type ProfileImageType } from "@/services/storage";
 import type { AvailabilitySlot } from "@/types/matchmaking";
 import { resolveAvailabilitySlots, validateAvailabilitySlots } from "@/utils/availability";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -38,6 +41,7 @@ const SPORT_OPTIONS = [
 const SKILL_OPTIONS = ["Beginner", "Intermediate", "Advanced", "Professional"];
 
 type EditableProfile = {
+  id?: string | null;
   role?: string | null;
   phone?: string | null;
   full_name?: string | null;
@@ -47,6 +51,9 @@ type EditableProfile = {
   favorite_sport?: string | null;
   skill_level?: string | null;
   bio?: string | null;
+  avatar_url?: string | null;
+  cover_image_url?: string | null;
+  gender?: string | null;
   availability?: AvailabilitySlot[] | string | null;
   preferred_times?: string[] | null;
 };
@@ -151,8 +158,13 @@ export default function EditProfile() {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState<ProfileImageType | null>(null);
+  const [removingImage, setRemovingImage] = useState<ProfileImageType | null>(null);
   const insets = useSafeAreaInsets();
 
+  const [profileId, setProfileId] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [username, setUsername] = useState("");
@@ -160,6 +172,7 @@ export default function EditProfile() {
   const [favoriteSport, setFavoriteSport] = useState("");
   const [skillLevel, setSkillLevel] = useState("");
   const [bio, setBio] = useState("");
+  const [gender, setGender] = useState("");
   const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
 
   const [businessName, setBusinessName] = useState("");
@@ -182,9 +195,13 @@ export default function EditProfile() {
         }
 
         setRole(profile.role ?? "user");
+        setProfileId(profile.id ?? "");
+        setAvatarUrl(profile.avatar_url ?? "");
+        setCoverImageUrl(profile.cover_image_url ?? "");
         setPhone(profile.phone ?? "");
         setFullName(profile.full_name ?? "");
         setContactEmail(profile.email ?? "");
+        setGender(profile.gender ?? "Prefer not to say");
 
         if (profile.role === "vendor") {
           setBusinessName(profile.full_name ?? "");
@@ -228,20 +245,22 @@ export default function EditProfile() {
     const updates =
       role === "vendor"
         ? {
-            full_name: businessName.trim() || fullName.trim(),
-            phone: phone.trim() || undefined,
-            city: city || undefined,
-          }
+          full_name: businessName.trim() || fullName.trim(),
+          phone: phone.trim() || undefined,
+          city: city || undefined,
+          gender: gender || "Prefer not to say",
+        }
         : {
-            full_name: fullName.trim(),
-            username: username.trim() || undefined,
-            phone: phone.trim() || undefined,
-            city: city || undefined,
-            favorite_sport: favoriteSport || undefined,
-            skill_level: skillLevel || "Intermediate",
-            bio: bio.trim() || undefined,
-            availability: availability.length > 0 ? availability : undefined,
-          };
+          full_name: fullName.trim(),
+          username: username.trim() || undefined,
+          phone: phone.trim() || undefined,
+          city: city || undefined,
+          favorite_sport: favoriteSport || undefined,
+          skill_level: skillLevel || "Intermediate",
+          bio: bio.trim() || undefined,
+          gender: gender || "Prefer not to say",
+          availability: availability.length > 0 ? availability : undefined,
+        };
 
     try {
       const { error } = await updateCurrentProfile(updates);
@@ -264,6 +283,124 @@ export default function EditProfile() {
     }
   };
 
+  const onPickProfileImage = async (type: ProfileImageType, crop = false) => {
+    if (!profileId) {
+      Alert.alert("Profile unavailable", "Please reload your profile and try again.");
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "Permission needed",
+        "Please allow photo library access to choose a profile image."
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: crop,
+      aspect: type === "avatar" ? [1, 1] : [16, 9],
+      quality: 0.7,
+    });
+
+    if (result.canceled || !result.assets?.[0]?.uri) {
+      return;
+    }
+
+    setUploadingImage(type);
+    try {
+      const { publicUrl, error } = await uploadProfileImage(
+        profileId,
+        result.assets[0].uri,
+        type
+      );
+
+      if (error || !publicUrl) {
+        throw error ?? new Error("Image upload failed.");
+      }
+
+      const cacheBustedUrl = `${publicUrl}${publicUrl.includes("?") ? "&" : "?"}v=${Date.now()}`;
+      const update =
+        type === "avatar"
+          ? { avatar_url: cacheBustedUrl }
+          : { cover_image_url: cacheBustedUrl };
+      const { error: updateError } = await updateCurrentProfile(update);
+
+      if (updateError) {
+        throw updateError;
+      }
+
+      if (type === "avatar") {
+        setAvatarUrl(cacheBustedUrl);
+      } else {
+        setCoverImageUrl(cacheBustedUrl);
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Please try again.";
+      Alert.alert(
+        type === "avatar" ? "Avatar upload failed" : "Cover upload failed",
+        message
+      );
+    } finally {
+      setUploadingImage(null);
+    }
+  };
+
+  const onRemoveProfileImage = (type: ProfileImageType) => {
+    if (!profileId) {
+      Alert.alert("Profile unavailable", "Please reload your profile and try again.");
+      return;
+    }
+
+    const isAvatar = type === "avatar";
+    Alert.alert(
+      isAvatar ? "Remove Avatar?" : "Remove Cover Image?",
+      isAvatar
+        ? "Your avatar will be removed from your profile."
+        : "Your cover image will be removed from your profile.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            setRemovingImage(type);
+            try {
+              const { error: deleteError } = await deleteProfileImage(profileId, type);
+              if (deleteError) {
+                console.warn("[EditProfile] profile image delete warning:", deleteError);
+              }
+
+              const update = isAvatar
+                ? { avatar_url: null }
+                : { cover_image_url: null };
+              const { error: updateError } = await updateCurrentProfile(update);
+              if (updateError) throw updateError;
+
+              if (isAvatar) {
+                setAvatarUrl("");
+              } else {
+                setCoverImageUrl("");
+              }
+            } catch (error) {
+              const message =
+                error instanceof Error ? error.message : "Please try again.";
+              Alert.alert(
+                isAvatar ? "Avatar removal failed" : "Cover removal failed",
+                message
+              );
+            } finally {
+              setRemovingImage(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -274,6 +411,13 @@ export default function EditProfile() {
 
   const isVendor = role === "vendor";
   const accentColor = theme.primary;
+  const mediaBusy = uploadingImage !== null || removingImage !== null;
+  const displayName = (isVendor ? businessName : fullName).trim() || "Profile";
+  const initials = displayName
+    .split(" ")
+    .map((part) => part.charAt(0).toUpperCase())
+    .slice(0, 2)
+    .join("");
 
   return (
     <KeyboardAvoidingView
@@ -301,6 +445,133 @@ export default function EditProfile() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Text style={[styles.sectionTitle, { borderLeftColor: accentColor }]}>
+          Profile Images
+        </Text>
+
+        <View style={styles.imagePanel}>
+          <View style={styles.mediaPreviewStack}>
+            <View style={styles.coverPreview}>
+              {coverImageUrl ? (
+                <Image source={{ uri: coverImageUrl }} style={styles.coverImage} contentFit="cover" />
+              ) : (
+                <View style={styles.emptyImageState}>
+                  <Ionicons name="image-outline" size={24} color="#FFFFFF" />
+                  <Text style={styles.emptyImageText}>No cover image</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.avatarPreview}>
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={styles.avatarImage} contentFit="cover" />
+              ) : initials ? (
+                <Text style={styles.avatarInitials}>{initials}</Text>
+              ) : (
+                <Ionicons name="person-outline" size={30} color={theme.mutedText} />
+              )}
+            </View>
+          </View>
+
+          <Text style={styles.cropHelpText}>
+            On Android, use the checkmark/Done button to confirm crop.
+          </Text>
+
+          <View style={styles.mediaGroups}>
+            <View style={styles.mediaGroup}>
+              <Text style={styles.mediaGroupTitle}>Avatar</Text>
+              <View style={styles.mediaButtonRow}>
+                <TouchableOpacity
+                  style={[styles.mediaPillBtn, uploadingImage === "avatar" && styles.imageBtnDisabled]}
+                  onPress={() => onPickProfileImage("avatar", false)}
+                  disabled={mediaBusy || saving}
+                >
+                  {uploadingImage === "avatar" ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Ionicons name="camera-outline" size={15} color={theme.primary} />
+                  )}
+                  <Text style={styles.imageBtnText}>
+                    {uploadingImage === "avatar" ? "Uploading avatar..." : "Change Avatar"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.mediaPillBtn, uploadingImage === "avatar" && styles.imageBtnDisabled]}
+                  onPress={() => onPickProfileImage("avatar", true)}
+                  disabled={mediaBusy || saving}
+                >
+                  <Ionicons name="crop-outline" size={15} color={theme.primary} />
+                  <Text style={styles.imageBtnText}>Crop Avatar</Text>
+                </TouchableOpacity>
+
+                {avatarUrl ? (
+                  <TouchableOpacity
+                    style={[styles.removeImageBtn, removingImage === "avatar" && styles.imageBtnDisabled]}
+                    onPress={() => onRemoveProfileImage("avatar")}
+                    disabled={mediaBusy || saving}
+                  >
+                    {removingImage === "avatar" ? (
+                      <ActivityIndicator size="small" color={theme.danger} />
+                    ) : (
+                      <Ionicons name="trash-outline" size={15} color={theme.danger} />
+                    )}
+                    <Text style={styles.removeImageBtnText}>
+                      {removingImage === "avatar" ? "Removing avatar..." : "Remove Avatar"}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.mediaGroup}>
+              <Text style={styles.mediaGroupTitle}>Cover</Text>
+              <View style={styles.mediaButtonRow}>
+                <TouchableOpacity
+                  style={[styles.mediaPillBtn, uploadingImage === "cover" && styles.imageBtnDisabled]}
+                  onPress={() => onPickProfileImage("cover", false)}
+                  disabled={mediaBusy || saving}
+                >
+                  {uploadingImage === "cover" ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Ionicons name="images-outline" size={15} color={theme.primary} />
+                  )}
+                  <Text style={styles.imageBtnText}>
+                    {uploadingImage === "cover" ? "Uploading cover..." : "Change Cover"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.mediaPillBtn, uploadingImage === "cover" && styles.imageBtnDisabled]}
+                  onPress={() => onPickProfileImage("cover", true)}
+                  disabled={mediaBusy || saving}
+                >
+                  <Ionicons name="crop-outline" size={15} color={theme.primary} />
+                  <Text style={styles.imageBtnText}>Crop Cover</Text>
+                </TouchableOpacity>
+
+                {coverImageUrl ? (
+                  <TouchableOpacity
+                    style={[styles.removeImageBtn, removingImage === "cover" && styles.imageBtnDisabled]}
+                    onPress={() => onRemoveProfileImage("cover")}
+                    disabled={mediaBusy || saving}
+                  >
+                    {removingImage === "cover" ? (
+                      <ActivityIndicator size="small" color={theme.danger} />
+                    ) : (
+                      <Ionicons name="trash-outline" size={15} color={theme.danger} />
+                    )}
+                    <Text style={styles.removeImageBtnText}>
+                      {removingImage === "cover" ? "Removing cover..." : "Remove Cover"}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </View>
+
         {isVendor ? (
           <>
             <Text style={[styles.sectionTitle, { borderLeftColor: accentColor }]}>
@@ -321,6 +592,12 @@ export default function EditProfile() {
               placeholder="03XX-XXXXXXX"
               keyboardType="phone-pad"
               autoCapitalize="none"
+            />
+            <PickerField
+              label="Gender"
+              value={gender}
+              options={["Male", "Female", "Other", "Prefer not to say"]}
+              onSelect={setGender}
             />
             <PickerField
               label="City"
@@ -375,6 +652,12 @@ export default function EditProfile() {
               placeholder="03XX-XXXXXXX"
               keyboardType="phone-pad"
               autoCapitalize="none"
+            />
+            <PickerField
+              label="Gender"
+              value={gender}
+              options={["Male", "Female", "Other", "Prefer not to say"]}
+              onSelect={setGender}
             />
             <PickerField
               label="City"
@@ -478,6 +761,131 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     marginBottom: 14,
     borderLeftWidth: 3,
     paddingLeft: 10,
+  },
+
+  imagePanel: {
+    backgroundColor: isDark ? "#10281F" : theme.card,
+    borderWidth: 1,
+    borderColor: isDark ? "#214534" : theme.border,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 4,
+  },
+  mediaPreviewStack: {
+    marginBottom: 14,
+  },
+  coverPreview: {
+    height: 158,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: isDark ? "#12402A" : "#0F7A4E",
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  coverImage: {
+    width: "100%",
+    height: "100%",
+  },
+  emptyImageState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: isDark ? "#12402A" : "#0F7A4E",
+  },
+  emptyImageText: {
+    fontSize: 12,
+    color: "#FFFFFF",
+    fontWeight: "800",
+  },
+  avatarPreview: {
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    backgroundColor: isDark ? "#183228" : theme.card,
+    borderWidth: 4,
+    borderColor: isDark ? "#10281F" : theme.card,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    marginLeft: 18,
+    marginTop: -43,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: isDark ? 0.35 : 0.18,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+  },
+  avatarInitials: {
+    fontSize: 24,
+    fontWeight: "900",
+    color: theme.primary,
+  },
+  cropHelpText: {
+    color: theme.mutedText,
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 14,
+  },
+  mediaGroups: {
+    gap: 14,
+  },
+  mediaGroup: {
+    gap: 8,
+  },
+  mediaGroupTitle: {
+    color: theme.text,
+    fontSize: 12,
+    fontWeight: "900",
+    textTransform: "uppercase",
+  },
+  mediaButtonRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  mediaPillBtn: {
+    minHeight: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.input,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 11,
+    flexGrow: 1,
+  },
+  removeImageBtn: {
+    minHeight: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.danger + "44",
+    backgroundColor: theme.danger + "12",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 11,
+    flexGrow: 1,
+  },
+  imageBtnDisabled: {
+    opacity: 0.7,
+  },
+  imageBtnText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: theme.primary,
+  },
+  removeImageBtnText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: theme.danger,
   },
 
   fieldWrap: { marginBottom: 14 },

@@ -14,15 +14,18 @@ export type ProfileUpdate = {
   favorite_sport?: string;
   skill_level?: string;
   bio?: string;
-  avatar_url?: string;
+  avatar_url?: string | null;
+  cover_image_url?: string | null;
+  gender?: string;
   availability?: { day: string; start: string; end: string }[];
 };
 
 const PROFILE_MINIMAL_SELECT =
-  "id, full_name, username, phone, city, favorite_sport, skill_level, bio, avatar_url, role";
+  "id, full_name, username, phone, city, favorite_sport, skill_level, bio, avatar_url, role, gender";
 const PROFILE_OPTIONAL_EXTENDED = ["email", "rating", "total_matches", "wins", "role"];
 const PROFILE_OPTIONAL_COORDINATES = ["latitude", "longitude"];
 const PROFILE_OPTIONAL_AVAILABILITY = ["availability", "preferred_times"];
+const PROFILE_OPTIONAL_MEDIA = ["cover_image_url"];
 const PROFILE_SETTINGS_SELECT =
   "user_settings(allow_matchmaking, allow_invites, allow_messages, profile_visibility, show_location, show_ratings)";
 
@@ -76,6 +79,7 @@ async function fetchProfileRow<T>(
     [
       PROFILE_MINIMAL_SELECT,
       ...PROFILE_OPTIONAL_EXTENDED,
+      ...PROFILE_OPTIONAL_MEDIA,
       ...PROFILE_OPTIONAL_COORDINATES,
       ...PROFILE_OPTIONAL_AVAILABILITY,
       ...(options?.includeSettings ? [PROFILE_SETTINGS_SELECT] : []),
@@ -83,6 +87,7 @@ async function fetchProfileRow<T>(
     [
       PROFILE_MINIMAL_SELECT,
       ...PROFILE_OPTIONAL_EXTENDED,
+      ...PROFILE_OPTIONAL_MEDIA,
       ...PROFILE_OPTIONAL_COORDINATES,
       "preferred_times",
       ...(options?.includeSettings ? [PROFILE_SETTINGS_SELECT] : []),
@@ -90,6 +95,7 @@ async function fetchProfileRow<T>(
     [
       PROFILE_MINIMAL_SELECT,
       ...PROFILE_OPTIONAL_EXTENDED,
+      ...PROFILE_OPTIONAL_MEDIA,
       "preferred_times",
       ...(options?.includeSettings ? [PROFILE_SETTINGS_SELECT] : []),
     ].join(", "),
@@ -197,7 +203,7 @@ async function bootstrapProfileRow(user: User): Promise<Error | null> {
       email: user.email ?? null,
       role:
         typeof user.user_metadata?.role === "string" &&
-        user.user_metadata.role.trim().length > 0
+          user.user_metadata.role.trim().length > 0
           ? user.user_metadata.role.trim()
           : "user",
     },
@@ -205,7 +211,7 @@ async function bootstrapProfileRow(user: User): Promise<Error | null> {
       ...baseSeed,
       role:
         typeof user.user_metadata?.role === "string" &&
-        user.user_metadata.role.trim().length > 0
+          user.user_metadata.role.trim().length > 0
           ? user.user_metadata.role.trim()
           : "user",
     },
@@ -279,11 +285,11 @@ export async function getCurrentProfile() {
 }
 
 export async function updateCurrentProfile(input: ProfileUpdate) {
-  const ensured = await ensureCurrentProfileRecord();
-  if (ensured.error || !ensured.user) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return {
       data: null,
-      error: ensured.error ?? new Error("No authenticated user"),
+      error: new Error("No authenticated user"),
     };
   }
 
@@ -291,22 +297,40 @@ export async function updateCurrentProfile(input: ProfileUpdate) {
   const availabilityPayload = buildAvailabilityPersistencePayload(input.availability);
 
   // Strip undefined values so we don't accidentally overwrite with nulls
-  const payload: Record<string, unknown> = { id: ensured.user.id };
+  const payload: Record<string, unknown> = {};
   const merged = { ...input, ...availabilityPayload };
   for (const [key, val] of Object.entries(merged)) {
     if (val !== undefined) payload[key] = val;
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
-    .upsert(payload, { onConflict: "id" });
+    .update(payload)
+    .eq("id", user.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
-    console.error("[updateCurrentProfile] upsert error:", error);
+    console.warn("[updateCurrentProfile] update error:", {
+      code: (error as any).code,
+      message: error.message,
+      details: (error as any).details,
+      hint: (error as any).hint,
+    });
     // Return a friendly error — never expose raw DB messages to the user
     return {
       data: null,
       error: new Error("Profile could not be saved. Please try again."),
+    };
+  }
+
+  if (!data) {
+    console.warn("[updateCurrentProfile] update skipped: profile row was not found.", {
+      userId: user.id,
+    });
+    return {
+      data: null,
+      error: new Error("Profile could not be saved. Please complete profile setup first."),
     };
   }
 
@@ -401,10 +425,10 @@ export async function getDiscoverProfilesWithScores(activeCategory: string) {
   const [currentProfileResult, discoverResult] = await Promise.all([
     user
       ? supabase
-          .from("profiles")
-          .select("favorite_sport, city, skill_level")
-          .eq("id", user.id)
-          .single()
+        .from("profiles")
+        .select("favorite_sport, city, skill_level")
+        .eq("id", user.id)
+        .single()
       : Promise.resolve({ data: null }),
     discoverQuery,
   ]);

@@ -26,6 +26,7 @@ export async function signUpWithEmail(params: {
   skillLevel?: string;
   latitude?: number | null;
   longitude?: number | null;
+  gender?: string;
   availability?: { day: string; start: string; end: string }[] | null;
 }) {
   const {
@@ -39,6 +40,7 @@ export async function signUpWithEmail(params: {
     skillLevel,
     latitude,
     longitude,
+    gender,
     availability,
   } = params;
 
@@ -53,6 +55,7 @@ export async function signUpWithEmail(params: {
         city,
         favorite_sport: favoriteSport,
         skill_level: skillLevel || "Intermediate",
+        gender: gender || "Prefer not to say",
       },
     },
   });
@@ -74,6 +77,7 @@ export async function signUpWithEmail(params: {
     skill_level: skillLevel || "Intermediate",
     latitude,
     longitude,
+    gender: gender || "Prefer not to say",
     ...availabilityPayload,
   });
 
@@ -89,6 +93,7 @@ export async function signUpWithEmail(params: {
       skill_level: skillLevel || "Intermediate",
       latitude,
       longitude,
+      gender: gender || "Prefer not to say",
       preferred_times: (availabilityPayload as any).preferred_times,
     });
     profileError = fallback.error;
@@ -104,6 +109,7 @@ export async function signUpWithEmail(params: {
       full_name: fullName,
       username,
       role: "user",
+      gender: gender || "Prefer not to say",
     });
     profileError = fallbackMinimal.error;
   }

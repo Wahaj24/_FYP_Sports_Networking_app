@@ -4,6 +4,7 @@ import PendingRatingBanner from "@/components/PendingRatingBanner";
 import RatingCard from "@/components/RatingCard";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -28,7 +29,7 @@ function VendorProfile({
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
-  
+
   const initials = useMemo(() => {
     const name = profile?.full_name || "Vendor";
     return name
@@ -42,6 +43,14 @@ function VendorProfile({
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
       <View style={styles.header}>
+        {profile?.cover_image_url ? (
+          <Image source={{ uri: profile.cover_image_url }} style={styles.headerCoverImage} contentFit="cover" />
+        ) : (
+          <View style={styles.headerCoverFallback}>
+            <Ionicons name="business-outline" size={42} color="rgba(255,255,255,0.18)" />
+          </View>
+        )}
+        <View style={styles.headerOverlay} />
         <View style={styles.topRow}>
           <TouchableOpacity onPress={() => router.push("/profile/edit" as any)}>
             <Ionicons name="create-outline" size={24} color="#FFFFFF" />
@@ -51,9 +60,14 @@ function VendorProfile({
           </TouchableOpacity>
         </View>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials}</Text>
+          {profile?.avatar_url ? (
+            <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} contentFit="cover" />
+          ) : (
+            <Text style={styles.avatarText}>{initials}</Text>
+          )}
         </View>
         <Text style={styles.name}>{profile?.full_name || "Vendor"}</Text>
+        <Text style={styles.profileHandle}>Vendor Account</Text>
         <Text style={styles.location}>{profile?.email || ""}</Text>
         <View style={[styles.ratingBadge, { backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark }]}>
           <Ionicons name="business" size={13} color="#CCFBF1" />
@@ -179,7 +193,7 @@ export default function Profile() {
           const { data: profileData } = await supabase
             .from("profiles")
             .select(
-              "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins, role"
+              "id, full_name, username, email, phone, city, favorite_sport, skill_level, bio, avatar_url, cover_image_url, rating, total_matches, wins, role, gender"
             )
             .eq("id", user.id)
             .single();
@@ -251,6 +265,14 @@ export default function Profile() {
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
+        {profile?.cover_image_url ? (
+          <Image source={{ uri: profile.cover_image_url }} style={styles.headerCoverImage} contentFit="cover" />
+        ) : (
+          <View style={styles.headerCoverFallback}>
+            <Ionicons name="football-outline" size={46} color="rgba(255,255,255,0.18)" />
+          </View>
+        )}
+        <View style={styles.headerOverlay} />
         <View style={styles.topRow}>
           <TouchableOpacity onPress={() => router.push("/profile/edit" as any)}>
             <Ionicons name="create-outline" size={24} color="#FFFFFF" />
@@ -260,11 +282,18 @@ export default function Profile() {
           </TouchableOpacity>
         </View>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials}</Text>
+          {profile?.avatar_url ? (
+            <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} contentFit="cover" />
+          ) : (
+            <Text style={styles.avatarText}>{initials}</Text>
+          )}
         </View>
         <Text style={styles.name}>{profile?.full_name || "Sports Player"}</Text>
+        {profile?.username ? (
+          <Text style={styles.profileHandle}>@{profile.username}</Text>
+        ) : null}
         <View style={styles.locationRow}>
-          <Ionicons name="location-outline" size={14} color="#E5F9EE" />
+          <Ionicons name="location-outline" size={14} color={theme.primary} />
           <Text style={styles.location}>{profile?.city || "Unknown city"}</Text>
         </View>
         <View style={[styles.ratingBadge, { backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark }]}>
@@ -283,6 +312,9 @@ export default function Profile() {
       <View style={styles.chipRow}>
         <Text style={styles.sportChip}>{profile?.favorite_sport || "General"}</Text>
         <Text style={styles.levelChip}>{profile?.skill_level || "Intermediate"}</Text>
+        {profile?.gender && profile.gender !== "Prefer not to say" && (
+          <Text style={styles.levelChip}>🧑‍🤝‍🧑 {profile.gender}</Text>
+        )}
       </View>
 
       <View style={styles.statsRow}>
@@ -365,7 +397,7 @@ export default function Profile() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-      
+
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/match-activity" as any)}
@@ -379,7 +411,7 @@ export default function Profile() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-      
+
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/my-bookings" as any)}
@@ -393,7 +425,7 @@ export default function Profile() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-      
+
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/my-challenges" as any)}
@@ -407,7 +439,7 @@ export default function Profile() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-      
+
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/matchmaking/find-players" as any)}
@@ -521,37 +553,81 @@ export default function Profile() {
 const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   header: {
-    backgroundColor: theme.primary,
+    backgroundColor: isDark ? "#10281F" : theme.card,
     paddingTop: 50,
-    paddingBottom: 30,
+    paddingBottom: 24,
+    minHeight: 282,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
     alignItems: "center",
+    overflow: "hidden",
+    borderBottomWidth: 1,
+    borderColor: isDark ? "#214534" : theme.border,
   },
-  topRow: { width: "100%", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 20 },
-  avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    backgroundColor: theme.card,
+  headerCoverImage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    width: "100%",
+    height: 156,
+  },
+  headerCoverFallback: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 156,
+    backgroundColor: isDark ? "#12402A" : theme.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 12,
   },
-  avatarText: { fontSize: 26, fontWeight: "700", color: theme.primary },
-  name: { color: "#FFFFFF", fontSize: 20, fontWeight: "700", marginTop: 8 },
-  locationRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  location: { color: "#E5F9EE", marginLeft: 4, fontSize: 13, marginTop: 4 },
+  headerOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 156,
+    backgroundColor: isDark ? "rgba(3, 24, 16, 0.34)" : "rgba(0, 78, 46, 0.48)",
+  },
+  topRow: { width: "100%", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 20, zIndex: 1 },
+  avatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: isDark ? "#183228" : theme.card,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 56,
+    overflow: "hidden",
+    borderWidth: 4,
+    borderColor: "#FFFFFF",
+    zIndex: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: isDark ? 0.24 : 0.18,
+    shadowRadius: 14,
+    elevation: 5,
+  },
+  avatarImage: { width: "100%", height: "100%" },
+  avatarText: { fontSize: 28, fontWeight: "900", color: theme.primary },
+  name: { color: theme.text, fontSize: 22, fontWeight: "900", marginTop: 8, zIndex: 1 },
+  profileHandle: { color: theme.mutedText, fontSize: 13, marginTop: 2, zIndex: 1, fontWeight: "700" },
+  locationRow: { flexDirection: "row", alignItems: "center", marginTop: 4, zIndex: 1 },
+  location: { color: theme.mutedText, marginLeft: 4, fontSize: 13, marginTop: 4 },
   ratingBadge: {
     flexDirection: "row",
-    backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark,
+    backgroundColor: isDark ? "#183529" : theme.chip,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
     marginTop: 8,
     alignItems: "center",
+    zIndex: 1,
+    borderWidth: 1,
+    borderColor: isDark ? "#254A38" : theme.border,
   },
-  ratingText: { color: "#FFFFFF", fontSize: 12, marginLeft: 4 },
+  ratingText: { color: theme.text, fontSize: 12, marginLeft: 4, fontWeight: "800" },
   bio: {
     textAlign: "center",
     marginTop: 14,
@@ -581,7 +657,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     fontWeight: "700",
   },
   levelChip: {
-    backgroundColor: theme.chip,
+    backgroundColor: isDark ? "#1B352A" : theme.chip,
     color: theme.text,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -617,7 +693,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   linkCard: {
     marginHorizontal: 20,
     marginTop: 10,
-    backgroundColor: theme.card,
+    backgroundColor: isDark ? "#10281F" : theme.card,
     borderRadius: 14,
     padding: 14,
     flexDirection: "row",
