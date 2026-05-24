@@ -12,9 +12,12 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import ChallengeCard from "@/components/ChallengeCard";
 import { Challenge, getActiveChallenges } from "@/services/challenges";
+import { useTheme } from "@/constants/theme";
 
 export default function ChallengesScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -89,11 +92,11 @@ export default function ChallengesScreen() {
 
       {loading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : filteredChallenges.length === 0 ? (
         <View style={styles.centerContainer}>
-          <Ionicons name="trophy-outline" size={64} color="#CBD5E1" />
+          <Ionicons name="trophy-outline" size={64} color={theme.border} />
           <Text style={styles.emptyText}>No active challenges found</Text>
           <Text style={styles.emptySubtext}>Check back later for new events!</Text>
         </View>
@@ -106,8 +109,8 @@ export default function ChallengesScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor="#16A34A"
-              colors={["#16A34A"]}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
             />
           }
           renderItem={({ item }) => (
@@ -122,13 +125,13 @@ export default function ChallengesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   header: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingTop: 60,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -156,9 +159,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   filterContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
     paddingVertical: 12,
   },
   filterList: {
@@ -169,19 +172,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     marginRight: 8,
   },
   filterChipActive: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
   },
   filterText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#64748B",
+    color: theme.mutedText,
   },
   filterTextActive: {
-    color: "#FFFFFF",
+    color: isDark ? theme.background : "#FFFFFF",
   },
   listContainer: {
     padding: 16,
@@ -192,16 +195,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
+    backgroundColor: theme.background,
   },
   emptyText: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 14,
-    color: "#64748B",
+    color: theme.mutedText,
     marginTop: 8,
     textAlign: "center",
   },

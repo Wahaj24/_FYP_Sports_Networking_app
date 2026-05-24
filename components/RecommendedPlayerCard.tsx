@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { RecommendedPlayer } from "@/types/matchmaking";
 import CompatibilityBadge from "./CompatibilityBadge";
 import MatchReasonChips from "./MatchReasonChips";
+import { useTheme, Colors } from "@/constants/theme";
 
 interface RecommendedPlayerCardProps {
   recommendation: RecommendedPlayer;
@@ -39,6 +40,8 @@ export default function RecommendedPlayerCard({
   isInviting = false,
   invitePending = false,
 }: RecommendedPlayerCardProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { player, compatibilityScore, scoreBreakdown, reasons, warnings, distanceKm } =
     recommendation;
 
@@ -57,7 +60,7 @@ export default function RecommendedPlayerCard({
             {player.full_name || "Unknown Player"}
           </Text>
           <View style={styles.metaRow}>
-            <Ionicons name="location-outline" size={13} color="#64748B" />
+            <Ionicons name="location-outline" size={13} color={theme.mutedText} />
             <Text style={styles.metaText}>
               {player.city || "Unknown city"}
               {distanceKm != null ? ` · ${distanceKm} km` : ""}
@@ -147,7 +150,7 @@ export default function RecommendedPlayerCard({
           style={styles.profileBtn}
           onPress={() => onViewProfile?.(player.id)}
         >
-          <Ionicons name="person-outline" size={16} color="#16A34A" />
+          <Ionicons name="person-outline" size={16} color={theme.primary} />
           <Text style={styles.profileBtnText}>View Profile</Text>
         </TouchableOpacity>
       </View>
@@ -166,8 +169,10 @@ function BreakdownPill({
   value: number;
   max: number;
 }) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const ratio = max > 0 ? value / max : 0;
-  const color = ratio >= 0.7 ? "#16A34A" : ratio >= 0.4 ? "#D97706" : "#94A3B8";
+  const color = ratio >= 0.7 ? theme.primary : ratio >= 0.4 ? theme.warning : theme.placeholder;
 
   return (
     <View style={styles.pillContainer}>
@@ -181,15 +186,15 @@ function BreakdownPill({
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginBottom: 12,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
   cardTop: {
     flexDirection: "row",
@@ -207,7 +212,7 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
   },
   metaRow: {
     flexDirection: "row",
@@ -217,7 +222,7 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: "#64748B",
+    color: theme.mutedText,
   },
 
   // Tags
@@ -228,7 +233,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sportTag: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: theme.softGreen,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -236,10 +241,10 @@ const styles = StyleSheet.create({
   sportTagText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#166534",
+    color: theme.primary,
   },
   levelTag: {
-    backgroundColor: "#E0E7FF",
+    backgroundColor: theme.chip,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -247,14 +252,14 @@ const styles = StyleSheet.create({
   levelTagText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#1E40AF",
+    color: theme.mutedText,
   },
 
   // Score breakdown
   breakdownRow: {
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 4,
@@ -269,7 +274,7 @@ const styles = StyleSheet.create({
   },
   pillLabel: {
     fontSize: 9,
-    color: "#94A3B8",
+    color: theme.placeholder,
     fontWeight: "600",
     marginTop: 1,
   },
@@ -285,13 +290,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     borderRadius: 10,
     paddingVertical: 10,
     gap: 6,
   },
   inviteBtnDisabled: {
-    backgroundColor: "#94A3B8",
+    backgroundColor: theme.border,
+    opacity: 0.6,
   },
   inviteBtnText: {
     color: "#FFFFFF",
@@ -303,7 +309,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     borderRadius: 10,
     paddingVertical: 10,
     gap: 6,
@@ -318,13 +324,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ECFDF5",
+    backgroundColor: theme.softGreen,
     borderRadius: 10,
     paddingVertical: 10,
     gap: 6,
   },
   profileBtnText: {
-    color: "#16A34A",
+    color: theme.primary,
     fontSize: 13,
     fontWeight: "700",
   },

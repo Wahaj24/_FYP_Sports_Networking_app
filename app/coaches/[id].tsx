@@ -3,10 +3,13 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getCoachById } from '@/services/coaches';
+import { useTheme } from '@/constants/theme';
 
 export default function CoachDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [coach, setCoach] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -30,7 +33,7 @@ export default function CoachDetailsScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -42,10 +45,10 @@ export default function CoachDetailsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
         </View>
 
@@ -69,18 +72,18 @@ export default function CoachDetailsScreen() {
 
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
-              <Ionicons name="star" size={20} color="#EAB308" />
+              <Ionicons name="star" size={20} color={isDark ? theme.warning : "#D97706"} />
               <Text style={styles.statVal}>{coach.rating > 0 ? coach.rating.toFixed(1) : 'New'}</Text>
               <Text style={styles.statLabel}>Rating</Text>
             </View>
             <View style={styles.statBox}>
-              <Ionicons name="briefcase" size={20} color="#16A34A" />
+              <Ionicons name="briefcase" size={20} color={theme.primary} />
               <Text style={styles.statVal}>{coach.experience_years} yrs</Text>
               <Text style={styles.statLabel}>Experience</Text>
             </View>
             <View style={styles.statBox}>
               <Ionicons name="cash" size={20} color="#6366F1" />
-              <Text style={styles.statVal}>${coach.price_per_session}</Text>
+              <Text style={styles.statVal}>PKR {coach.price_per_session}</Text>
               <Text style={styles.statLabel}>Per Session</Text>
             </View>
           </View>
@@ -91,12 +94,12 @@ export default function CoachDetailsScreen() {
           <Text style={styles.sectionTitle}>Details</Text>
           <View style={styles.detailsBox}>
             <View style={styles.detailRow}>
-              <Ionicons name="location-outline" size={20} color="#64748B" />
+              <Ionicons name="location-outline" size={20} color={theme.mutedText} />
               <Text style={styles.detailText}>{coach.city}</Text>
             </View>
             {coach.club && (
               <View style={styles.detailRow}>
-                <Ionicons name="business-outline" size={20} color="#64748B" />
+                <Ionicons name="business-outline" size={20} color={theme.mutedText} />
                 <Text style={styles.detailText}>{coach.club.name}</Text>
               </View>
             )}
@@ -116,16 +119,16 @@ export default function CoachDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   scrollContent: {
     paddingBottom: 40,
@@ -136,10 +139,10 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     padding: 8,
     borderRadius: 20,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
@@ -155,12 +158,13 @@ const styles = StyleSheet.create({
     borderRadius: 50,
     alignSelf: 'center',
     marginBottom: 16,
+    backgroundColor: theme.background,
   },
   avatarPlaceholder: {
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
@@ -169,7 +173,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 40,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
   },
   nameContainer: {
     flexDirection: 'row',
@@ -179,14 +183,14 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   verifiedIcon: {
     marginLeft: 6,
   },
   sport: {
     fontSize: 16,
-    color: '#64748B',
+    color: theme.mutedText,
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 24,
@@ -199,42 +203,42 @@ const styles = StyleSheet.create({
   statBox: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     paddingVertical: 16,
     marginHorizontal: 4,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
   },
   statVal: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
     marginTop: 8,
   },
   statLabel: {
     fontSize: 12,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 2,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
     marginBottom: 12,
   },
   description: {
     fontSize: 15,
-    color: '#475569',
+    color: theme.text,
     lineHeight: 22,
     marginBottom: 32,
   },
   detailsBox: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
   },
   detailRow: {
     flexDirection: 'row',
@@ -244,23 +248,23 @@ const styles = StyleSheet.create({
   detailText: {
     marginLeft: 12,
     fontSize: 15,
-    color: '#334155',
+    color: theme.text,
   },
   footer: {
     padding: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: theme.border,
     paddingBottom: 40,
   },
   bookBtn: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: 'center',
   },
   bookBtnText: {
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },

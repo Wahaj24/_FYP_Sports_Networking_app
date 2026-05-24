@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { isUserBlocked, blockUser, reportUser } from "@/services/safety";
 import ReportModal from "@/components/ReportModal";
+import { useTheme } from "@/constants/theme";
 
 type HostedMatchSummary = {
   id: string;
@@ -33,6 +34,8 @@ type HostedMatchSummary = {
 
 export default function PlayerProfile() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const s = getStyles(theme, isDark);
   const { id, compatibilityScore, reasons } = useLocalSearchParams<{
     id: string;
     compatibilityScore?: string;
@@ -74,8 +77,8 @@ export default function PlayerProfile() {
 
       if (!error && data) {
         setProfile(data as UserProfile);
-        const s = Array.isArray(data.user_settings) ? data.user_settings[0] : data.user_settings;
-        setSettings(s || {
+        const sData = Array.isArray(data.user_settings) ? data.user_settings[0] : data.user_settings;
+        setSettings(sData || {
           show_location: true, show_ratings: true, profile_visibility: true,
           allow_invites: true, allow_messages: true
         });
@@ -129,7 +132,7 @@ export default function PlayerProfile() {
   if (loading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -137,7 +140,7 @@ export default function PlayerProfile() {
   if (!profile) {
     return (
       <View style={s.center}>
-        <Ionicons name="person-outline" size={48} color="#CBD5E1" />
+        <Ionicons name="person-outline" size={48} color={theme.border} />
         <Text style={s.emptyText}>Player not found</Text>
         <TouchableOpacity style={s.backButton} onPress={() => router.back()}>
           <Text style={s.backButtonText}>Go Back</Text>
@@ -180,10 +183,10 @@ export default function PlayerProfile() {
           )}
         </View>
 
-        {/* Private Profile State */}
+        {/* Private Profile State or Full Profile */}
         {settings?.profile_visibility === false ? (
           <View style={s.privateBox}>
-            <Ionicons name="lock-closed-outline" size={32} color="#94A3B8" />
+            <Ionicons name="lock-closed-outline" size={32} color={theme.mutedText} />
             <Text style={s.privateTitle}>Private Profile</Text>
             <Text style={s.privateDesc}>This user has chosen to keep their profile details private.</Text>
           </View>
@@ -199,17 +202,17 @@ export default function PlayerProfile() {
 
             {/* Info card */}
             <View style={s.infoCard}>
-              <InfoRow icon="football-outline" label="Sport" value={profile.favorite_sport || "Not set"} />
-              <InfoRow icon="bar-chart-outline" label="Skill Level" value={profile.skill_level || "Intermediate"} />
+              <InfoRow theme={theme} s={s} icon="football-outline" label="Sport" value={profile.favorite_sport || "Not set"} />
+              <InfoRow theme={theme} s={s} icon="bar-chart-outline" label="Skill Level" value={profile.skill_level || "Intermediate"} />
               {settings?.show_location !== false && (
-                <InfoRow icon="location-outline" label="City" value={profile.city || "Unknown"} />
+                <InfoRow theme={theme} s={s} icon="location-outline" label="City" value={profile.city || "Unknown"} />
               )}
               {settings?.show_ratings !== false && (
-                <InfoRow icon="star-outline" label="Rating" value={`${(profile.rating ?? 0).toFixed(1)} / 5.0`} />
+                <InfoRow theme={theme} s={s} icon="star-outline" label="Rating" value={`${(profile.rating ?? 0).toFixed(1)} / 5.0`} />
               )}
-              <InfoRow icon="trophy-outline" label="Matches Played" value={String(profile.total_matches ?? 0)} />
+              <InfoRow theme={theme} s={s} icon="trophy-outline" label="Matches Played" value={String(profile.total_matches ?? 0)} />
               {profile.wins != null && (
-                <InfoRow icon="ribbon-outline" label="Wins" value={String(profile.wins)} />
+                <InfoRow theme={theme} s={s} icon="ribbon-outline" label="Wins" value={String(profile.wins)} />
               )}
             </View>
 
@@ -221,6 +224,7 @@ export default function PlayerProfile() {
               </View>
             )}
 
+            {/* Hosted Matches */}
             {hostedMatches.length > 0 && (
               <View style={s.section}>
                 <Text style={s.sectionTitle}>Hosted Matches</Text>
@@ -238,7 +242,7 @@ export default function PlayerProfile() {
                       </Text>
                       {item.status === "cancelled" && (
                         <View style={s.cancelReasonBox}>
-                          <Ionicons name="information-circle-outline" size={13} color="#DC2626" />
+                          <Ionicons name="information-circle-outline" size={13} color={theme.danger} />
                           <Text style={s.cancelReasonText}>
                             {item.cancel_reason?.trim()
                               ? `Cancelled: ${item.cancel_reason.trim()}`
@@ -247,8 +251,8 @@ export default function PlayerProfile() {
                         </View>
                       )}
                     </View>
-                    <View style={[s.statusPill, statusPillStyle(item.status)]}>
-                      <Text style={[s.statusPillText, statusTextStyle(item.status)]}>
+                    <View style={[s.statusPill, statusPillStyle(item.status, theme, isDark)]}>
+                      <Text style={[s.statusPillText, statusTextStyle(item.status, theme, isDark)]}>
                         {statusLabel(item.status)}
                       </Text>
                     </View>
@@ -256,36 +260,29 @@ export default function PlayerProfile() {
                 ))}
               </View>
             )}
+
+            {/* Action buttons (e.g. Message) */}
+            <View style={s.actionRow}>
+              {myUserId === profile.id ? (
+                <TouchableOpacity
+                  style={[s.messageBtn, { backgroundColor: theme.chip }]}
+                  onPress={() => router.push("/(tabs)/profile")}
+                >
+                  <Ionicons name="person-outline" size={18} color={theme.text} />
+                  <Text style={[s.messageBtnText, { color: theme.text }]}>View My Profile</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={s.messageBtn}
+                  onPress={() => router.push(`/chat/${profile.id}` as any)}
+                >
+                  <Ionicons name="chatbubble-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} />
+                  <Text style={s.messageBtnText}>Message</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </>
         )}
-
-        {/* Actions */}
-        <View style={s.actionRow}>
-          {myUserId === id ? (
-            <View style={[s.messageBtn, { backgroundColor: "#94A3B8" }]}>
-              <Ionicons name="chatbubble-outline" size={18} color="#FFFFFF" />
-              <Text style={s.messageBtnText}>You cannot message yourself</Text>
-            </View>
-          ) : isBlocked ? (
-            <View style={[s.messageBtn, { backgroundColor: "#94A3B8" }]}>
-               <Ionicons name="shield-outline" size={18} color="#FFFFFF" />
-               <Text style={s.messageBtnText}>Blocked</Text>
-            </View>
-          ) : settings?.allow_messages === false ? (
-            <View style={[s.messageBtn, { backgroundColor: "#CBD5E1" }]}>
-               <Ionicons name="chatbubble-outline" size={18} color="#FFFFFF" />
-               <Text style={s.messageBtnText}>Messages Disabled</Text>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={s.messageBtn}
-              onPress={() => router.push(`/chat/${profile.id}` as any)}
-            >
-              <Ionicons name="chatbubble-outline" size={18} color="#FFFFFF" />
-              <Text style={s.messageBtnText}>Message</Text>
-            </TouchableOpacity>
-          )}
-        </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -306,10 +303,10 @@ export default function PlayerProfile() {
   );
 }
 
-function InfoRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+function InfoRow({ icon, label, value, theme, s }: { icon: string; label: string; value: string; theme: any; s: any }) {
   return (
     <View style={s.infoRow}>
-      <Ionicons name={icon as any} size={18} color="#16A34A" />
+      <Ionicons name={icon as any} size={18} color={theme.primary} />
       <Text style={s.infoLabel}>{label}</Text>
       <Text style={s.infoValue}>{value}</Text>
     </View>
@@ -324,88 +321,81 @@ function statusLabel(status: string) {
   return "Open";
 }
 
-function statusPillStyle(status: string) {
-  if (status === "live") return { backgroundColor: "#FEE2E2" };
-  if (status === "completed") return { backgroundColor: "#DBEAFE" };
-  if (status === "cancelled") return { backgroundColor: "#F1F5F9" };
-  if (status === "full") return { backgroundColor: "#FEF3C7" };
-  return { backgroundColor: "#DCFCE7" };
+function statusPillStyle(status: string, theme: any, isDark: boolean) {
+  if (status === "live") return { backgroundColor: theme.danger + "22" };
+  if (status === "completed") return { backgroundColor: theme.softGreen };
+  if (status === "cancelled") return { backgroundColor: theme.chip };
+  if (status === "full") return { backgroundColor: theme.warning + "22" };
+  return { backgroundColor: theme.softGreen };
 }
 
-function statusTextStyle(status: string) {
-  if (status === "live") return { color: "#DC2626" };
-  if (status === "completed") return { color: "#2563EB" };
-  if (status === "cancelled") return { color: "#64748B" };
-  if (status === "full") return { color: "#D97706" };
-  return { color: "#16A34A" };
+function statusTextStyle(status: string, theme: any, isDark: boolean) {
+  if (status === "live") return { color: theme.danger };
+  if (status === "completed") return { color: theme.primary };
+  if (status === "cancelled") return { color: theme.mutedText };
+  if (status === "full") return { color: theme.warning };
+  return { color: theme.success };
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F8FAFC" },
-  emptyText: { fontSize: 16, color: "#94A3B8", marginTop: 12 },
-  backButton: { marginTop: 16, backgroundColor: "#16A34A", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  backButtonText: { color: "#FFFFFF", fontWeight: "700" },
-
-  header: { backgroundColor: "#16A34A", padding: 16, flexDirection: "row", alignItems: "center" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.background },
+  emptyText: { fontSize: 16, color: theme.mutedText, marginTop: 12 },
+  backButton: { marginTop: 16, backgroundColor: theme.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
+  backButtonText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "700" },
+  header: { backgroundColor: theme.primary, padding: 16, flexDirection: "row", alignItems: "center", paddingTop: 50 },
   headerTitle: { color: "#FFFFFF", marginLeft: 12, fontSize: 20, fontWeight: "800" },
-
   content: { padding: 20 },
-
   profileTop: { alignItems: "center", marginBottom: 20 },
-  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: "#16A34A" },
-  name: { fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 12 },
-  username: { fontSize: 14, color: "#64748B", marginTop: 2 },
+  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: theme.primary },
+  name: { fontSize: 22, fontWeight: "800", color: theme.text, marginTop: 12 },
+  username: { fontSize: 14, color: theme.mutedText, marginTop: 2 },
   compatRow: { marginTop: 12 },
-
   section: { marginBottom: 16 },
-  sectionTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
-
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginBottom: 8 },
   infoCard: {
-    backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16,
-    borderWidth: 1, borderColor: "#E5E7EB", marginBottom: 16,
+    backgroundColor: theme.card, borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: theme.border, marginBottom: 16,
   },
-  infoRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F1F5F9", gap: 10 },
-  infoLabel: { fontSize: 13, color: "#64748B", flex: 1 },
-  infoValue: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
-
-  bioText: { fontSize: 14, color: "#475569", lineHeight: 20 },
+  infoRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.border, gap: 10 },
+  infoLabel: { fontSize: 13, color: theme.mutedText, flex: 1 },
+  infoValue: { fontSize: 14, fontWeight: "700", color: theme.text },
+  bioText: { fontSize: 14, color: theme.text, lineHeight: 20 },
   matchCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
   },
-  matchSport: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginBottom: 4 },
-  matchMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  matchSport: { fontSize: 15, fontWeight: "800", color: theme.text, marginBottom: 4 },
+  matchMeta: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
   cancelReasonBox: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: theme.danger + "22",
     borderRadius: 10,
     paddingHorizontal: 9,
     paddingVertical: 7,
     marginTop: 8,
     gap: 5,
   },
-  cancelReasonText: { flex: 1, color: "#991B1B", fontSize: 11, lineHeight: 16, fontWeight: "600" },
+  cancelReasonText: { flex: 1, color: theme.danger, fontSize: 11, lineHeight: 16, fontWeight: "600" },
   statusPill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, marginLeft: 10 },
   statusPillText: { fontSize: 11, fontWeight: "800" },
-
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   messageBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    backgroundColor: "#16A34A", borderRadius: 12, paddingVertical: 14, gap: 8,
+    backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 14, gap: 8,
   },
-  messageBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  messageBtnText: { color: isDark ? theme.background : "#FFFFFF", fontSize: 15, fontWeight: "700" },
   privateBox: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     padding: 32,
     borderRadius: 16,
     marginTop: 12,
@@ -413,12 +403,12 @@ const s = StyleSheet.create({
   privateTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
     marginTop: 12,
   },
   privateDesc: {
     fontSize: 14,
-    color: "#64748B",
+    color: theme.mutedText,
     textAlign: "center",
     marginTop: 8,
   },

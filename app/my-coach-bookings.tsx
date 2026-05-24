@@ -4,9 +4,12 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/utils/supabase';
 import { getMyCoachBookings, cancelCoachBooking } from '@/services/coaches';
+import { useTheme } from '@/constants/theme';
 
 export default function MyCoachBookingsScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
@@ -62,11 +65,11 @@ export default function MyCoachBookingsScreen() {
         </View>
         
         <View style={styles.detailRow}>
-          <Ionicons name="calendar-outline" size={16} color="#64748B" />
+          <Ionicons name="calendar-outline" size={16} color={theme.mutedText} />
           <Text style={styles.detailText}>{new Date(item.booking_date).toLocaleDateString()}</Text>
         </View>
         <View style={styles.detailRow}>
-          <Ionicons name="time-outline" size={16} color="#64748B" />
+          <Ionicons name="time-outline" size={16} color={theme.mutedText} />
           <Text style={styles.detailText}>{item.start_time.substring(0, 5)} - {item.end_time.substring(0, 5)}</Text>
         </View>
 
@@ -77,7 +80,7 @@ export default function MyCoachBookingsScreen() {
             disabled={processing === item.id}
           >
             {processing === item.id ? (
-              <ActivityIndicator size="small" color="#EF4444" />
+              <ActivityIndicator size="small" color={theme.danger} />
             ) : (
               <Text style={styles.cancelBtnText}>Cancel Session</Text>
             )}
@@ -91,14 +94,14 @@ export default function MyCoachBookingsScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.title}>My Bookings</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#16A34A" style={styles.loader} />
+        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
         <FlatList
           data={bookings}
@@ -107,7 +110,7 @@ export default function MyCoachBookingsScreen() {
           renderItem={renderItem}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="calendar-outline" size={48} color="#CBD5E1" />
+              <Ionicons name="calendar-outline" size={48} color={theme.border} />
               <Text style={styles.emptyText}>You have no coaching sessions.</Text>
             </View>
           }
@@ -117,10 +120,10 @@ export default function MyCoachBookingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   header: {
     flexDirection: 'row',
@@ -129,9 +132,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: theme.border,
   },
   backButton: {
     padding: 4,
@@ -139,7 +142,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   listContainer: {
     padding: 20,
@@ -154,19 +157,19 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#64748B',
+    color: theme.mutedText,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     marginBottom: 12,
   },
   cardCancelled: {
     opacity: 0.7,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.chip,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -177,7 +180,7 @@ const styles = StyleSheet.create({
   coachName: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
   },
   statusBadge: {
     paddingHorizontal: 8,
@@ -185,22 +188,22 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   statusConfirmed: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#ECFDF5',
   },
   statusCancelled: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#FEF2F2',
   },
   statusText: {
     fontSize: 10,
     fontWeight: '700',
   },
   textConfirmed: {
-    color: '#16A34A',
+    color: isDark ? theme.success : '#16A34A',
     fontSize: 10,
     fontWeight: '700',
   },
   textCancelled: {
-    color: '#EF4444',
+    color: theme.danger,
     fontSize: 10,
     fontWeight: '700',
   },
@@ -212,17 +215,17 @@ const styles = StyleSheet.create({
   detailText: {
     marginLeft: 8,
     fontSize: 14,
-    color: '#475569',
+    color: theme.text,
   },
   cancelBtn: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: theme.border,
     alignItems: 'center',
   },
   cancelBtnText: {
-    color: '#EF4444',
+    color: theme.danger,
     fontSize: 14,
     fontWeight: '600',
   },

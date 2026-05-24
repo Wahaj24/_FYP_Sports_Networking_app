@@ -24,10 +24,13 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme, Colors } from "@/constants/theme";
 
 export default function DirectChatScreen() {
   const router = useRouter();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [recipientName, setRecipientName] = useState(name || "Player");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<BackendMessage[]>([]);
@@ -250,9 +253,9 @@ export default function DirectChatScreen() {
       <View style={[styles.shell, isWide && styles.wideShell]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerName} numberOfLines={1}>{recipientName}</Text>
+          <Text style={[styles.headerName, { color: theme.text }]} numberOfLines={1}>{recipientName}</Text>
         </View>
 
         <FlatList
@@ -298,7 +301,8 @@ export default function DirectChatScreen() {
         <View style={[styles.inputBar, { paddingBottom: 10 + insets.bottom }]}>
           <TextInput
             placeholder="Type a message"
-            style={styles.input}
+            placeholderTextColor={theme.placeholder}
+            style={[styles.input, { color: theme.text }]}
             value={input}
             onChangeText={handleInputChange}
             multiline
@@ -316,34 +320,36 @@ export default function DirectChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F1F5F9" },
-  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: "#F1F5F9" },
-  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E5E7EB" },
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: theme.background },
+  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.border },
   header: {
     flexDirection: "row",
     alignItems: "center",
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: theme.border,
   },
-  headerName: { flex: 1, marginLeft: 12, fontSize: 17, fontWeight: "700", color: "#0F172A" },
+  headerName: { flex: 1, marginLeft: 12, fontSize: 17, fontWeight: "700", color: theme.text },
   messagesContent: { padding: 16, paddingBottom: 24 },
   messageBubble: { padding: 12, borderRadius: 16, marginBottom: 10, maxWidth: "75%" },
   messageBubbleWide: { maxWidth: "62%" },
   myMessage: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     alignSelf: "flex-end",
     borderBottomRightRadius: 4,
   },
   otherMessage: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     alignSelf: "flex-start",
     borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
-  messageText: { fontSize: 15, color: "#1E293B" },
-  myMessageText: { color: "#FFFFFF" },
+  messageText: { fontSize: 15, color: theme.text },
+  myMessageText: { color: isDark ? theme.background : "#FFFFFF" },
   statusContainer: {
     flexDirection: "row",
     justifyContent: "flex-end",
@@ -357,31 +363,33 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
   input: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.background,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
     marginRight: 10,
     fontSize: 15,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
   sendButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     alignItems: "center",
     justifyContent: "center",
   },
   sendButtonDisabled: { opacity: 0.5 },
   errorText: {
-    backgroundColor: "#FEF2F2",
-    color: "#B91C1C",
+    backgroundColor: isDark ? "rgba(239, 68, 68, 0.1)" : "#FEF2F2",
+    color: theme.danger,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 12,

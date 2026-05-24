@@ -12,9 +12,12 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import ChallengeCard from "@/components/ChallengeCard";
 import { getMyParticipations, ChallengeParticipant, Challenge } from "@/services/challenges";
+import { useTheme } from "@/constants/theme";
 
 export default function MyChallengesScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [participations, setParticipations] = useState<(ChallengeParticipant & { challenges: Challenge })[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,11 +83,11 @@ export default function MyChallengesScreen() {
 
       {loading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : filteredParticipations.length === 0 ? (
         <View style={styles.centerContainer}>
-          <Ionicons name="trophy-outline" size={64} color="#CBD5E1" />
+          <Ionicons name="trophy-outline" size={64} color={theme.border} />
           <Text style={styles.emptyText}>
             {tab === "active" ? "No active challenges" : "No completed challenges"}
           </Text>
@@ -111,8 +114,8 @@ export default function MyChallengesScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor="#16A34A"
-              colors={["#16A34A"]}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
             />
           }
           renderItem={({ item }) => (
@@ -128,13 +131,13 @@ export default function MyChallengesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   header: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingTop: 60,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -152,9 +155,9 @@ const styles = StyleSheet.create({
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: theme.border,
   },
   tab: { 
     flex: 1, 
@@ -163,15 +166,15 @@ const styles = StyleSheet.create({
   },
   tabActive: { 
     borderBottomWidth: 3, 
-    borderBottomColor: '#16A34A' 
+    borderBottomColor: theme.primary 
   },
   tabText: { 
     fontSize: 15, 
-    color: '#64748B', 
+    color: theme.mutedText, 
     fontWeight: '600' 
   },
   tabTextActive: { 
-    color: '#16A34A',
+    color: theme.primary,
     fontWeight: '700'
   },
   listContainer: {
@@ -187,24 +190,24 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 14,
-    color: "#64748B",
+    color: theme.mutedText,
     marginTop: 8,
     textAlign: "center",
   },
   browseButton: {
     marginTop: 20,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   browseButtonText: {
-    color: "#FFFFFF",
+    color: isDark ? theme.background : "#FFFFFF",
     fontSize: 15,
     fontWeight: "700",
   },

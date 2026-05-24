@@ -21,6 +21,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/constants/theme";
 
 const starterPrompts = [
   "Football fitness plan",
@@ -45,6 +46,8 @@ function cleanAssistantText(text: string) {
 }
 
 function TypingIndicator() {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const dot1 = useRef(new Animated.Value(0)).current;
   const dot2 = useRef(new Animated.Value(0)).current;
   const dot3 = useRef(new Animated.Value(0)).current;
@@ -140,6 +143,8 @@ async function buildSystemPrompt(): Promise<string> {
 
 export default function AiChatScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const listRef = useRef<FlatList<AiChatMessage>>(null);
   const [messages, setMessages] = useState<AiChatMessage[]>([welcomeMessage]);
   const [input, setInput] = useState("");
@@ -248,25 +253,25 @@ export default function AiChatScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior="padding"
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={[styles.shell, isWide && styles.wideShell]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
-            <Ionicons name="arrow-back" size={22} color="#0F172A" />
+            <Ionicons name="arrow-back" size={20} color={theme.text} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.title}>AI Sports Assistant</Text>
-            <Text style={styles.subtitle}>
-              {status?.connected
-                ? "Online and ready"
-                : statusError
-                  ? "Temporarily unavailable"
-                  : "Checking connection..."}
-            </Text>
+            <Text style={styles.title}>SportsMatch AI</Text>
+            {statusError ? (
+              <Text style={[styles.subtitle, { color: theme.danger }]}>Unavailable</Text>
+            ) : status?.connected ? (
+              <Text style={[styles.subtitle, { color: theme.success }]}>Online</Text>
+            ) : (
+              <Text style={styles.subtitle}>Connecting...</Text>
+            )}
           </View>
           <View style={styles.aiBadge}>
-            <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+            <Ionicons name="sparkles" size={18} color={isDark ? theme.background : "#FFFFFF"} />
           </View>
         </View>
 
@@ -275,15 +280,16 @@ export default function AiChatScreen() {
           data={messages}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messages}
-          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
-          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const mine = item.role === "user";
+            const isUser = item.role === "user";
             return (
-              <View style={[styles.bubble, mine ? styles.userBubble : styles.aiBubble]}>
-                <Text style={[styles.messageText, mine && styles.userText]}>{item.content}</Text>
+              <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
+                <Text style={[styles.messageText, isUser ? styles.userText : null]}>
+                  {item.content}
+                </Text>
               </View>
             );
           }}
@@ -291,19 +297,8 @@ export default function AiChatScreen() {
         />
 
         <View style={styles.promptArea}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <TouchableOpacity
-              style={styles.mediaChip}
-              onPress={() =>
-                Alert.alert(
-                  "Media support",
-                  "Images, videos, and voice notes need upload/transcription support on the backend. Text AI is wired first; media can be added as the next module."
-                )
-              }
-            >
-              <Ionicons name="image-outline" size={15} color="#166534" />
-              <Text style={styles.promptText}>Media</Text>
-            </TouchableOpacity>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 20 }}>
+
             {starterPrompts.map((prompt) => (
               <TouchableOpacity key={prompt} style={styles.promptChip} onPress={() => submitMessage(prompt)}>
                 <Text style={styles.promptText}>{prompt}</Text>
@@ -317,7 +312,7 @@ export default function AiChatScreen() {
             value={input}
             onChangeText={setInput}
             placeholder="Ask about training, tactics, or match prep"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={theme.placeholder}
             style={styles.input}
             multiline
           />
@@ -326,7 +321,7 @@ export default function AiChatScreen() {
             disabled={!input.trim() || isSending}
             onPress={() => submitMessage()}
           >
-            <Ionicons name="send" size={18} color="#FFFFFF" />
+            <Ionicons name="send" size={18} color={isDark ? theme.background : "#FFFFFF"} />
           </TouchableOpacity>
         </View>
       </View>
@@ -334,16 +329,16 @@ export default function AiChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
-  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: "#F8FAFC" },
-  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E5E7EB" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: theme.background },
+  wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.border },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: theme.border,
     padding: 14,
   },
   iconButton: {
@@ -352,16 +347,16 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
   },
   headerTitleWrap: { flex: 1, marginLeft: 12 },
-  title: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
-  subtitle: { marginTop: 2, fontSize: 12, color: "#64748B" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.text },
+  subtitle: { marginTop: 2, fontSize: 12, color: theme.mutedText },
   aiBadge: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -373,15 +368,15 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     marginBottom: 10,
   },
-  userBubble: { alignSelf: "flex-end", backgroundColor: "#16A34A" },
+  userBubble: { alignSelf: "flex-end", backgroundColor: theme.primary },
   aiBubble: {
     alignSelf: "flex-start",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
-  messageText: { color: "#0F172A", fontSize: 15, lineHeight: 21 },
-  userText: { color: "#FFFFFF" },
+  messageText: { color: theme.text, fontSize: 15, lineHeight: 21 },
+  userText: { color: isDark ? theme.background : "#FFFFFF" },
   typingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -393,9 +388,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -406,24 +401,24 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
   },
   typingText: {
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 13,
     fontWeight: "500",
   },
   promptArea: {
     paddingVertical: 8,
     paddingLeft: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
   promptChip: {
-    backgroundColor: "#ECFDF5",
+    backgroundColor: theme.chip,
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: theme.border,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -432,39 +427,41 @@ const styles = StyleSheet.create({
   mediaChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F0FDF4",
+    backgroundColor: theme.softGreen,
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: theme.border,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginRight: 8,
     gap: 5,
   },
-  promptText: { color: "#166534", fontSize: 12, fontWeight: "700" },
+  promptText: { color: theme.primary, fontSize: 12, fontWeight: "700" },
   inputBar: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     flexDirection: "row",
     alignItems: "flex-end",
     padding: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
   input: {
     flex: 1,
     maxHeight: 110,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.input,
+    borderColor: theme.border,
+    borderWidth: 1,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginRight: 10,
-    color: "#0F172A",
+    color: theme.text,
   },
   sendButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -6,10 +6,13 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/constants/theme";
 
 export default function NotificationSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,7 +47,7 @@ export default function NotificationSettingsScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.center, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -53,7 +56,7 @@ export default function NotificationSettingsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
       </View>
@@ -62,35 +65,35 @@ export default function NotificationSettingsScreen() {
         
         <SettingsSection title="Push & In-App Alerts">
           <SettingsRow 
-            icon="mail-unread-outline" iconBg="#ECFDF5" iconColor="#10B981"
+            icon="mail-unread-outline" iconBg={isDark ? "rgba(16,185,129,0.15)" : "#ECFDF5"} iconColor={isDark ? theme.primary : "#10B981"}
             title="Match Invites" 
             subtitle="Get notified when someone invites you"
             isSwitch switchValue={settings?.notify_match_invites ?? true}
             onSwitchChange={(val) => handleToggle("notify_match_invites", val)}
           />
           <SettingsRow 
-            icon="chatbubbles-outline" iconBg="#EEF2FF" iconColor="#4F46E5"
+            icon="chatbubbles-outline" iconBg={isDark ? "rgba(79,70,229,0.15)" : "#EEF2FF"} iconColor="#4F46E5"
             title="Messages" 
             subtitle="Alerts for new direct messages"
             isSwitch switchValue={settings?.notify_messages ?? true}
             onSwitchChange={(val) => handleToggle("notify_messages", val)}
           />
           <SettingsRow 
-            icon="alarm-outline" iconBg="#FFFBEB" iconColor="#F59E0B"
+            icon="alarm-outline" iconBg={isDark ? "rgba(245,158,11,0.15)" : "#FFFBEB"} iconColor="#F59E0B"
             title="Match Reminders" 
             subtitle="Alerts before a match starts"
             isSwitch switchValue={settings?.notify_match_reminders ?? true}
             onSwitchChange={(val) => handleToggle("notify_match_reminders", val)}
           />
           <SettingsRow 
-            icon="business-outline" iconBg="#FDF4FF" iconColor="#C026D3"
+            icon="business-outline" iconBg={isDark ? "rgba(192,38,211,0.15)" : "#FDF4FF"} iconColor="#C026D3"
             title="Venue Updates" 
             subtitle="Booking confirmations and changes"
             isSwitch switchValue={settings?.notify_venue_updates ?? true}
             onSwitchChange={(val) => handleToggle("notify_venue_updates", val)}
           />
           <SettingsRow 
-            icon="trophy-outline" iconBg="#FEF2F2" iconColor="#EF4444"
+            icon="trophy-outline" iconBg={isDark ? "rgba(239,68,68,0.15)" : "#FEF2F2"} iconColor="#EF4444"
             title="Challenge Updates" 
             subtitle="Leaderboard changes and rewards"
             isSwitch switchValue={settings?.notify_challenge_updates ?? true}
@@ -100,7 +103,7 @@ export default function NotificationSettingsScreen() {
         </SettingsSection>
 
         <View style={styles.infoBox}>
-          <Ionicons name="information-circle-outline" size={20} color="#64748B" />
+          <Ionicons name="information-circle-outline" size={20} color={theme.mutedText} />
           <Text style={styles.infoText}>
             Disabling these will stop in-app notifications and future push notifications for the selected categories.
           </Text>
@@ -111,10 +114,10 @@ export default function NotificationSettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   center: {
     justifyContent: "center",
@@ -125,9 +128,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
   },
   backBtn: {
     padding: 4,
@@ -136,7 +139,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
   },
   scrollContent: {
     paddingTop: 24,
@@ -144,7 +147,7 @@ const styles = StyleSheet.create({
   },
   infoBox: {
     flexDirection: "row",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     marginHorizontal: 16,
     padding: 16,
     borderRadius: 12,
@@ -153,8 +156,9 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 13,
-    color: "#64748B",
+    color: theme.mutedText,
     marginLeft: 12,
     lineHeight: 18,
   },
 });
+

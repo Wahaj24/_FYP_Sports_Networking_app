@@ -14,9 +14,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme, Colors } from "@/constants/theme";
 
 export default function Signup() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -199,22 +202,7 @@ export default function Signup() {
       >
         <View style={styles.header}>
           <View style={styles.logoCircle}>
-            <Ionicons name="trophy-outline" size={34} color="#16A34A" />
-          </View>
-
-          <Text style={styles.fieldLabel}>Skill Level</Text>
-          <View style={styles.skillRow}>
-            {["Beginner", "Intermediate", "Advanced"].map((level) => (
-              <TouchableOpacity
-                key={level}
-                style={[styles.skillChip, skillLevel === level && styles.skillChipActive]}
-                onPress={() => setSkillLevel(level)}
-              >
-                <Text style={[styles.skillText, skillLevel === level && styles.skillTextActive]}>
-                  {level}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            <Ionicons name="trophy-outline" size={34} color={theme.primary} />
           </View>
 
           <Text style={styles.appTitle}>
@@ -231,11 +219,11 @@ export default function Signup() {
           </Text>
 
           <View style={styles.inputWrapper}>
-            <Ionicons name="person-outline" size={18} color="#94A3B8" />
+            <Ionicons name="person-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Full Name"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={fullName}
               onChangeText={(value) => {
                 setFullName(value);
@@ -246,11 +234,11 @@ export default function Signup() {
           {errors.fullName ? <Text style={styles.errorText}>{errors.fullName}</Text> : null}
 
           <View style={styles.inputWrapper}>
-            <Ionicons name="at-outline" size={18} color="#94A3B8" />
+            <Ionicons name="at-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Username"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               autoCapitalize="none"
               value={username}
               onChangeText={(value) => {
@@ -262,11 +250,11 @@ export default function Signup() {
           {errors.username ? <Text style={styles.errorText}>{errors.username}</Text> : null}
 
           <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color="#94A3B8" />
+            <Ionicons name="mail-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Email"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               keyboardType="email-address"
               autoCapitalize="none"
               value={email}
@@ -279,11 +267,11 @@ export default function Signup() {
           {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
 
           <View style={styles.inputWrapper}>
-            <Ionicons name="call-outline" size={18} color="#94A3B8" />
+            <Ionicons name="call-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Phone Number"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               keyboardType="phone-pad"
               value={phone}
               onChangeText={(value) => {
@@ -311,15 +299,29 @@ export default function Signup() {
           </ScrollView>
           {errors.sport ? <Text style={styles.errorText}>{errors.sport}</Text> : null}
 
-          <View style={styles.row}>
+          <Text style={styles.fieldLabel}>Skill Level</Text>
+          <View style={styles.skillRow}>
+            {["Beginner", "Intermediate", "Advanced"].map((level) => (
+              <TouchableOpacity
+                key={level}
+                style={[styles.skillChip, skillLevel === level && styles.skillChipActive]}
+                onPress={() => setSkillLevel(level)}
+              >
+                <Text style={[styles.skillText, skillLevel === level && styles.skillTextActive]}>
+                  {level}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
+          <View style={styles.row}>
             <View style={styles.halfInputContainer}>
               <View style={styles.inputWrapper}>
-                <Ionicons name="location-outline" size={18} color="#94A3B8" />
+                <Ionicons name="location-outline" size={18} color={theme.placeholder} />
                 <TextInput
                   placeholder="City"
                   style={styles.input}
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={theme.placeholder}
                   value={city}
                   onChangeText={(value) => {
                     setCity(value);
@@ -339,11 +341,11 @@ export default function Signup() {
           </TouchableOpacity>
 
           <View style={[styles.inputWrapper, { marginTop: 15 }]}>
-            <Ionicons name="lock-closed-outline" size={18} color="#94A3B8" />
+            <Ionicons name="lock-closed-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Password"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={(value) => {
@@ -355,18 +357,18 @@ export default function Signup() {
               <Ionicons
                 name={showPassword ? "eye-off-outline" : "eye-outline"}
                 size={18}
-                color="#94A3B8"
+                color={theme.placeholder}
               />
             </TouchableOpacity>
           </View>
           {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
 
           <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color="#94A3B8" />
+            <Ionicons name="lock-closed-outline" size={18} color={theme.placeholder} />
             <TextInput
               placeholder="Confirm Password"
               style={styles.input}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               secureTextEntry={!showConfirmPassword}
               value={confirmPassword}
               onChangeText={(value) => {
@@ -378,7 +380,7 @@ export default function Signup() {
               <Ionicons
                 name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
                 size={18}
-                color="#94A3B8"
+                color={theme.placeholder}
               />
             </TouchableOpacity>
           </View>
@@ -473,10 +475,10 @@ export default function Signup() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#16A34A",
+    backgroundColor: isDark ? theme.background : theme.primary,
   },
 
   scrollContent: {
@@ -491,7 +493,7 @@ const styles = StyleSheet.create({
   },
 
   logoCircle: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     width: 64,
     height: 64,
     borderRadius: 32,
@@ -501,33 +503,35 @@ const styles = StyleSheet.create({
   },
 
   appTitle: {
-    color: "#FFFFFF",
+    color: isDark ? theme.text : "#FFFFFF",
     fontSize: 22,
     fontWeight: "700",
     textAlign: "center",
   },
 
   appSubtitle: {
-    color: "#DCFCE7",
+    color: isDark ? theme.mutedText : "#DCFCE7",
     marginTop: 6,
     fontSize: 14,
   },
 
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 22,
     padding: 22,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: theme.border,
   },
 
   cardTitle: {
     fontSize: 22,
     fontWeight: "700",
     marginBottom: 6,
-    color: "#0F172A",
+    color: theme.text,
   },
 
   cardSubtitle: {
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 14,
     marginBottom: 16,
   },
@@ -535,7 +539,9 @@ const styles = StyleSheet.create({
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.input,
+    borderWidth: 1,
+    borderColor: theme.border,
     borderRadius: 14,
     paddingHorizontal: 14,
     marginBottom: 8,
@@ -546,7 +552,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginLeft: 8,
     fontSize: 15,
-    color: "#0F172A",
+    color: theme.text,
   },
 
   row: {
@@ -559,7 +565,7 @@ const styles = StyleSheet.create({
   },
 
   errorText: {
-    color: "#DC2626",
+    color: theme.danger,
     fontSize: 12,
     marginBottom: 10,
     marginLeft: 4,
@@ -567,7 +573,7 @@ const styles = StyleSheet.create({
 
   locationBtn: {
     flexDirection: "row",
-    backgroundColor: "#3B82F6",
+    backgroundColor: isDark ? "#2563EB" : "#3B82F6",
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
@@ -577,7 +583,7 @@ const styles = StyleSheet.create({
   locationBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", marginLeft: 8 },
 
   fieldLabel: {
-    color: "#334155",
+    color: theme.text,
     fontSize: 13,
     fontWeight: "700",
     marginBottom: 8,
@@ -594,19 +600,19 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#CBD5E1",
+    borderColor: theme.border,
     paddingVertical: 10,
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: isDark ? theme.input : theme.chip,
   },
 
   skillChipActive: {
-    backgroundColor: "#16A34A",
-    borderColor: "#16A34A",
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
   },
 
   skillText: {
-    color: "#334155",
+    color: theme.mutedText,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -627,28 +633,28 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#CBD5E1",
+    borderColor: theme.border,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 1,
     marginRight: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
   },
 
   checkboxChecked: {
-    backgroundColor: "#16A34A",
-    borderColor: "#16A34A",
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
   },
 
   termsText: {
     flex: 1,
-    color: "#475569",
+    color: theme.mutedText,
     fontSize: 13,
     lineHeight: 18,
   },
 
   primaryBtn: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
@@ -672,14 +678,14 @@ const styles = StyleSheet.create({
   },
 
   futureAuthBox: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.card,
     borderRadius: 12,
     padding: 12,
     marginTop: 14,
   },
 
   futureAuthText: {
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 12,
     textAlign: "center",
   },
@@ -687,12 +693,12 @@ const styles = StyleSheet.create({
   divider: {
     flex: 1,
     height: 1,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: theme.border,
   },
 
   dividerText: {
     marginHorizontal: 10,
-    color: "#64748B",
+    color: theme.placeholder,
     fontSize: 13,
   },
 
@@ -708,25 +714,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: "48%",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
     paddingVertical: 12,
     borderRadius: 14,
+    backgroundColor: theme.card,
   },
 
   socialText: {
     marginLeft: 8,
     fontWeight: "600",
-    color: "#0F172A",
+    color: theme.text,
   },
 
   footerText: {
     textAlign: "center",
     marginTop: 18,
-    color: "#64748B",
+    color: theme.mutedText,
   },
 
   link: {
-    color: "#16A34A",
+    color: theme.primary,
     fontWeight: "700",
   },
 });
