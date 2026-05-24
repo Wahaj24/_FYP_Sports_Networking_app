@@ -296,7 +296,15 @@ export default function Home() {
         <Animated.View style={[styles.headerRow, animatedSectionStyle(0)]}>
           <View style={styles.brandContainer}>
             <Ionicons name="football-outline" size={24} color={theme.primary} style={{ marginRight: 6 }} />
-            <Text allowFontScaling={false} style={styles.brandText}>Sports Networking App</Text>
+            <Text
+              allowFontScaling={false}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+              style={styles.brandText}
+            >
+              Sports Matchmaking & Networking
+            </Text>
           </View>
           <Pressable style={styles.notificationButton} onPress={() => router.push("/notifications" as any)}>
             <Ionicons name="notifications-outline" size={22} color={theme.text} />
@@ -567,14 +575,18 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   brandContainer: {
     flexDirection: "row",
     alignItems: "center",
+    flex: 1,
+    minWidth: 0,
+    marginRight: 12,
   },
 
   brandText: {
-    fontSize: 20,
+    flexShrink: 1,
+    fontSize: 16,
     fontWeight: "800",
     color: theme.text,
     fontFamily: displayFont,
-    letterSpacing: -0.5,
+    letterSpacing: 0,
   },
 
   notificationButton: {

@@ -15,6 +15,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   useWindowDimensions,
+  Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
@@ -27,11 +28,32 @@ export default function RoomChatScreen() {
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [input, setInput] = useState("");
   const [myUserId, setMyUserId] = useState("");
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const listRef = useRef<FlatList<RoomMessage>>(null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= 700;
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => {
+        setKeyboardVisible(true);
+        setTimeout(() => {
+          listRef.current?.scrollToEnd({ animated: true });
+        }, 150);
+      }
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const loadMessages = useCallback(async () => {
     if (!id) return;
@@ -99,7 +121,8 @@ export default function RoomChatScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior="padding"
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
       <View style={[styles.shell, isWide && styles.wideShell]}>
         <View style={styles.header}>
@@ -111,6 +134,7 @@ export default function RoomChatScreen() {
 
         <FlatList
           ref={listRef}
+          style={{ flex: 1 }}
           data={messages}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messages}
@@ -128,7 +152,7 @@ export default function RoomChatScreen() {
           }}
         />
 
-        <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.inputBar, { paddingBottom: keyboardVisible ? 12 : (12 + insets.bottom) }]}>
           <TextInput
             placeholder="Type a message"
             placeholderTextColor={theme.placeholder}
@@ -159,7 +183,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     borderBottomColor: theme.border,
   },
   title: { marginLeft: 12, fontSize: 18, fontWeight: "800", color: theme.text },
-  messages: { padding: 16, paddingBottom: 24 },
+  messages: { padding: 16, paddingBottom: 40 },
   bubble: { maxWidth: "78%", padding: 12, borderRadius: 16, marginBottom: 10 },
   bubbleWide: { maxWidth: "62%" },
   mine: { alignSelf: "flex-end", backgroundColor: theme.primary },

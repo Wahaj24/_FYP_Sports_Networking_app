@@ -94,15 +94,14 @@ export default function Chat() {
     return new Date(date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Messages</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+  // Deduplicate: filter registered players so they don't repeat if already present in Recent Chats
+  const recentChatUserIds = new Set(rooms.map((room) => room.other_user_id).filter(Boolean));
+  const filteredUsers = users.filter((user) => !recentChatUserIds.has(user.id));
 
-      <View style={[styles.content, isWide && styles.wideContent]}>
+  // Render header view containing search, AI sparkles card, and scrollable Recent Chats
+  const renderListHeader = () => {
+    return (
+      <View>
         {/* Search */}
         <View style={styles.searchBox}>
           <Ionicons name="search" size={18} color={theme.mutedText} />
@@ -115,6 +114,7 @@ export default function Chat() {
           />
         </View>
 
+        {/* AI Assistant Card */}
         <TouchableOpacity style={styles.aiAssistantCard} onPress={() => router.push("/chat/ai" as any)}>
           <View style={styles.aiIcon}>
             <Ionicons name="sparkles" size={22} color="#FFFFFF" />
@@ -126,64 +126,86 @@ export default function Chat() {
           <Ionicons name="chevron-forward" size={20} color={theme.mutedText} />
         </TouchableOpacity>
 
-        {!debouncedSearch.trim() && rooms.length > 0 && (
+        {/* Recent Chats Section */}
+        {!debouncedSearch.trim() && (
           <View style={styles.roomsSection}>
-            <Text style={styles.sectionLabel}>Recent chats</Text>
-            {rooms.map((room) => (
-              <TouchableOpacity
-                key={room.id}
-                style={styles.chatItem}
-                onPress={() =>
-                  room.type === "direct" && room.other_user_id
-                    ? router.push(
-                        `/chat/${room.other_user_id}?name=${encodeURIComponent(
-                          room.name || room.other_user?.full_name || room.other_user?.username || "Player"
-                        )}&avatar=${encodeURIComponent(room.other_user?.avatar_url || "")}`
-                      )
-                    : router.push(
-                        `/chat/room/${room.id}?name=${encodeURIComponent(
-                          room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")
-                        )}`
-                      )
-                }
-              >
-                <View style={styles.roomIcon}>
-                  {room.other_user?.avatar_url ? (
-                    <Image source={{ uri: room.other_user.avatar_url }} style={styles.avatar} />
-                  ) : (
-                    <Ionicons name={room.type === "group" ? "people" : "person"} size={20} color={theme.primary} />
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.row}>
-                    <Text style={styles.name}>{room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")}</Text>
-                    <Text style={styles.time}>{formatTime(room.last_message?.created_at)}</Text>
-                  </View>
-                  <View style={styles.row}>
-                    <Text style={styles.message} numberOfLines={1}>
-                      {room.last_message
-                        ? `${room.last_message.sender_id === myUserId ? "You: " : ""}${room.last_message.message}`
-                        : "Tap to continue conversation"}
-                    </Text>
-                    {(room.unread_count ?? 0) > 0 && (
-                      <View style={styles.unreadBadge}>
-                        <Text style={styles.unreadText}>{room.unread_count}</Text>
-                      </View>
+            <Text style={styles.sectionLabel}>Recent Chats</Text>
+            {rooms.length === 0 ? (
+              <View style={styles.emptyRecentState}>
+                <Text style={styles.emptyRecentText}>No recent chats yet.</Text>
+              </View>
+            ) : (
+              rooms.map((room) => (
+                <TouchableOpacity
+                  key={room.id}
+                  style={styles.chatItem}
+                  onPress={() =>
+                    room.type === "direct" && room.other_user_id
+                      ? router.push(
+                          `/chat/${room.other_user_id}?name=${encodeURIComponent(
+                            room.name || room.other_user?.full_name || room.other_user?.username || "Player"
+                          )}&avatar=${encodeURIComponent(room.other_user?.avatar_url || "")}`
+                        )
+                      : router.push(
+                          `/chat/room/${room.id}?name=${encodeURIComponent(
+                            room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")
+                          )}`
+                        )
+                  }
+                >
+                  <View style={styles.roomIcon}>
+                    {room.other_user?.avatar_url ? (
+                      <Image source={{ uri: room.other_user.avatar_url }} style={styles.avatar} />
+                    ) : (
+                      <Ionicons name={room.type === "group" ? "people" : "person"} size={20} color={theme.primary} />
                     )}
                   </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.row}>
+                      <Text style={styles.name}>{room.name || (room.type === "group" ? "Match Chat" : "Direct Chat")}</Text>
+                      <Text style={styles.time}>{formatTime(room.last_message?.created_at)}</Text>
+                    </View>
+                    <View style={styles.row}>
+                      <Text style={styles.message} numberOfLines={1}>
+                        {room.last_message
+                          ? `${room.last_message.sender_id === myUserId ? "You: " : ""}${room.last_message.message}`
+                          : "Tap to continue conversation"}
+                      </Text>
+                      {(room.unread_count ?? 0) > 0 && (
+                        <View style={styles.unreadBadge}>
+                          <Text style={styles.unreadText}>{room.unread_count}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
           </View>
         )}
 
-        {/* Player List */}
+        {/* Section label for registered players */}
         <Text style={styles.sectionLabel}>
-          {debouncedSearch.trim() ? "Search results" : "All registered players"}
+          {debouncedSearch.trim() ? "Search results" : "All Registered Players"}
         </Text>
+      </View>
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.title}>Messages</Text>
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <View style={[styles.content, isWide && styles.wideContent]}>
         <FlatList
-          data={users}
+          data={filteredUsers}
           keyExtractor={(item) => item.id}
+          ListHeaderComponent={renderListHeader}
+          contentContainerStyle={{ paddingBottom: 130 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
@@ -251,7 +273,9 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: theme.card,
-    margin: 16,
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 14,
     padding: 12,
     borderRadius: 14,
     borderWidth: isDark ? 1 : 0,
@@ -301,14 +325,16 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   aiTitle: { fontSize: 16, fontWeight: "800", color: theme.text },
   aiSubtitle: { marginTop: 3, fontSize: 12, color: theme.mutedText, lineHeight: 16 },
 
-  roomsSection: { marginBottom: 8 },
+  roomsSection: { marginBottom: 4 },
   sectionLabel: {
     marginHorizontal: 20,
-    marginBottom: 8,
+    marginTop: 18,
+    marginBottom: 10,
     color: theme.mutedText,
     fontSize: 12,
     fontWeight: "700",
     textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
 
   chatItem: {
@@ -361,4 +387,21 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     paddingHorizontal: 6,
   },
   unreadText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+
+  emptyRecentState: {
+    padding: 20,
+    backgroundColor: theme.card,
+    borderRadius: 16,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: isDark ? 1 : 0,
+    borderColor: theme.border,
+  },
+  emptyRecentText: {
+    color: theme.mutedText,
+    fontSize: 13,
+    fontWeight: "500",
+  },
 });

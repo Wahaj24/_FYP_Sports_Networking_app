@@ -51,7 +51,7 @@ export async function sendPlayerInvite(
     await Promise.all([
       supabase
         .from("matches")
-        .select("id, max_players, current_players, status, host_user_id")
+        .select("id, max_players, current_players, status, host_user_id, scheduled_at")
         .eq("id", matchId)
         .single(),
       checkExistingInvite(receiverId, matchId),
@@ -84,15 +84,26 @@ export async function sendPlayerInvite(
   if (match.host_user_id !== user.id) {
     throw new Error("Only the host can invite players to this match");
   }
-  if (match.status !== "open") throw new Error("This match is not open");
 
   const { syncMatchPlayerCount } = require("./matches");
   const syncRes = await syncMatchPlayerCount(matchId);
+  const effectiveStatus = syncRes?.status ?? match.status;
   const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
   const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+  const isExpired =
+    new Date(match.scheduled_at).getTime() < Date.now() &&
+    effectiveStatus !== "live" &&
+    effectiveStatus !== "completed" &&
+    effectiveStatus !== "cancelled";
 
+  if (isExpired) {
+    throw new Error("This match is not open");
+  }
   if (currentCount >= maxPlayers) {
     throw new Error("This match is full");
+  }
+  if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
+    throw new Error("This match is not open");
   }
 
   if (blocked) {
@@ -208,6 +219,49 @@ export async function updateInviteStatus(
   inviteId: string,
   status: "accepted" | "rejected"
 ): Promise<void> {
+  if (status === "accepted") {
+    const { data: tempInvite, error: inviteLookupError } = await supabase
+      .from("match_invites")
+      .select("match_id")
+      .eq("id", inviteId)
+      .single();
+
+    if (inviteLookupError || !tempInvite?.match_id) {
+      throw new Error(inviteLookupError?.message || "Invite not found");
+    }
+
+    const { data: match, error: matchError } = await supabase
+      .from("matches")
+      .select("status, scheduled_at, current_players, max_players")
+      .eq("id", tempInvite.match_id)
+      .single();
+
+    if (matchError || !match) {
+      throw new Error(matchError?.message || "Match not found");
+    }
+
+    const { syncMatchPlayerCount } = require("./matches");
+    const syncRes = await syncMatchPlayerCount(tempInvite.match_id);
+    const effectiveStatus = syncRes?.status ?? match.status;
+    const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+    const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+    const isExpired =
+      new Date(match.scheduled_at).getTime() < Date.now() &&
+      effectiveStatus !== "live" &&
+      effectiveStatus !== "completed" &&
+      effectiveStatus !== "cancelled";
+
+    if (isExpired) {
+      throw new Error("This match is no longer open for joining.");
+    }
+    if (currentCount >= maxPlayers) {
+      throw new Error("This match is full");
+    }
+    if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
+      throw new Error("This match is no longer open for joining.");
+    }
+  }
+
   const { data: invite, error: updateError } = await supabase
     .from("match_invites")
     .update({ status })
@@ -230,6 +284,7 @@ export async function updateInviteStatus(
       });
 
     if (participantError) {
+      await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
       throw new Error(
         participantError.message || "Failed to add player to match"
       );

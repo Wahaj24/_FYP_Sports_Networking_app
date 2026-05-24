@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/utils/supabase";
 import { useTheme } from "@/constants/theme";
 
-const SUPPORT_EMAIL = "support@playpal.app";
+const SUPPORT_EMAIL = "support@sportsmatchmaking.app";
 
 type FAQ = { q: string; a: string };
 
@@ -147,7 +147,8 @@ export default function HelpSupportScreen() {
   }
 
   const openEmail = () => {
-    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=PlayPal Support Request`).catch(() => {});
+    const subject = encodeURIComponent("Sports Matchmaking & Networking Platform Support Request");
+    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${subject}`).catch(() => {});
   };
 
   const isVendor = role === "vendor";
@@ -343,4 +344,3 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   },
   contactBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
 });
-

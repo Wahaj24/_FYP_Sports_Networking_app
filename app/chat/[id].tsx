@@ -22,6 +22,7 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   View,
+  Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, Colors } from "@/constants/theme";
@@ -37,9 +38,30 @@ export default function DirectChatScreen() {
   const [myUserId, setMyUserId] = useState("");
   const [errorText, setErrorText] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const listRef = useRef<FlatList<BackendMessage>>(null);
   const { width } = useWindowDimensions();
   const isWide = width >= 700;
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => {
+        setKeyboardVisible(true);
+        setTimeout(() => {
+          listRef.current?.scrollToEnd({ animated: true });
+        }, 150);
+      }
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const upsertIncomingMessage = (message: BackendMessage) => {
     setMessages((prev) => {
@@ -69,6 +91,13 @@ export default function DirectChatScreen() {
         throw new Error("You must be logged in");
       }
 
+      if (user.id === id) {
+        setErrorText("You cannot chat with yourself.");
+        Alert.alert("Invalid Chat", "You cannot chat with yourself.");
+        router.back();
+        return;
+      }
+
       const [{ data: recipient }, { data, error }] = await Promise.all([
         getUserById(id),
         getDirectMessages(id),
@@ -95,7 +124,7 @@ export default function DirectChatScreen() {
       }
     } catch (err: any) {
       console.error("Failed to load direct chat", err);
-      setErrorText("Could not load messages. Please try again.");
+      setErrorText(err?.message || "Could not load messages. Please try again.");
     }
   }, [id]);
 
@@ -248,7 +277,8 @@ export default function DirectChatScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior="padding"
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
       <View style={[styles.shell, isWide && styles.wideShell]}>
         <View style={styles.header}>
@@ -260,6 +290,7 @@ export default function DirectChatScreen() {
 
         <FlatList
           ref={listRef}
+          style={{ flex: 1 }}
           data={messages}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messagesContent}
@@ -298,7 +329,7 @@ export default function DirectChatScreen() {
 
         {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
 
-        <View style={[styles.inputBar, { paddingBottom: 10 + insets.bottom }]}>
+        <View style={[styles.inputBar, { paddingBottom: keyboardVisible ? 10 : (10 + insets.bottom) }]}>
           <TextInput
             placeholder="Type a message"
             placeholderTextColor={theme.placeholder}
@@ -333,7 +364,7 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     borderBottomColor: theme.border,
   },
   headerName: { flex: 1, marginLeft: 12, fontSize: 17, fontWeight: "700", color: theme.text },
-  messagesContent: { padding: 16, paddingBottom: 24 },
+  messagesContent: { padding: 16, paddingBottom: 40 },
   messageBubble: { padding: 12, borderRadius: 16, marginBottom: 10, maxWidth: "75%" },
   messageBubbleWide: { maxWidth: "62%" },
   myMessage: {

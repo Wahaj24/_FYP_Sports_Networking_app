@@ -47,7 +47,7 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
           />
         ) : (
           <View style={styles.photoPlaceholder}>
-            <Text style={styles.photoPlaceholderIcon}>🏟️</Text>
+            <Ionicons name="business-outline" size={48} color={theme.mutedText} />
           </View>
         )}
         {/* Price badge */}
@@ -59,7 +59,8 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
         {/* Rating overlay */}
         {item.rating != null && Number(item.rating) > 0 && (
           <View style={styles.ratingOverlay}>
-            <Text style={styles.ratingOverlayText}>⭐ {Number(item.rating).toFixed(1)}</Text>
+            <Ionicons name="star" size={12} color="#FACC15" />
+            <Text style={styles.ratingOverlayText}>{Number(item.rating).toFixed(1)}</Text>
           </View>
         )}
       </View>
@@ -266,7 +267,7 @@ export default function VenuesScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🏟️</Text>
+            <Ionicons name="business-outline" size={48} color={theme.mutedText} style={{ marginBottom: 12 }} />
             <Text style={styles.emptyTitle}>No venues found</Text>
             <Text style={styles.emptySubtitle}>Try adjusting your search filters</Text>
           </View>
@@ -385,6 +386,9 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   ratingOverlayText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 

@@ -158,7 +158,7 @@ export default function DirectChatScreen() {
     if (error) {
       Alert.alert("Error", error.message);
     } else {
-      Alert.alert("Report Submitted", "Thank you for helping keep PlayPal safe.");
+      Alert.alert("Report Submitted", "Thank you for helping keep the platform safe.");
       setReportModalVisible(false);
     }
   };

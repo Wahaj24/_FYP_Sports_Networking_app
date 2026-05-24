@@ -46,6 +46,7 @@ export default function MatchDetail() {
   const [rating, setRating] = useState("5");
   const [feedback, setFeedback] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionLoadingText, setActionLoadingText] = useState("Updating...");
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReasonText, setCancelReasonText] = useState("");
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -198,16 +199,23 @@ export default function MatchDetail() {
   // ─── Actions ────────────────────────────────────────────────────────────
 
   const onRequestJoin = async () => {
-    if (!id) return;
-    const prevStatus = myRequestStatus;
-    // Optimistic UI update
-    setMyRequestStatus("pending");
+    if (!id || !match) return;
+    const isExpired = new Date(match.scheduled_at).getTime() < Date.now() && match.status !== "live" && match.status !== "completed" && match.status !== "cancelled";
+    if (match.status === "live" || match.status === "completed" || match.status === "cancelled" || isExpired) {
+      Alert.alert("Cannot Join Match", "This match is no longer open for requests.");
+      return;
+    }
     setActionLoading(true);
+    setActionLoadingText("Sending Request...");
     try {
-      await requestToJoinMatch(id);
-      load();
+      const { error } = await requestToJoinMatch(id);
+      if (error) {
+        Alert.alert("Could not join", error.message || "Failed to submit request.");
+        return;
+      }
+      setMyRequestStatus("pending");
+      await load();
     } catch (err: any) {
-      setMyRequestStatus(prevStatus);
       Alert.alert("Could not join", err.message || "Failed to submit request.");
     } finally {
       setActionLoading(false);
@@ -220,6 +228,7 @@ export default function MatchDetail() {
     // Optimistic UI update
     setMyRequestStatus("cancelled");
     setActionLoading(true);
+    setActionLoadingText("Withdrawing Request...");
     try {
       const { error } = await cancelJoinRequest(id);
       if (error) throw error;
@@ -235,8 +244,22 @@ export default function MatchDetail() {
   const onLeave = async () => {
     if (!id || !match) return;
 
-    // 1. Guard: Check if match is in a state that allows leaving
-    if (match.status === "live" || match.status === "completed" || match.status === "cancelled") {
+    if (isHost) {
+      Alert.alert(
+        "Cannot Leave Match",
+        "Hosts should cancel the match instead of leaving."
+      );
+      return;
+    }
+
+    const isExpired = new Date(match.scheduled_at).getTime() < Date.now() && match.status !== "live" && match.status !== "completed" && match.status !== "cancelled";
+
+    if (
+      match.status === "live" ||
+      match.status === "completed" ||
+      match.status === "cancelled" ||
+      isExpired
+    ) {
       Alert.alert(
         "Cannot Leave Match",
         "You can only leave a match before it has started, completed, or been cancelled."
@@ -244,7 +267,6 @@ export default function MatchDetail() {
       return;
     }
 
-    // 2. Show confirmation before leaving
     Alert.alert(
       "Leave Match",
       "Are you sure you want to leave this match?",
@@ -254,38 +276,16 @@ export default function MatchDetail() {
           text: "Leave Match",
           style: "destructive",
           onPress: async () => {
-            // 3. Optimistic UI update
-            const prevParticipants = [...participants];
-            const prevMatchState = { ...match };
-            const prevRequestStatus = myRequestStatus;
-
-            // Remove current user from participants list
-            setParticipants((current) => current.filter((p) => p.user_id !== myUserId));
-            // Decrease count and reset status to open if it was full
-            setMatch((current) =>
-              current
-                ? {
-                    ...current,
-                    current_players: Math.max(1, current.current_players - 1),
-                    status: current.status === "full" ? "open" : current.status,
-                  }
-                : null
-            );
-            setMyRequestStatus(null);
             setActionLoading(true);
+            setActionLoadingText("Leaving...");
 
             try {
-              // 4. Background service call
               const { error } = await leaveMatch(id);
               if (error) throw error;
 
-              // 5. Silent refresh in background
-              load();
+              await syncMatchPlayerCount(id);
+              await load();
             } catch (err: any) {
-              // 6. Revert UI on failure
-              setParticipants(prevParticipants);
-              setMatch(prevMatchState);
-              setMyRequestStatus(prevRequestStatus);
               Alert.alert(
                 "Could not leave match",
                 err.message || "Failed to leave match. Please try again."
@@ -483,7 +483,7 @@ export default function MatchDetail() {
                   {actionLoading ? (
                     <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
                       <ActivityIndicator size="small" color={theme.mutedText} style={{ marginRight: 6 }} />
-                      <Text style={[styles.primaryText, { color: theme.mutedText }]}>Updating...</Text>
+                      <Text style={[styles.primaryText, { color: theme.mutedText }]}>{actionLoadingText}</Text>
                     </View>
                   ) : isPastMatch ? (
                     <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
@@ -577,11 +577,23 @@ export default function MatchDetail() {
                         <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match has expired</Text>
                       </View>
                     </View>
+                  ) : actionLoading ? (
+                    <View style={styles.actionRow}>
+                      <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                        <ActivityIndicator size="small" color={theme.mutedText} style={{ marginRight: 6 }} />
+                        <Text style={[styles.primaryText, { color: theme.mutedText }]}>{actionLoadingText}</Text>
+                      </View>
+                    </View>
                   ) : (
                     <>
                       {/* Invite Players button */}
                       <View style={styles.actionRow}>
-                        {match.status === "full" ? (
+                        {match.status === "live" ? (
+                          <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                            <Ionicons name="person-add-outline" size={18} color={theme.mutedText} style={{ marginRight: 6 }} />
+                            <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is Live</Text>
+                          </View>
+                        ) : match.status === "full" ? (
                           <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
                             <Ionicons name="person-add-outline" size={18} color={theme.mutedText} style={{ marginRight: 6 }} />
                             <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is Full</Text>
@@ -590,6 +602,7 @@ export default function MatchDetail() {
                           <TouchableOpacity 
                             style={styles.primaryBtn} 
                             onPress={() => router.push({ pathname: "/matchmaking/find-players", params: { match_id: id } })}
+                            disabled={actionLoading}
                           >
                             <Ionicons name="person-add-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />
                             <Text style={styles.primaryText}>Invite Players</Text>
@@ -604,14 +617,39 @@ export default function MatchDetail() {
                             style={[
                               styles.primaryBtn, 
                               { backgroundColor: theme.success },
-                              (match.current_players ?? 0) < 2 && { opacity: 0.5 }
+                              participants.length < 2 && { opacity: 0.5 }
                             ]} 
-                            onPress={() => {
-                              if ((match.current_players ?? 0) < 2) {
-                                Alert.alert("Cannot Start Match", "You need at least 2 players (including yourself) to start the match.");
+                            onPress={async () => {
+                              if (participants.length < 2) {
+                                Alert.alert("Cannot Start Match", "At least 2 players are required to start the match.");
                                 return;
                               }
-                              router.push(`/live-match/${id}` as any);
+
+                              setActionLoading(true);
+                              setActionLoadingText("Starting Match...");
+                              try {
+                                const { count, error } = await supabase
+                                  .from("match_participants")
+                                  .select("*", { count: "exact", head: true })
+                                  .eq("match_id", id)
+                                  .eq("status", "accepted");
+                                
+                                if (error) throw error;
+
+                                const freshCount = count ?? 0;
+                                if (freshCount < 2) {
+                                  Alert.alert("Cannot Start Match", "At least 2 players are required to start the match.");
+                                  await syncMatchPlayerCount(id);
+                                  await load();
+                                  return;
+                                }
+
+                                router.push(`/live-match/${id}` as any);
+                              } catch (err: any) {
+                                Alert.alert("Error", err.message || "Failed to verify player count.");
+                              } finally {
+                                setActionLoading(false);
+                              }
                             }}
                           >
                             <Ionicons name="play" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />

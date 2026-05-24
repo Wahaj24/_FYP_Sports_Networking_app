@@ -150,7 +150,7 @@ export default function LiveMatchScreen() {
                 ? "Please log in and try again."
                 : error?.includes('migration') || error?.includes('contact')
                   ? "Live scoring is not available yet. You can still use your match normally."
-                  : "Something went wrong. Please try again."
+                  : error || "Something went wrong. Please try again."
             );
           } else {
             load();
