@@ -344,3 +344,4 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   },
   contactBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
 });
+
