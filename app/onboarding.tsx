@@ -45,6 +45,7 @@ export default function Onboarding() {
 
   const [sport, setSport] = useState<string | null>(null);
   const [skillLevel, setSkillLevel] = useState<string | null>(null);
+  const [gender, setGender] = useState<string>("Prefer not to say");
   const [city, setCity] = useState("");
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
@@ -64,6 +65,7 @@ export default function Onboarding() {
             city: string | null;
             latitude: number | null;
             longitude: number | null;
+            gender?: string | null;
             availability?: AvailabilitySlot[] | string | null;
             preferred_times?: string[] | null;
           }
@@ -72,7 +74,7 @@ export default function Onboarding() {
 
       const primary = await supabase
         .from("profiles")
-        .select("favorite_sport, skill_level, city, latitude, longitude, availability, preferred_times")
+        .select("favorite_sport, skill_level, city, latitude, longitude, gender, availability, preferred_times")
         .eq("id", user.id)
         .maybeSingle();
       profile = primary.data;
@@ -81,7 +83,7 @@ export default function Onboarding() {
       if (error && isAvailabilityColumnMissingError(error)) {
         const fallback = await supabase
           .from("profiles")
-          .select("favorite_sport, skill_level, city, latitude, longitude, preferred_times")
+          .select("favorite_sport, skill_level, city, latitude, longitude, gender, preferred_times")
           .eq("id", user.id)
           .maybeSingle();
         profile = fallback.data;
@@ -95,6 +97,7 @@ export default function Onboarding() {
       setCity(profile.city ?? "");
       setLatitude(profile.latitude ?? null);
       setLongitude(profile.longitude ?? null);
+      setGender(profile.gender ?? "Prefer not to say");
       setAvailability(resolveAvailabilitySlots(profile));
     };
 
@@ -178,6 +181,7 @@ export default function Onboarding() {
             city: city.trim(),
             latitude,
             longitude,
+            gender: gender || "Prefer not to say",
             ...availabilityPayload,
           })
           .eq("id", user.id);
@@ -190,6 +194,7 @@ export default function Onboarding() {
               city: city.trim(),
               latitude,
               longitude,
+              gender: gender || "Prefer not to say",
               preferred_times: (availabilityPayload as any).preferred_times,
             })
             .eq("id", user.id);
@@ -208,6 +213,7 @@ export default function Onboarding() {
             city: city.trim(),
             latitude,
             longitude,
+            gender: gender || "Prefer not to say",
             ...availabilityPayload,
           });
         if (error && isAvailabilityColumnMissingError(error)) {
@@ -221,6 +227,7 @@ export default function Onboarding() {
               city: city.trim(),
               latitude,
               longitude,
+              gender: gender || "Prefer not to say",
               preferred_times: (availabilityPayload as any).preferred_times,
             });
           error = fallback.error;
@@ -273,6 +280,19 @@ export default function Onboarding() {
           </TouchableOpacity>
         ))}
       </View>
+
+      <Text style={styles.sectionTitle}>Gender</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        {["Male", "Female", "Other", "Prefer not to say"].map((g) => (
+          <TouchableOpacity
+            key={g}
+            style={[styles.chip, { marginRight: 8, paddingHorizontal: 16 }, gender === g && styles.chipActive]}
+            onPress={() => setGender(g)}
+          >
+            <Text style={[styles.chipText, gender === g && styles.chipTextActive]}>{g}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       <Text style={styles.sectionTitle}>City</Text>
       <View style={styles.inputWrapper}>

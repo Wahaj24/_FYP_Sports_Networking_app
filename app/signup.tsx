@@ -27,6 +27,7 @@ export default function Signup() {
   const [phone, setPhone] = useState("");
   const [sport, setSport] = useState("");
   const [skillLevel, setSkillLevel] = useState("Intermediate");
+  const [gender, setGender] = useState("Prefer not to say");
   const [city, setCity] = useState("");
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
@@ -156,6 +157,7 @@ export default function Signup() {
       city: city.trim(),
       favoriteSport: sport.trim(),
       skillLevel,
+      gender,
       latitude,
       longitude,
     });
@@ -313,6 +315,19 @@ export default function Signup() {
               </TouchableOpacity>
             ))}
           </View>
+
+          <Text style={styles.fieldLabel}>Gender</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            {["Male", "Female", "Other", "Prefer not to say"].map((g) => (
+              <TouchableOpacity
+                key={g}
+                style={[styles.skillChip, { marginRight: 8, paddingHorizontal: 16, width: "auto" }, gender === g && styles.skillChipActive]}
+                onPress={() => setGender(g)}
+              >
+                <Text style={[styles.skillText, gender === g && styles.skillTextActive]}>{g}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
           <View style={styles.row}>
             <View style={styles.halfInputContainer}>

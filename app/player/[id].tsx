@@ -60,7 +60,7 @@ export default function PlayerProfile() {
         supabase
           .from("profiles")
           .select(
-            "id, full_name, username, city, favorite_sport, skill_level, bio, avatar_url, rating, total_matches, wins, latitude, longitude, user_settings(show_location, show_ratings, profile_visibility, allow_invites, allow_messages)"
+            "id, full_name, username, city, favorite_sport, skill_level, bio, avatar_url, cover_image_url, rating, total_matches, wins, latitude, longitude, gender, user_settings(show_location, show_ratings, profile_visibility, allow_invites, allow_messages)"
           )
           .eq("id", id)
           .single(),
@@ -164,16 +164,42 @@ export default function PlayerProfile() {
       </View>
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        {/* Avatar + Name */}
         <View style={s.profileTop}>
-          <Image
-            source={{ uri: profile.avatar_url || "https://i.pravatar.cc/150?img=12" }}
-            style={s.avatar}
-          />
+          {profile.cover_image_url ? (
+            <Image source={{ uri: profile.cover_image_url }} style={s.coverImage} resizeMode="cover" />
+          ) : (
+            <View style={s.coverFallback}>
+              <Ionicons name="football-outline" size={42} color="rgba(255,255,255,0.34)" />
+            </View>
+          )}
+          <View style={s.avatarWrap}>
+            {profile.avatar_url ? (
+              <Image source={{ uri: profile.avatar_url }} style={s.avatar} resizeMode="cover" />
+            ) : (
+              <View style={[s.avatar, s.avatarFallback]}>
+                <Ionicons name="person-outline" size={42} color={theme.primary} />
+              </View>
+            )}
+          </View>
           <Text style={s.name}>{profile.full_name || "Unknown Player"}</Text>
           {profile.username && (
             <Text style={s.username}>@{profile.username}</Text>
           )}
+
+          <View style={s.profileMetaRow}>
+            {settings?.show_location !== false && profile.city ? (
+              <View style={s.profileMetaPill}>
+                <Ionicons name="location-outline" size={13} color={theme.primary} />
+                <Text style={s.profileMetaText}>{profile.city}</Text>
+              </View>
+            ) : null}
+            {settings?.show_ratings !== false ? (
+              <View style={s.profileMetaPill}>
+                <Ionicons name="star" size={13} color={theme.warning} />
+                <Text style={s.profileMetaText}>{(profile.rating ?? 0).toFixed(1)} / 5.0</Text>
+              </View>
+            ) : null}
+          </View>
 
           {/* Compatibility badge */}
           {parsedScore != null && (
@@ -204,6 +230,9 @@ export default function PlayerProfile() {
             <View style={s.infoCard}>
               <InfoRow theme={theme} s={s} icon="football-outline" label="Sport" value={profile.favorite_sport || "Not set"} />
               <InfoRow theme={theme} s={s} icon="bar-chart-outline" label="Skill Level" value={profile.skill_level || "Intermediate"} />
+              {profile.gender && profile.gender !== "Prefer not to say" && (
+                <InfoRow theme={theme} s={s} icon="person-outline" label="Gender" value={profile.gender} />
+              )}
               {settings?.show_location !== false && (
                 <InfoRow theme={theme} s={s} icon="location-outline" label="City" value={profile.city || "Unknown"} />
               )}
@@ -346,16 +375,62 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   header: { backgroundColor: theme.primary, padding: 16, flexDirection: "row", alignItems: "center", paddingTop: 50 },
   headerTitle: { color: "#FFFFFF", marginLeft: 12, fontSize: 20, fontWeight: "800" },
   content: { padding: 20 },
-  profileTop: { alignItems: "center", marginBottom: 20 },
-  avatar: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: theme.primary },
+  profileTop: {
+    alignItems: "center",
+    marginBottom: 20,
+    backgroundColor: isDark ? "#10281F" : theme.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: isDark ? "#214534" : theme.border,
+    overflow: "hidden",
+    paddingBottom: 20,
+  },
+  coverImage: { width: "100%", height: 150 },
+  coverFallback: {
+    width: "100%",
+    height: 150,
+    backgroundColor: isDark ? "#12402A" : theme.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarWrap: {
+    marginTop: -54,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: isDark ? 0.22 : 0.14,
+    shadowRadius: 14,
+    elevation: 5,
+  },
+  avatar: { width: 104, height: 104, borderRadius: 52, borderWidth: 4, borderColor: isDark ? "#10281F" : theme.card },
+  avatarFallback: { backgroundColor: isDark ? "#183A2B" : theme.softGreen, alignItems: "center", justifyContent: "center" },
   name: { fontSize: 22, fontWeight: "800", color: theme.text, marginTop: 12 },
   username: { fontSize: 14, color: theme.mutedText, marginTop: 2 },
+  profileMetaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 10,
+    paddingHorizontal: 16,
+  },
+  profileMetaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: isDark ? "#254A38" : theme.border,
+    backgroundColor: isDark ? "#183529" : theme.chip,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  profileMetaText: { color: theme.text, fontSize: 12, fontWeight: "800" },
   compatRow: { marginTop: 12 },
   section: { marginBottom: 16 },
   sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginBottom: 8 },
   infoCard: {
-    backgroundColor: theme.card, borderRadius: 16, padding: 16,
-    borderWidth: 1, borderColor: theme.border, marginBottom: 16,
+    backgroundColor: isDark ? "#10281F" : theme.card, borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: isDark ? "#214534" : theme.border, marginBottom: 16,
   },
   infoRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.border, gap: 10 },
   infoLabel: { fontSize: 13, color: theme.mutedText, flex: 1 },

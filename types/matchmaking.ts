@@ -19,6 +19,7 @@ export interface UserProfile {
   skill_level: string | null;
   bio?: string | null;
   avatar_url: string | null;
+  cover_image_url?: string | null;
   rating: number | null;
   total_matches: number | null;
   wins?: number | null;
@@ -32,6 +33,7 @@ export interface UserProfile {
   profile_visibility?: boolean;
   show_location?: boolean;
   show_ratings?: boolean;
+  gender?: string | null;
 
   // TODO: Add `is_online` and `last_active` fields when presence tracking is added
   // is_online?: boolean | null;
