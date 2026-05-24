@@ -91,6 +91,50 @@ function isMatchFull(match: MatchRow): boolean {
   return false;
 }
 
+export async function syncMatchPlayerCount(matchId: string) {
+  const { count, error: countError } = await supabase
+    .from("match_participants")
+    .select("id", { count: "exact", head: true })
+    .eq("match_id", matchId)
+    .eq("status", "accepted");
+
+  if (countError) {
+    console.error("[syncMatchPlayerCount] Error counting accepted participants:", countError);
+    return null;
+  }
+
+  const { data: match, error: matchError } = await supabase
+    .from("matches")
+    .select("max_players, status")
+    .eq("id", matchId)
+    .single();
+
+  if (matchError || !match) {
+    console.error("[syncMatchPlayerCount] Error fetching match details:", matchError);
+    return null;
+  }
+
+  const acceptedCount = count ?? 0;
+  let nextStatus = match.status;
+  if (match.status === "open" || match.status === "full" || match.status === "upcoming") {
+    nextStatus = acceptedCount >= match.max_players ? "full" : "open";
+  }
+
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      current_players: acceptedCount,
+      status: nextStatus
+    })
+    .eq("id", matchId);
+
+  if (updateError) {
+    console.error("[syncMatchPlayerCount] Error updating match stats:", updateError);
+  }
+
+  return { current_players: acceptedCount, status: nextStatus, max_players: match.max_players };
+}
+
 function isDiscoverableMatch(match: MatchRow, now: Date): boolean {
   const normalizedStatus = normalizeMatchStatus(match.status);
   if (normalizedStatus === "cancelled" || normalizedStatus === "completed") {
@@ -112,7 +156,12 @@ function isDiscoverableMatch(match: MatchRow, now: Date): boolean {
     return true;
   }
 
-  return scheduledAt.getTime() >= now.getTime() - PAST_MATCH_GRACE_WINDOW_MS;
+  // If match scheduled time is already in the past and it was never started, do not show it as open
+  if (scheduledAt.getTime() < now.getTime()) {
+    return false;
+  }
+
+  return true;
 }
 
 function matchesDateFilter(match: MatchRow, date?: string): boolean {
@@ -250,6 +299,8 @@ export async function createMatch(input: MatchInput) {
   if (participantError) {
     return { data: match, error: participantError };
   }
+
+  await syncMatchPlayerCount(match.id);
 
   return { data: match, error: null };
 }
@@ -422,7 +473,11 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: null, error: new Error("You are the host of this match") };
   }
 
-  if ((match.current_players ?? 0) >= match.max_players) {
+  const syncRes = await syncMatchPlayerCount(matchId);
+  const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+  const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+
+  if (currentCount >= maxPlayers) {
     return { data: null, error: new Error("This match is full") };
   }
 
@@ -483,6 +538,21 @@ export async function getMatchRequests(matchId: string) {
 }
 
 export async function respondToJoinRequest(matchId: string, requestId: string, status: "accepted" | "rejected") {
+  if (status === "accepted") {
+    const { data: match, error: matchErr } = await getMatchById(matchId);
+    if (matchErr || !match) {
+      return { error: matchErr ?? new Error("Match not found") };
+    }
+
+    const syncRes = await syncMatchPlayerCount(matchId);
+    const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+    const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+
+    if (currentCount >= maxPlayers) {
+      return { error: new Error("Match is full. Cannot accept more requests.") };
+    }
+  }
+
   const { data: request, error: requestError } = await supabase
     .from("match_requests")
     .update({ status })
@@ -530,14 +600,7 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
     }
 
     if (isNewJoined) {
-      // Only increment player counts if the player was NOT already in the match
-      const { data: match } = await getMatchById(matchId);
-      if (match) {
-        const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
-        const nextStatus = nextCount >= match.max_players ? "full" : "open";
-        await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
-      }
-
+      await syncMatchPlayerCount(matchId);
       addAcceptedPlayerToExistingGroupChat(matchId, request.requester_id);
     }
   }
@@ -615,8 +678,14 @@ export async function leaveMatch(matchId: string) {
   }
 
   const { data: match } = await getMatchById(matchId);
-  if (match?.host_user_id === user.id) {
+  if (!match) {
+    return { data: null, error: new Error("Match not found") };
+  }
+  if (match.host_user_id === user.id) {
     return { data: null, error: new Error("Hosts should cancel the match instead of leaving") };
+  }
+  if (match.status === "live" || match.status === "completed" || match.status === "cancelled") {
+    return { data: null, error: new Error("You can only leave a match before it starts, completes, or gets cancelled") };
   }
 
   const { error } = await supabase
@@ -625,9 +694,8 @@ export async function leaveMatch(matchId: string) {
     .eq("match_id", matchId)
     .eq("user_id", user.id);
 
-  if (!error && match) {
-    const nextCount = Math.max(1, (match.current_players ?? 1) - 1);
-    await supabase.from("matches").update({ current_players: nextCount, status: "open" }).eq("id", matchId);
+  if (!error) {
+    await syncMatchPlayerCount(matchId);
   }
 
   return { data: { left: !error }, error };
@@ -666,6 +734,24 @@ export async function createInvitation(matchId: string, receiverId: string) {
 
   if (apiResponse) {
     return { data: apiResponse.data, error: apiResponse.error };
+  }
+
+  // Fetch match details to verify player count
+  const { data: match, error: matchErr } = await getMatchById(matchId);
+  if (matchErr || !match) {
+    return { data: null, error: matchErr ?? new Error("Match not found") };
+  }
+
+  const syncRes = await syncMatchPlayerCount(matchId);
+  const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+  const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+
+  if (match.status !== "open" && match.status !== "upcoming") {
+    return { data: null, error: new Error("This match is not open for inviting") };
+  }
+
+  if (currentCount >= maxPlayers) {
+    return { data: null, error: new Error("Match is full. Cannot send invites.") };
   }
 
   const {
@@ -791,6 +877,21 @@ export async function invitePlayer(matchId: string, userId: string) {
 }
 
 export async function respondToInvite(matchId: string, inviteId: string, status: "accepted" | "rejected") {
+  if (status === "accepted") {
+    const { data: match, error: matchErr } = await getMatchById(matchId);
+    if (matchErr || !match) {
+      return { error: matchErr ?? new Error("Match not found") };
+    }
+
+    const syncRes = await syncMatchPlayerCount(matchId);
+    const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+    const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+
+    if (currentCount >= maxPlayers) {
+      return { error: new Error("Match is full. Cannot accept invite.") };
+    }
+  }
+
   const { data: invite, error: inviteError } = await supabase
     .from("match_invites")
     .update({ status })
@@ -838,13 +939,7 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
     }
 
     if (isNewJoined) {
-      // Only increment player counts if the player was NOT already in the match
-      const { data: match } = await getMatchById(matchId);
-      if (match) {
-        const nextCount = Math.min(match.max_players, (match.current_players ?? 0) + 1);
-        const nextStatus = nextCount >= match.max_players ? "full" : "open";
-        await supabase.from("matches").update({ current_players: nextCount, status: nextStatus }).eq("id", matchId);
-      }
+      await syncMatchPlayerCount(matchId);
     }
   }
 

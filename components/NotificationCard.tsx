@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 interface NotificationCardProps {
   notification: AppNotification;
@@ -20,6 +21,8 @@ interface NotificationCardProps {
 }
 
 export default function NotificationCard({ notification, onPress }: NotificationCardProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { icon, color, bgColor } = getNotificationIcon(notification.type);
   const isUnread = !notification.is_read;
 
@@ -33,8 +36,8 @@ export default function NotificationCard({ notification, onPress }: Notification
       {isUnread && <View style={styles.unreadDot} />}
 
       {/* Icon */}
-      <View style={[styles.iconCircle, { backgroundColor: bgColor }]}>
-        <Ionicons name={icon as any} size={20} color={color} />
+      <View style={[styles.iconCircle, { backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : bgColor }]}>
+        <Ionicons name={icon as any} size={20} color={isDark ? theme.primary : color} />
       </View>
 
       {/* Content */}
@@ -50,27 +53,27 @@ export default function NotificationCard({ notification, onPress }: Notification
 
       {/* Chevron */}
       {notification.related_id && (
-        <Ionicons name="chevron-forward" size={16} color="#CBD5E1" style={{ marginLeft: 4 }} />
+        <Ionicons name="chevron-forward" size={16} color={theme.placeholder} style={{ marginLeft: 4 }} />
       )}
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginBottom: 8,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
   cardUnread: {
-    backgroundColor: "#F0FFF4",
-    borderColor: "#BBF7D0",
+    backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : "#F0FFF4",
+    borderColor: theme.primary,
   },
   unreadDot: {
     position: "absolute",
@@ -79,7 +82,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
   },
   iconCircle: {
     width: 42,
@@ -88,6 +91,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
+    marginLeft: 6,
   },
   content: {
     flex: 1,
@@ -95,21 +99,21 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#334155",
+    color: theme.text,
     marginBottom: 2,
   },
   titleUnread: {
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
   },
   message: {
     fontSize: 12,
-    color: "#64748B",
+    color: theme.mutedText,
     lineHeight: 17,
   },
   time: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: theme.mutedText,
     marginTop: 3,
   },
 });

@@ -1,0 +1,7 @@
+appId: host.exp.exponent
+---
+- launchApp
+- tapOn:
+    id: "create-match-button"
+- assertVisible: "Create Match"
+- tapOn: "Submit"

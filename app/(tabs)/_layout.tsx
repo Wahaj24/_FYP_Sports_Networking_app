@@ -1,3 +1,4 @@
+import { useTheme } from "@/constants/theme";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
@@ -8,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function TabLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -53,8 +55,8 @@ export default function TabLayout() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F0FDF4' }}>
-        <ActivityIndicator size="large" color="#16A34A" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -65,15 +67,20 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: "#16A34A",
-        tabBarInactiveTintColor: "#64748B",
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.mutedText,
         tabBarStyle: {
-          backgroundColor: "#fff",
-          borderTopColor: "#E2E8F0",
+          backgroundColor: theme.card,
+          borderTopColor: theme.border,
           borderTopWidth: 1,
           height: 60 + insets.bottom,
           paddingBottom: 5 + insets.bottom,
           paddingTop: 5,
+          elevation: 8,
+          shadowColor: theme.shadow,
+          shadowOpacity: isDark ? 0.3 : 0.05,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: -2 },
         },
       }}
     >

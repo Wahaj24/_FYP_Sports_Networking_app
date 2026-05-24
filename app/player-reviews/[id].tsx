@@ -1,10 +1,3 @@
-/**
- * PlayerReviews — /player-reviews/[id]
- *
- * Shows all ratings/reviews for a player with average rating,
- * total reviews count, and individual review cards.
- */
-
 import { getPlayerRatings, getPlayerAverageRating, type PlayerRatingWithDetails } from "@/services/ratings";
 import { supabase } from "@/utils/supabase";
 import RatingCard from "@/components/RatingCard";
@@ -15,9 +8,12 @@ import {
   ActivityIndicator, Image, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 export default function PlayerReviews() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const s = getStyles(theme, isDark);
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [profile, setProfile] = useState<any>(null);
@@ -54,8 +50,8 @@ export default function PlayerReviews() {
 
   if (loading) {
     return (
-      <View style={s.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
+      <View style={[s.center, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -65,7 +61,7 @@ export default function PlayerReviews() {
       {/* Header */}
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
         <Text style={s.title}>Player Reviews</Text>
       </View>
@@ -105,7 +101,7 @@ export default function PlayerReviews() {
           </>
         ) : (
           <View style={s.emptyWrap}>
-            <Ionicons name="chatbubble-outline" size={48} color="#CBD5E1" />
+            <Ionicons name="chatbubble-outline" size={48} color={theme.placeholder} />
             <Text style={s.emptyTitle}>No reviews yet</Text>
             <Text style={s.emptySub}>This player hasn't been rated yet.</Text>
           </View>
@@ -118,6 +114,8 @@ export default function PlayerReviews() {
 /** Shows the 5→1 star distribution bars */
 function RatingDistribution({ ratings }: { ratings: PlayerRatingWithDetails[] }) {
   const total = ratings.length;
+  const { theme, isDark } = useTheme();
+  const s = getStyles(theme, isDark);
   const counts = [0, 0, 0, 0, 0]; // index 0 = 5 stars, index 4 = 1 star
   ratings.forEach((r) => {
     const rounded = Math.round(r.overall_rating);
@@ -144,37 +142,38 @@ function RatingDistribution({ ratings }: { ratings: PlayerRatingWithDetails[] })
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 22, fontWeight: "800", color: "#0F172A" },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 22, fontWeight: "800", color: theme.text },
 
   profileCard: {
-    alignItems: "center", backgroundColor: "#FFFFFF", marginHorizontal: 16,
+    alignItems: "center", backgroundColor: theme.card, marginHorizontal: 16,
     borderRadius: 16, padding: 20, marginBottom: 16,
-    borderWidth: 1, borderColor: "#E5E7EB",
+    borderWidth: 1, borderColor: theme.border,
   },
-  avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: "#16A34A" },
-  name: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 10 },
-  meta: { fontSize: 13, color: "#64748B", marginTop: 4 },
+  avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: theme.primary },
+  name: { fontSize: 18, fontWeight: "800", color: theme.text, marginTop: 10 },
+  meta: { fontSize: 13, color: theme.mutedText, marginTop: 4 },
 
   ratingRow: { flexDirection: "row", alignItems: "center", marginTop: 12, gap: 6 },
-  avgRating: { fontSize: 28, fontWeight: "800", color: "#0F172A" },
-  ratingCount: { fontSize: 14, color: "#64748B" },
+  avgRating: { fontSize: 28, fontWeight: "800", color: theme.text },
+  ratingCount: { fontSize: 14, color: theme.mutedText },
 
   distContainer: { width: "100%", marginTop: 14 },
   distRow: { flexDirection: "row", alignItems: "center", marginBottom: 4, gap: 6 },
-  distLabel: { fontSize: 11, fontWeight: "600", color: "#64748B", width: 24, textAlign: "right" },
-  distBarBg: { flex: 1, height: 8, backgroundColor: "#F1F5F9", borderRadius: 4, overflow: "hidden" },
+  distLabel: { fontSize: 11, fontWeight: "600", color: theme.mutedText, width: 24, textAlign: "right" },
+  distBarBg: { flex: 1, height: 8, backgroundColor: theme.chip, borderRadius: 4, overflow: "hidden" },
   distBarFill: { height: "100%", backgroundColor: "#F59E0B", borderRadius: 4 },
-  distCount: { fontSize: 11, color: "#94A3B8", width: 20 },
+  distCount: { fontSize: 11, color: theme.mutedText, width: 20 },
 
-  sectionTitle: { fontSize: 14, fontWeight: "800", color: "#334155", marginHorizontal: 16, marginBottom: 10 },
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginHorizontal: 16, marginBottom: 10 },
 
   emptyWrap: { alignItems: "center", paddingTop: 40 },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#94A3B8", marginTop: 12 },
-  emptySub: { fontSize: 13, color: "#CBD5E1", marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: theme.text, marginTop: 12 },
+  emptySub: { fontSize: 13, color: theme.mutedText, marginTop: 4 },
 });
+

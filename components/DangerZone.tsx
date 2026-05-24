@@ -1,3 +1,4 @@
+import { useTheme } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -7,18 +8,31 @@ interface DangerZoneProps {
 }
 
 export default function DangerZone({ onLogout, onDelete }: DangerZoneProps) {
+  const { theme, isDark } = useTheme();
+  
+  const computedCardBorder = isDark ? "rgba(239, 68, 68, 0.2)" : "#FECACA";
+  const computedRowBg = isDark ? "rgba(239, 68, 68, 0.05)" : "#FEF2F2";
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>DANGER ZONE</Text>
-      <View style={styles.card}>
-        <TouchableOpacity style={[styles.row, styles.borderBottom]} onPress={onLogout} activeOpacity={0.7}>
-          <Ionicons name="log-out-outline" size={20} color="#DC2626" />
-          <Text style={styles.logoutText}>Log Out</Text>
+      <View style={[styles.card, { borderColor: computedCardBorder, backgroundColor: theme.card }]}>
+        <TouchableOpacity 
+          style={[styles.row, { backgroundColor: computedRowBg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: computedCardBorder }]} 
+          onPress={onLogout} 
+          activeOpacity={0.7}
+        >
+          <Ionicons name="log-out-outline" size={20} color={theme.danger} />
+          <Text style={[styles.logoutText, { color: theme.danger }]}>Log Out</Text>
         </TouchableOpacity>
         
-        <TouchableOpacity style={styles.row} onPress={onDelete} activeOpacity={0.7}>
-          <Ionicons name="trash-outline" size={20} color="#DC2626" />
-          <Text style={styles.deleteText}>Delete Account</Text>
+        <TouchableOpacity 
+          style={[styles.row, { backgroundColor: computedRowBg }]} 
+          onPress={onDelete} 
+          activeOpacity={0.7}
+        >
+          <Ionicons name="trash-outline" size={20} color={theme.danger} />
+          <Text style={[styles.deleteText, { color: theme.danger }]}>Delete Account</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -40,10 +54,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   card: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#FECACA",
     overflow: "hidden",
   },
   row: {
@@ -51,22 +63,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 16,
     paddingHorizontal: 16,
-    backgroundColor: "#FEF2F2",
-  },
-  borderBottom: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#FECACA",
   },
   logoutText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#DC2626",
     marginLeft: 12,
   },
   deleteText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#DC2626",
     marginLeft: 12,
   },
 });

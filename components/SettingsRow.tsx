@@ -1,3 +1,4 @@
+import { useTheme } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 
@@ -17,8 +18,8 @@ interface SettingsRowProps {
 
 export default function SettingsRow({
   icon,
-  iconBg = "#F1F5F9",
-  iconColor = "#64748B",
+  iconBg,
+  iconColor,
   title,
   subtitle,
   value,
@@ -28,36 +29,45 @@ export default function SettingsRow({
   onPress,
   isLast = false,
 }: SettingsRowProps) {
+  const { theme, isDark } = useTheme();
   const Container = onPress && !isSwitch ? TouchableOpacity : View;
+
+  // Set standard default background & icon colors from theme if not specified
+  const computedIconBg = iconBg || (isDark ? theme.softGreen : "#F1F5F9");
+  const computedIconColor = iconColor || (isDark ? theme.primary : "#64748B");
 
   return (
     <Container
-      style={[styles.container, !isLast && styles.borderBottom]}
+      style={[
+        styles.container,
+        { backgroundColor: theme.card },
+        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border }
+      ]}
       onPress={onPress}
       activeOpacity={0.7}
     >
       {icon && (
-        <View style={[styles.iconContainer, { backgroundColor: iconBg }]}>
-          <Ionicons name={icon} size={18} color={iconColor} />
+        <View style={[styles.iconContainer, { backgroundColor: computedIconBg }]}>
+          <Ionicons name={icon} size={18} color={computedIconColor} />
         </View>
       )}
 
       <View style={styles.textContainer}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+        <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
+        {subtitle && <Text style={[styles.subtitle, { color: theme.mutedText }]}>{subtitle}</Text>}
       </View>
 
       <View style={styles.rightContainer}>
-        {value && <Text style={styles.valueText}>{value}</Text>}
+        {value && <Text style={[styles.valueText, { color: theme.mutedText }]}>{value}</Text>}
         {isSwitch ? (
           <Switch
             value={switchValue}
             onValueChange={onSwitchChange}
-            trackColor={{ false: "#E2E8F0", true: "#16A34A" }}
-            thumbColor="#FFFFFF"
+            trackColor={{ false: theme.border, true: theme.primary }}
+            thumbColor={isDark ? theme.softGreen : "#FFFFFF"}
           />
         ) : (
-          onPress && <Ionicons name="chevron-forward" size={20} color="#CBD5E1" />
+          onPress && <Ionicons name="chevron-forward" size={20} color={theme.mutedText} />
         )}
       </View>
     </Container>
@@ -70,11 +80,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 14,
     paddingHorizontal: 16,
-    backgroundColor: "#FFFFFF",
-  },
-  borderBottom: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#E2E8F0",
   },
   iconContainer: {
     width: 32,
@@ -91,11 +96,9 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: "500",
-    color: "#0F172A",
   },
   subtitle: {
     fontSize: 13,
-    color: "#64748B",
     marginTop: 2,
   },
   rightContainer: {
@@ -105,7 +108,6 @@ const styles = StyleSheet.create({
   },
   valueText: {
     fontSize: 15,
-    color: "#64748B",
     marginRight: 8,
   },
 });

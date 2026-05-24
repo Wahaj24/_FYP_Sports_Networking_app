@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 const SPORT_ICONS: Record<string, string> = {
   Football: '⚽',
@@ -30,6 +31,8 @@ const SPORT_ICONS: Record<string, string> = {
 
 function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
   const photo = item.photos && item.photos.length > 0 ? item.photos[0] : null;
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
 
   return (
     <TouchableOpacity style={styles.card} activeOpacity={0.82} onPress={onPress}>
@@ -66,13 +69,13 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
         <Text style={styles.venueName} numberOfLines={1}>{item.name}</Text>
 
         <View style={styles.metaRow}>
-          <Ionicons name="location-outline" size={13} color="#64748B" />
+          <Ionicons name="location-outline" size={13} color={theme.mutedText} />
           <Text style={styles.metaText} numberOfLines={1}>{item.address}</Text>
         </View>
 
         {item.hours && (
           <View style={styles.metaRow}>
-            <Ionicons name="time-outline" size={13} color="#64748B" />
+            <Ionicons name="time-outline" size={13} color={theme.mutedText} />
             <Text style={styles.metaText} numberOfLines={1}>{item.hours}</Text>
           </View>
         )}
@@ -97,7 +100,7 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
 
         {/* Book CTA */}
         <TouchableOpacity style={styles.bookBtn} onPress={onPress}>
-          <Ionicons name="calendar-outline" size={14} color="#FFFFFF" />
+          <Ionicons name="calendar-outline" size={14} color={isDark ? theme.background : '#FFFFFF'} />
           <Text style={styles.bookBtnText}>View & Book Slots</Text>
         </TouchableOpacity>
       </View>
@@ -107,6 +110,8 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
 
 export default function VenuesScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [sports, setSports] = useState<string[]>([]);
   const [cities, setCities] = useState<string[]>([]);
@@ -172,7 +177,7 @@ export default function VenuesScreen() {
           <Text style={styles.headerSubtitle}>Find Sports Facilities</Text>
         </View>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
           <Text style={styles.loadingText}>Loading venues...</Text>
         </View>
       </View>
@@ -193,7 +198,7 @@ export default function VenuesScreen() {
           style={styles.myBookingsBtn}
           onPress={() => router.push('/my-bookings' as any)}
         >
-          <Ionicons name="receipt-outline" size={18} color="#16A34A" />
+          <Ionicons name="receipt-outline" size={18} color={theme.primary} />
           <Text style={styles.myBookingsBtnText}>My Bookings</Text>
         </TouchableOpacity>
       </View>
@@ -201,17 +206,17 @@ export default function VenuesScreen() {
       {/* Search bar */}
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
-          <Ionicons name="search" size={16} color="#94A3B8" />
+          <Ionicons name="search" size={16} color={theme.placeholder} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search venues..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={theme.placeholder}
             value={searchText}
             onChangeText={setSearchText}
           />
           {searchText ? (
             <TouchableOpacity onPress={() => setSearchText('')}>
-              <Ionicons name="close-circle" size={16} color="#94A3B8" />
+              <Ionicons name="close-circle" size={16} color={theme.placeholder} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -257,7 +262,7 @@ export default function VenuesScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#16A34A']} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.primary]} />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
@@ -271,11 +276,11 @@ export default function VenuesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0FDF4' },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
 
   header: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingTop: 14,
     paddingBottom: 16,
     paddingHorizontal: 16,
@@ -283,70 +288,70 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
   },
-  headerTitle: { fontSize: 26, fontWeight: '800', color: '#FFFFFF' },
-  headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  headerTitle: { fontSize: 26, fontWeight: '800', color: isDark ? theme.background : '#FFFFFF' },
+  headerSubtitle: { fontSize: 13, color: isDark ? theme.background + 'BB' : 'rgba(255,255,255,0.85)', marginTop: 2 },
 
   myBookingsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     gap: 6,
   },
-  myBookingsBtnText: { color: '#16A34A', fontWeight: '700', fontSize: 12 },
+  myBookingsBtnText: { color: theme.primary, fontWeight: '700', fontSize: 12 },
 
   searchContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: theme.border,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: theme.background,
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 40,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#0F172A' },
+  searchInput: { flex: 1, fontSize: 14, color: theme.text },
 
   filterSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: theme.border,
   },
   filterContent: { paddingHorizontal: 12, gap: 8, flexDirection: 'row' },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: theme.background,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
   },
-  filterChipActive: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
-  filterChipText: { fontSize: 12, color: '#475569', fontWeight: '600' },
-  filterChipTextActive: { color: '#FFFFFF' },
+  filterChipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  filterChipText: { fontSize: 12, color: theme.mutedText, fontWeight: '600' },
+  filterChipTextActive: { color: isDark ? theme.background : '#FFFFFF' },
 
   listContent: { padding: 12, paddingBottom: 32 },
 
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 16,
     marginBottom: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     elevation: 2,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -355,7 +360,7 @@ const styles = StyleSheet.create({
   venuePhoto: { width: '100%', height: '100%' },
   photoPlaceholder: {
     flex: 1,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: theme.softGreen,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -365,12 +370,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 10,
     left: 10,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
   },
-  priceText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  priceText: { color: isDark ? theme.background : '#FFFFFF', fontSize: 12, fontWeight: '700' },
 
   ratingOverlay: {
     position: 'absolute',
@@ -384,22 +389,22 @@ const styles = StyleSheet.create({
   ratingOverlayText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 
   cardBody: { padding: 14 },
-  venueName: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 6 },
+  venueName: { fontSize: 16, fontWeight: '800', color: theme.text, marginBottom: 6 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
-  metaText: { fontSize: 12, color: '#64748B', flex: 1 },
+  metaText: { fontSize: 12, color: theme.mutedText, flex: 1 },
 
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginBottom: 12 },
   sportChip: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: theme.softGreen,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 6,
   },
-  sportChipMore: { backgroundColor: '#F1F5F9' },
-  sportChipText: { fontSize: 11, color: '#166534', fontWeight: '600' },
+  sportChipMore: { backgroundColor: theme.chip },
+  sportChipText: { fontSize: 11, color: theme.success, fontWeight: '600' },
 
   bookBtn: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     borderRadius: 10,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -408,13 +413,13 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 4,
   },
-  bookBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  bookBtnText: { color: isDark ? theme.background : '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
-  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14 },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
 
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
   emptyIcon: { fontSize: 52, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
-  emptySubtitle: { fontSize: 13, color: '#64748B', marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: theme.text },
+  emptySubtitle: { fontSize: 13, color: theme.mutedText, marginTop: 4 },
 });

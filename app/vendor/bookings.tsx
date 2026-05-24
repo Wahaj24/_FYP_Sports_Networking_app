@@ -20,6 +20,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 type Filter = 'all' | 'today' | 'confirmed' | 'cancelled';
 
@@ -56,19 +57,21 @@ function isToday(booking: VenueBooking): boolean {
   return dateStr === todayYMD();
 }
 
-const statusColors: Record<string, string> = {
-  confirmed: '#16A34A',
-  pending: '#D97706',
-  cancelled: '#EF4444',
-  completed: '#6366F1',
-};
-
 export default function VendorBookings() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [bookings, setBookings] = useState<VenueBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+
+  const statusColors: Record<string, string> = {
+    confirmed: theme.success,
+    pending: theme.warning,
+    cancelled: theme.danger,
+    completed: theme.primary,
+  };
 
   // ── Vendor-only guard ──
   useEffect(() => {
@@ -181,7 +184,7 @@ export default function VendorBookings() {
 
       {loading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
           <Text style={styles.loadingText}>Loading bookings...</Text>
         </View>
       ) : (
@@ -190,7 +193,14 @@ export default function VendorBookings() {
           keyExtractor={(b) => b.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#16A34A']} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[theme.primary]}
+              tintColor={theme.primary}
+            />
+          }
           renderItem={({ item }) => {
             const venue = (item as any).venue;
             const user = (item as any).user;
@@ -260,7 +270,7 @@ export default function VendorBookings() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Cancel Venue Booking</Text>
               <TouchableOpacity onPress={() => setCancelModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#64748B" />
+                <Ionicons name="close" size={24} color={theme.mutedText} />
               </TouchableOpacity>
             </View>
 
@@ -271,7 +281,7 @@ export default function VendorBookings() {
             <TextInput
               style={styles.reasonInput}
               placeholder="e.g. Venue maintenance / Slot conflict"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={cancelReasonText}
               onChangeText={setCancelReasonText}
               multiline
@@ -310,78 +320,78 @@ export default function VendorBookings() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F0FDF4' },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
   header: {
-    backgroundColor: '#16A34A', paddingTop: 50, paddingBottom: 16,
+    backgroundColor: theme.primary, paddingTop: 50, paddingBottom: 16,
     paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
 
   filterRow: {
-    flexDirection: 'row', padding: 12, gap: 8, backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
+    flexDirection: 'row', padding: 12, gap: 8, backgroundColor: theme.card,
+    borderBottomWidth: 1, borderBottomColor: theme.border,
   },
   filterChip: {
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18,
-    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: theme.chip, borderWidth: 1, borderColor: theme.border,
   },
-  filterChipActive: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
-  filterChipText: { fontSize: 12, color: '#475569', fontWeight: '600' },
+  filterChipActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  filterChipText: { fontSize: 12, color: theme.mutedText, fontWeight: '600' },
   filterChipTextActive: { color: '#FFFFFF' },
 
   listContent: { padding: 16, paddingBottom: 40 },
 
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: 10,
-    padding: 14, borderWidth: 1, borderColor: '#E2E8F0', elevation: 1,
+    backgroundColor: theme.card, borderRadius: 14, marginBottom: 10,
+    padding: 14, borderWidth: 1, borderColor: theme.border, elevation: 1,
   },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start' },
   cardLeft: { flex: 1 },
   cardRight: { alignItems: 'flex-end', gap: 6 },
-  venueName: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
-  slotTime: { fontSize: 13, color: '#64748B', marginBottom: 4 },
+  venueName: { fontSize: 15, fontWeight: '800', color: theme.text, marginBottom: 4 },
+  slotTime: { fontSize: 13, color: theme.mutedText, marginBottom: 4 },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  userName: { fontSize: 12, color: '#64748B' },
+  userName: { fontSize: 12, color: theme.mutedText },
   statusBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   statusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  priceText: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  priceText: { fontSize: 14, fontWeight: '800', color: theme.text },
 
   cancelBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10,
     paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8,
-    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', alignSelf: 'flex-start',
+    backgroundColor: theme.danger + '11', borderWidth: 1, borderColor: theme.danger + '44', alignSelf: 'flex-start',
   },
-  cancelBtnText: { color: '#EF4444', fontSize: 12, fontWeight: '700' },
+  cancelBtnText: { color: theme.danger, fontSize: 12, fontWeight: '700' },
   cancelBanner: {
-    flexDirection: 'row', gap: 8, backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA', borderWidth: 1, borderRadius: 10,
+    flexDirection: 'row', gap: 8, backgroundColor: theme.danger + '11',
+    borderColor: theme.danger + '44', borderWidth: 1, borderRadius: 10,
     padding: 10, marginTop: 10,
   },
-  cancelTitle: { fontSize: 13, fontWeight: '800', color: '#B91C1C', marginBottom: 2 },
-  cancelBy: { fontSize: 12, fontWeight: '700', color: '#B91C1C', marginBottom: 2 },
-  cancelReason: { fontSize: 12, color: '#B91C1C', fontWeight: '500' },
+  cancelTitle: { fontSize: 13, fontWeight: '800', color: theme.danger, marginBottom: 2 },
+  cancelBy: { fontSize: 12, fontWeight: '700', color: theme.danger, marginBottom: 2 },
+  cancelReason: { fontSize: 12, color: theme.danger, fontWeight: '500' },
 
   loadingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 60 },
-  loadingText: { color: '#64748B', fontSize: 14 },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
   emptyBox: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  emptySub: { fontSize: 13, color: '#64748B', marginTop: 4, textAlign: 'center' },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: theme.text },
+  emptySub: { fontSize: 13, color: theme.mutedText, marginTop: 4, textAlign: 'center' },
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: theme.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 20,
     padding: 20,
     width: '100%',
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -396,24 +406,24 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   modalSubtitle: {
     fontSize: 14,
-    color: '#64748B',
+    color: theme.mutedText,
     marginBottom: 16,
     lineHeight: 20,
   },
   reasonInput: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 12,
     fontSize: 14,
-    color: '#0F172A',
+    color: theme.text,
     height: 100,
     textAlignVertical: 'top',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.input,
     marginBottom: 20,
   },
   modalActions: {
@@ -425,13 +435,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
   },
   backBtnText: {
-    color: '#475569',
+    color: theme.mutedText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -439,12 +449,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#EF4444',
+    backgroundColor: theme.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmCancelBtnDisabled: {
-    backgroundColor: '#FCA5A5',
+    backgroundColor: theme.danger + '88',
   },
   confirmCancelBtnText: {
     color: '#FFFFFF',

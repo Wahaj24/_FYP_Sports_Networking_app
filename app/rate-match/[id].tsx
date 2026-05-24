@@ -25,6 +25,7 @@ import {
   ActivityIndicator, Alert, Image, ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
 } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 type PlayerRatingState = {
   skill: number;
@@ -35,6 +36,8 @@ type PlayerRatingState = {
 
 export default function RateMatchScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const s = getStyles(theme, isDark);
   const { id: matchId } = useLocalSearchParams<{ id: string }>();
 
   const [canRate, setCanRate] = useState(true);
@@ -140,7 +143,7 @@ export default function RateMatchScreen() {
   if (loading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
         <Text style={s.loadingText}>Loading match players...</Text>
       </View>
     );
@@ -152,12 +155,12 @@ export default function RateMatchScreen() {
       <View style={s.container}>
         <View style={s.header}>
           <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="arrow-back" size={22} color="#0F172A" />
+            <Ionicons name="arrow-back" size={22} color={theme.text} />
           </TouchableOpacity>
           <Text style={s.title}>Rate Players</Text>
         </View>
         <View style={s.center}>
-          <Ionicons name="alert-circle-outline" size={48} color="#D97706" />
+          <Ionicons name="alert-circle-outline" size={48} color={theme.warning} />
           <Text style={s.denyTitle}>{denyReason || "Cannot rate"}</Text>
           <TouchableOpacity style={s.goBackBtn} onPress={() => router.back()}>
             <Text style={s.goBackText}>Go Back</Text>
@@ -174,7 +177,7 @@ export default function RateMatchScreen() {
     <View style={s.container}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>Rate Players</Text>
@@ -231,7 +234,7 @@ export default function RateMatchScreen() {
               <TextInput
                 style={s.feedbackInput}
                 placeholder="Share your experience..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={theme.placeholder}
                 value={state?.feedback ?? ""}
                 onChangeText={(v) => updateRating(player.user_id, "feedback", v)}
                 multiline
@@ -244,7 +247,7 @@ export default function RateMatchScreen() {
                 onPress={() => handleSubmit(player.user_id)}
                 disabled={isSubmitting}
               >
-                <Ionicons name="star" size={16} color="#FFFFFF" />
+                <Ionicons name="star" size={16} color={isDark ? theme.background : "#FFFFFF"} />
                 <Text style={s.submitBtnText}>
                   {isSubmitting ? "Submitting..." : "Submit Rating"}
                 </Text>
@@ -265,7 +268,7 @@ export default function RateMatchScreen() {
                 />
                 <Text style={s.ratedName}>{player.full_name || "Unknown"}</Text>
                 <View style={s.ratedBadge}>
-                  <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
+                  <Ionicons name="checkmark-circle" size={16} color={theme.success} />
                   <Text style={s.ratedText}>Rated</Text>
                 </View>
               </View>
@@ -276,7 +279,7 @@ export default function RateMatchScreen() {
         {/* All rated state */}
         {unrated.length === 0 && rated.length > 0 && (
           <View style={s.allDoneWrap}>
-            <Ionicons name="checkmark-circle" size={48} color="#16A34A" />
+            <Ionicons name="checkmark-circle" size={48} color={theme.success} />
             <Text style={s.allDoneTitle}>All Players Rated!</Text>
             <Text style={s.allDoneSub}>Thank you for your feedback.</Text>
             <TouchableOpacity style={s.goBackBtn} onPress={() => router.back()}>
@@ -288,7 +291,7 @@ export default function RateMatchScreen() {
         {/* No players to rate */}
         {players.length === 0 && (
           <View style={s.center}>
-            <Ionicons name="people-outline" size={48} color="#CBD5E1" />
+            <Ionicons name="people-outline" size={48} color={theme.border} />
             <Text style={s.denyTitle}>No other players to rate</Text>
           </View>
         )}
@@ -297,56 +300,56 @@ export default function RateMatchScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40 },
-  loadingText: { marginTop: 12, color: "#64748B" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40, backgroundColor: theme.background },
+  loadingText: { marginTop: 12, color: theme.mutedText },
 
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 22, fontWeight: "800", color: "#0F172A" },
-  subtitle: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10, backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 22, fontWeight: "800", color: theme.text },
+  subtitle: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
 
-  denyTitle: { fontSize: 16, fontWeight: "700", color: "#94A3B8", marginTop: 12, textAlign: "center" },
-  goBackBtn: { marginTop: 20, backgroundColor: "#16A34A", paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
-  goBackText: { color: "#FFFFFF", fontWeight: "700" },
+  denyTitle: { fontSize: 16, fontWeight: "700", color: theme.text, marginTop: 12, textAlign: "center" },
+  goBackBtn: { marginTop: 20, backgroundColor: theme.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
+  goBackText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "700" },
 
   playerCard: {
-    backgroundColor: "#FFFFFF", marginHorizontal: 16, marginBottom: 14, borderRadius: 16,
-    padding: 16, borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: theme.card, marginHorizontal: 16, marginBottom: 14, borderRadius: 16,
+    padding: 16, borderWidth: 1, borderColor: theme.border,
   },
   playerHeader: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
   avatar: { width: 48, height: 48, borderRadius: 24 },
   playerInfo: { flex: 1, marginLeft: 12 },
-  playerName: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
-  playerMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  playerName: { fontSize: 15, fontWeight: "700", color: theme.text },
+  playerMeta: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
 
-  feedbackLabel: { fontSize: 13, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 6 },
+  feedbackLabel: { fontSize: 13, fontWeight: "700", color: theme.text, marginTop: 10, marginBottom: 6 },
   feedbackInput: {
-    backgroundColor: "#F8FAFC", borderRadius: 10, borderWidth: 1, borderColor: "#E2E8F0",
-    paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: "#0F172A",
+    backgroundColor: theme.input, borderRadius: 10, borderWidth: 1, borderColor: theme.border,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: theme.text,
     textAlignVertical: "top", minHeight: 60,
   },
 
   submitBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
-    backgroundColor: "#16A34A", borderRadius: 12, paddingVertical: 12, marginTop: 14, gap: 6,
+    backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 12, marginTop: 14, gap: 6,
   },
-  submitBtnDisabled: { backgroundColor: "#94A3B8" },
-  submitBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  submitBtnDisabled: { backgroundColor: theme.chip },
+  submitBtnText: { color: isDark ? theme.background : "#FFFFFF", fontSize: 14, fontWeight: "700" },
 
-  sectionTitle: { fontSize: 14, fontWeight: "800", color: "#334155", marginHorizontal: 16, marginTop: 10, marginBottom: 8 },
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginHorizontal: 16, marginTop: 10, marginBottom: 8 },
 
   ratedCard: {
     flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginBottom: 8,
-    backgroundColor: "#ECFDF5", borderRadius: 12, padding: 12, gap: 10,
+    backgroundColor: theme.softGreen, borderRadius: 12, padding: 12, gap: 10,
   },
   smallAvatar: { width: 36, height: 36, borderRadius: 18 },
-  ratedName: { flex: 1, fontSize: 14, fontWeight: "600", color: "#0F172A" },
+  ratedName: { flex: 1, fontSize: 14, fontWeight: "600", color: theme.text },
   ratedBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
-  ratedText: { fontSize: 12, fontWeight: "700", color: "#16A34A" },
+  ratedText: { fontSize: 12, fontWeight: "700", color: theme.success },
 
   allDoneWrap: { alignItems: "center", paddingTop: 30 },
-  allDoneTitle: { fontSize: 18, fontWeight: "800", color: "#16A34A", marginTop: 12 },
-  allDoneSub: { fontSize: 13, color: "#64748B", marginTop: 4 },
+  allDoneTitle: { fontSize: 18, fontWeight: "800", color: theme.success, marginTop: 12 },
+  allDoneSub: { fontSize: 13, color: theme.mutedText, marginTop: 4 },
 });

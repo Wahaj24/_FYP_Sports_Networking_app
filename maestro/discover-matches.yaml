@@ -1,0 +1,7 @@
+appId: host.exp.exponent
+---
+- launchApp
+- tapOn:
+    id: "discover-tab"
+- assertVisible: "Matches"
+- scroll

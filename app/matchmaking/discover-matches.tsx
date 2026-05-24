@@ -1,4 +1,5 @@
 /**
+/**
  * DiscoverMatchesScreen — /matchmaking/discover-matches
  *
  * AI-powered match recommendations ranked by match score.
@@ -23,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme, Colors } from "@/constants/theme";
 
 // ─── Filter options ─────────────────────────────────────────────────────────
 
@@ -60,6 +62,8 @@ function toDiscoverMatchItem(match: MatchRow): DiscoverMatchItem {
 
 export default function DiscoverMatchesScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [matches, setMatches] = useState<DiscoverMatchItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -169,9 +173,9 @@ export default function DiscoverMatchesScreen() {
   // ─── Score color ────────────────────────────────────────────────────────
 
   const getScoreColor = (score: number) => {
-    if (score >= 75) return "#16A34A";
+    if (score >= 75) return theme.primary;
     if (score >= 50) return "#D97706";
-    return "#94A3B8";
+    return theme.placeholder;
   };
 
   const getStatusLabel = (status: string) => {
@@ -205,7 +209,7 @@ export default function DiscoverMatchesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Discover Matches</Text>
@@ -215,10 +219,10 @@ export default function DiscoverMatchesScreen() {
 
       <View style={styles.searchFilterRow}>
         <View style={styles.searchBox}>
-          <Ionicons name="location-outline" size={18} color="#64748B" />
+          <Ionicons name="location-outline" size={18} color={theme.placeholder} />
           <TextInput
             placeholder="Search by city or venue..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={theme.placeholder}
             style={styles.searchInput}
             value={cityFilter}
             onChangeText={setCityFilter}
@@ -227,12 +231,12 @@ export default function DiscoverMatchesScreen() {
           />
           {cityFilter.length > 0 && (
             <TouchableOpacity onPress={() => setCityFilter("")}>
-              <Ionicons name="close-circle" size={18} color="#94A3B8" />
+              <Ionicons name="close-circle" size={18} color={theme.placeholder} />
             </TouchableOpacity>
           )}
         </View>
         <TouchableOpacity style={[styles.filterBtn, filtersOpen && styles.filterBtnActive]} onPress={() => setFiltersOpen((open) => !open)}>
-          <Ionicons name="options-outline" size={18} color={filtersOpen ? "#FFFFFF" : "#16A34A"} />
+          <Ionicons name="options-outline" size={18} color={filtersOpen ? "#FFFFFF" : theme.primary} />
           <Text style={[styles.filterBtnText, filtersOpen && styles.filterBtnTextActive]}>Filters</Text>
           {activeFilterCount > 0 && (
             <View style={[styles.filterCount, filtersOpen && styles.filterCountActive]}>
@@ -264,7 +268,7 @@ export default function DiscoverMatchesScreen() {
                 const active = selectedSport === item.name;
                 return (
                   <TouchableOpacity key={item.name} style={[styles.chip, active && styles.chipActive]} onPress={() => setSelectedSport(item.name)}>
-                    <MaterialCommunityIcons name={item.icon as any} size={16} color={active ? "#FFFFFF" : "#16A34A"} />
+                    <MaterialCommunityIcons name={item.icon as any} size={16} color={active ? "#FFFFFF" : theme.primary} />
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.name}</Text>
                   </TouchableOpacity>
                 );
@@ -289,13 +293,13 @@ export default function DiscoverMatchesScreen() {
           <View style={styles.filterSection}>
             <Text style={styles.filterLabel}>Date</Text>
             <TouchableOpacity style={styles.datePickerBtn} onPress={() => setShowDatePicker(true)}>
-              <Ionicons name="calendar-outline" size={16} color={dateFilter ? "#16A34A" : "#64748B"} />
-              <Text style={[styles.datePickerText, dateFilter && { color: "#16A34A", fontWeight: "700" }]}>
+              <Ionicons name="calendar-outline" size={16} color={dateFilter ? theme.primary : theme.placeholder} />
+              <Text style={[styles.datePickerText, dateFilter && { color: theme.primary, fontWeight: "700" }]}>
                 {dateFilter ? dateFilter.toLocaleDateString() : "Any date"}
               </Text>
               {dateFilter && (
                 <TouchableOpacity onPress={() => setDateFilter(null)} style={{ marginLeft: "auto" }}>
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                  <Ionicons name="close-circle" size={18} color={theme.placeholder} />
                 </TouchableOpacity>
               )}
             </TouchableOpacity>
@@ -305,6 +309,7 @@ export default function DiscoverMatchesScreen() {
                 mode="date"
                 display="default"
                 onChange={onDateChange}
+                themeVariant={isDark ? "dark" : "light"}
               />
             )}
           </View>
@@ -331,12 +336,12 @@ export default function DiscoverMatchesScreen() {
             ? `No exact matches found. Showing ${matches.length} closest match${matches.length !== 1 ? "es" : ""}.`
             : `${matches.length} match${matches.length !== 1 ? "es" : ""} found`}
         </Text>
-        {loading && <ActivityIndicator color="#16A34A" size="small" />}
+        {loading && <ActivityIndicator color={theme.primary} size="small" />}
       </View>
 
       {!loading && !error && usedBroadFallback && (
         <View style={styles.fallbackBanner}>
-          <Ionicons name="information-circle-outline" size={16} color="#166534" />
+          <Ionicons name="information-circle-outline" size={16} color={isDark ? theme.primaryDark : theme.primary} />
           <Text style={styles.fallbackText}>
             No exact sport, city, skill, or date matches were found, so these are the closest available matches instead.
           </Text>
@@ -352,8 +357,8 @@ export default function DiscoverMatchesScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadMatches(true)}
-            colors={["#16A34A"]}
-            tintColor="#16A34A"
+            colors={[theme.primary]}
+            tintColor={theme.primary}
           />
         }
         renderItem={({ item }) => (
@@ -368,17 +373,17 @@ export default function DiscoverMatchesScreen() {
                 <MaterialCommunityIcons
                   name={(item.sport?.toLowerCase() === "football" ? "soccer" : item.sport?.toLowerCase()) as any || "help-circle"}
                   size={24}
-                  color="#16A34A"
+                  color={theme.primary}
                 />
               </View>
               <View style={styles.cardInfo}>
                 <Text style={styles.matchTitle}>{item.sport} Match</Text>
                 <View style={styles.metaRow}>
-                  <Ionicons name="location-outline" size={13} color="#64748B" />
+                  <Ionicons name="location-outline" size={13} color={theme.mutedText} />
                   <Text style={styles.metaText}>{item.location}</Text>
                 </View>
                 <View style={styles.metaRow}>
-                  <Ionicons name="calendar-outline" size={13} color="#64748B" />
+                  <Ionicons name="calendar-outline" size={13} color={theme.mutedText} />
                   <Text style={styles.metaText}>
                     {formatDate(item.scheduled_at)} at {formatTime(item.scheduled_at)}
                   </Text>
@@ -404,7 +409,7 @@ export default function DiscoverMatchesScreen() {
                 <Text style={styles.levelTagText}>{item.level || "Open level"}</Text>
               </View>
               <View style={styles.slotsTag}>
-                <Ionicons name="people" size={12} color="#92400E" />
+                <Ionicons name="people" size={12} color={isDark ? "#FF9D66" : "#92400E"} />
                 <Text style={styles.slotsText}>
                   {item.current_players}/{item.max_players} players
                 </Text>
@@ -420,21 +425,21 @@ export default function DiscoverMatchesScreen() {
 
             {/* Explanation */}
             <View style={styles.explanationBox}>
-              <Ionicons name="sparkles-outline" size={14} color="#16A34A" />
+              <Ionicons name="sparkles-outline" size={14} color={theme.primary} />
               <Text style={styles.explanationText}>{item.explanation}</Text>
             </View>
 
             {/* CTA */}
             <View style={styles.ctaRow}>
               <Text style={styles.ctaText}>View Match</Text>
-              <Ionicons name="chevron-forward" size={16} color="#16A34A" />
+              <Ionicons name="chevron-forward" size={16} color={theme.primary} />
             </View>
           </TouchableOpacity>
         )}
         ListEmptyComponent={
           !loading ? (
             <View style={styles.emptyContainer}>
-              <Ionicons name="calendar-outline" size={48} color="#CBD5E1" />
+              <Ionicons name="calendar-outline" size={48} color={theme.border} />
               <Text style={styles.emptyTitle}>
                 {error ? "Could not load matches" : hasActiveFilters ? "No exact matches found." : "No matching matches found."}
               </Text>
@@ -465,8 +470,8 @@ export default function DiscoverMatchesScreen() {
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
 
   // Header
   header: {
@@ -481,24 +486,24 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { fontSize: 22, fontWeight: "800", color: "#0F172A" },
-  subtitle: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  title: { fontSize: 22, fontWeight: "800", color: theme.text },
+  subtitle: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
   aiBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
     gap: 4,
   },
   aiBadgeText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-  aiBadgeActive: { backgroundColor: "#16A34A" },
-  aiBadgeInactive: { backgroundColor: "#64748B" },
+  aiBadgeActive: { backgroundColor: theme.primary },
+  aiBadgeInactive: { backgroundColor: theme.mutedText },
 
   searchFilterRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, marginBottom: 8, gap: 10 },
   searchBox: {
@@ -506,10 +511,10 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -517,42 +522,42 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 8,
     fontSize: 14,
-    color: "#0F172A",
+    color: theme.text,
     padding: 0,
   },
-  filterBtn: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#BBF7D0", paddingHorizontal: 12, borderRadius: 12, gap: 6 },
-  filterBtnActive: { backgroundColor: "#16A34A", borderColor: "#16A34A" },
-  filterBtnText: { color: "#16A34A", fontSize: 13, fontWeight: "800" },
+  filterBtn: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: theme.softGreen, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 12, borderRadius: 12, gap: 6 },
+  filterBtnActive: { backgroundColor: theme.primary, borderColor: theme.primary },
+  filterBtnText: { color: theme.primary, fontSize: 13, fontWeight: "800" },
   filterBtnTextActive: { color: "#FFFFFF" },
-  filterCount: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#16A34A", alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
+  filterCount: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: theme.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
   filterCountActive: { backgroundColor: "#FFFFFF" },
   filterCountText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
-  filterCountTextActive: { color: "#16A34A" },
+  filterCountTextActive: { color: theme.primary },
   activeChipRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", paddingHorizontal: 16, marginBottom: 8, gap: 6 },
-  activeChip: { backgroundColor: "#E0F2FE", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
-  activeChipText: { color: "#0369A1", fontSize: 11, fontWeight: "800" },
-  activeClearText: { color: "#64748B", fontSize: 12, fontWeight: "800", paddingHorizontal: 4, paddingVertical: 5 },
-  filterPanel: { marginHorizontal: 16, marginBottom: 10, padding: 12, backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#E2E8F0" },
+  activeChip: { backgroundColor: theme.softGreen, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
+  activeChipText: { color: theme.primary, fontSize: 11, fontWeight: "800" },
+  activeClearText: { color: theme.mutedText, fontSize: 12, fontWeight: "800", paddingHorizontal: 4, paddingVertical: 5 },
+  filterPanel: { marginHorizontal: 16, marginBottom: 10, padding: 12, backgroundColor: theme.card, borderRadius: 16, borderWidth: 1, borderColor: theme.border },
   filterSection: { marginBottom: 12 },
-  filterLabel: { marginBottom: 8, color: "#334155", fontSize: 12, fontWeight: "900", textTransform: "uppercase" },
+  filterLabel: { marginBottom: 8, color: theme.text, fontSize: 12, fontWeight: "900", textTransform: "uppercase" },
   panelChipRow: { gap: 8, paddingRight: 4 },
 
   // Chips
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ECFDF5",
+    backgroundColor: theme.softGreen,
     paddingHorizontal: 12,
     height: 34,
     borderRadius: 17,
     gap: 5,
   },
-  chipActive: { backgroundColor: "#16A34A" },
-  chipText: { fontSize: 12, fontWeight: "600", color: "#166534" },
+  chipActive: { backgroundColor: theme.primary },
+  chipText: { fontSize: 12, fontWeight: "600", color: theme.primary },
   chipTextActive: { color: "#FFFFFF" },
-  skillChip: { backgroundColor: "#EEF2FF" },
-  skillChipText: { color: "#3730A3" },
-  skillChipActive: { backgroundColor: "#4F46E5" },
+  skillChip: { backgroundColor: theme.chip },
+  skillChipText: { color: theme.mutedText },
+  skillChipActive: { backgroundColor: theme.primary },
 
   // Status
   statusBar: {
@@ -562,7 +567,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
-  statusText: { fontSize: 13, fontWeight: "500", color: "#64748B" },
+  statusText: { fontSize: 13, fontWeight: "500", color: theme.mutedText },
   fallbackBanner: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -571,34 +576,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: "#DCFCE7",
+    backgroundColor: theme.softGreen,
     gap: 8,
   },
-  fallbackText: { flex: 1, fontSize: 12, color: "#166534", lineHeight: 18, fontWeight: "500" },
+  fallbackText: { flex: 1, fontSize: 12, color: theme.primary, lineHeight: 18, fontWeight: "500" },
 
   // Card
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginBottom: 12,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
   cardTop: { flexDirection: "row", alignItems: "center" },
   sportIcon: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#ECFDF5",
+    backgroundColor: theme.softGreen,
     alignItems: "center",
     justifyContent: "center",
   },
   cardInfo: { flex: 1, marginLeft: 12 },
-  matchTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
+  matchTitle: { fontSize: 15, fontWeight: "700", color: theme.text },
   metaRow: { flexDirection: "row", alignItems: "center", marginTop: 3, gap: 4 },
-  metaText: { fontSize: 12, color: "#64748B" },
+  metaText: { fontSize: 12, color: theme.mutedText },
 
   // Score badge
   scoreBadge: {
@@ -612,50 +617,50 @@ const styles = StyleSheet.create({
   // Tags
   tagRow: { flexDirection: "row", flexWrap: "wrap", marginTop: 10, gap: 6 },
   statusTag: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: theme.softGreen,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-  statusTagLive: { backgroundColor: "#FEE2E2" },
-  statusTagText: { fontSize: 11, fontWeight: "700", color: "#166534" },
-  statusTagTextLive: { color: "#DC2626" },
+  statusTagLive: { backgroundColor: theme.danger + "22" },
+  statusTagText: { fontSize: 11, fontWeight: "700", color: theme.primary },
+  statusTagTextLive: { color: theme.danger },
   levelTag: {
-    backgroundColor: "#E0E7FF",
+    backgroundColor: theme.chip,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-  levelTagText: { fontSize: 11, fontWeight: "600", color: "#1E40AF" },
+  levelTagText: { fontSize: 11, fontWeight: "600", color: theme.mutedText },
   slotsTag: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF3C7",
+    backgroundColor: theme.warning + "22",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
     gap: 4,
   },
-  slotsText: { fontSize: 11, fontWeight: "600", color: "#92400E" },
+  slotsText: { fontSize: 11, fontWeight: "600", color: isDark ? theme.warning : "#D97706" },
   openTag: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: theme.softGreen,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-  openTagText: { fontSize: 11, fontWeight: "600", color: "#166534" },
+  openTagText: { fontSize: 11, fontWeight: "600", color: theme.primary },
 
   // Explanation
   explanationBox: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#F0FDF4",
+    backgroundColor: theme.softGreen,
     borderRadius: 10,
     padding: 10,
     marginTop: 10,
     gap: 6,
   },
-  explanationText: { flex: 1, fontSize: 12, color: "#15803D", lineHeight: 17 },
+  explanationText: { flex: 1, fontSize: 12, color: theme.primary, lineHeight: 17 },
 
   // CTA
   ctaRow: {
@@ -665,17 +670,17 @@ const styles = StyleSheet.create({
     marginTop: 10,
     gap: 4,
   },
-  ctaText: { fontSize: 13, fontWeight: "700", color: "#16A34A" },
+  ctaText: { fontSize: 13, fontWeight: "700", color: theme.primary },
 
   // Empty
   emptyContainer: { alignItems: "center", paddingTop: 60 },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#94A3B8", marginTop: 12 },
-  emptySubtitle: { fontSize: 13, color: "#CBD5E1", marginTop: 4, textAlign: "center", paddingHorizontal: 40 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: theme.placeholder, marginTop: 12 },
+  emptySubtitle: { fontSize: 13, color: theme.mutedText, marginTop: 4, textAlign: "center", paddingHorizontal: 40 },
   emptyActions: { flexDirection: "row", gap: 10, marginTop: 16 },
-  emptyPrimaryBtn: { backgroundColor: "#16A34A", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
+  emptyPrimaryBtn: { backgroundColor: theme.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
   emptyPrimaryBtnText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
-  emptySecondaryBtn: { backgroundColor: "#ECFDF5", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
-  emptySecondaryBtnText: { color: "#16A34A", fontWeight: "700", fontSize: 13 },
+  emptySecondaryBtn: { backgroundColor: theme.softGreen, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
+  emptySecondaryBtnText: { color: theme.primary, fontWeight: "700", fontSize: 13 },
 
   // Action Buttons
   actionRow: {
@@ -685,7 +690,7 @@ const styles = StyleSheet.create({
   applyBtn: {
     flex: 2,
     minHeight: 44,
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.primary,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
@@ -694,25 +699,25 @@ const styles = StyleSheet.create({
   clearBtn: {
     flex: 1,
     minHeight: 44,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  clearBtnText: { color: "#64748B", fontWeight: "700", fontSize: 14 },
+  clearBtnText: { color: theme.mutedText, fontWeight: "700", fontSize: 14 },
 
   // Date picker
   datePickerBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.input,
     paddingHorizontal: 12,
     minHeight: 44,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     gap: 8,
   },
-  datePickerText: { fontSize: 14, color: "#94A3B8" },
+  datePickerText: { fontSize: 14, color: theme.placeholder },
 });

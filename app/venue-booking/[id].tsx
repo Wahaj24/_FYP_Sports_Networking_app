@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '@/constants/theme';
 
 function formatTime(timeStr: string): string {
   const [h, m] = timeStr.split(':').map(Number);
@@ -31,6 +32,8 @@ function formatDate(dateStr: string): string {
 
 export default function VenueBookingConfirm() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { id: slotId, venueId } = useLocalSearchParams<{ id: string; venueId: string }>();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slot, setSlot] = useState<VenueSlot | null>(null);
@@ -89,6 +92,18 @@ export default function VenueBookingConfirm() {
   const handleConfirm = async () => {
     if (!slot) return;
 
+    // Check if slot start time is in the past
+    const slotDateStr = slot.date; // e.g. "2026-05-24"
+    const slotTimeStr = slot.start_time; // e.g. "12:00:00"
+    const slotDateTime = new Date(`${slotDateStr}T${slotTimeStr}`);
+    if (slotDateTime.getTime() < Date.now()) {
+      Alert.alert(
+        'Slot Expired',
+        'This time slot has already passed.'
+      );
+      return;
+    }
+
     if (slot.status !== 'available') {
       Alert.alert(
         'Slot Unavailable',
@@ -128,13 +143,13 @@ export default function VenueBookingConfirm() {
       <View style={styles.screen}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={22} color={isDark ? theme.background : "#FFFFFF"} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Confirm Booking</Text>
           <View style={{ width: 22 }} />
         </View>
         <View style={styles.loadingScreen}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
           <Text style={styles.loadingText}>Loading booking details...</Text>
         </View>
       </View>
@@ -146,13 +161,13 @@ export default function VenueBookingConfirm() {
       <View style={styles.screen}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={22} color={isDark ? theme.background : "#FFFFFF"} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Confirm Booking</Text>
           <View style={{ width: 22 }} />
         </View>
         <View style={styles.loadingScreen}>
-          <Ionicons name="alert-circle-outline" size={48} color="#EF4444" />
+          <Ionicons name="alert-circle-outline" size={48} color={theme.danger} />
           <Text style={styles.errorText}>Could not load booking details.</Text>
           <Text style={styles.errorSubtext}>The slot may not exist or network is offline.</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={() => setRetryCount(prev => prev + 1)}>
@@ -175,7 +190,7 @@ export default function VenueBookingConfirm() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={22} color={isDark ? theme.background : "#FFFFFF"} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Confirm Booking</Text>
         <View style={{ width: 22 }} />
@@ -202,7 +217,7 @@ export default function VenueBookingConfirm() {
 
           {/* Booking details */}
           <View style={styles.detailRow}>
-            <Ionicons name="calendar-outline" size={18} color="#16A34A" />
+            <Ionicons name="calendar-outline" size={18} color={theme.primary} />
             <View style={styles.detailTexts}>
               <Text style={styles.detailLabel}>Date</Text>
               <Text style={styles.detailValue}>{formatDate(slot.date)}</Text>
@@ -210,7 +225,7 @@ export default function VenueBookingConfirm() {
           </View>
 
           <View style={styles.detailRow}>
-            <Ionicons name="time-outline" size={18} color="#16A34A" />
+            <Ionicons name="time-outline" size={18} color={theme.primary} />
             <View style={styles.detailTexts}>
               <Text style={styles.detailLabel}>Time Slot</Text>
               <Text style={styles.detailValue}>
@@ -220,7 +235,7 @@ export default function VenueBookingConfirm() {
           </View>
 
           <View style={styles.detailRow}>
-            <Ionicons name="hourglass-outline" size={18} color="#16A34A" />
+            <Ionicons name="hourglass-outline" size={18} color={theme.primary} />
             <View style={styles.detailTexts}>
               <Text style={styles.detailLabel}>Duration</Text>
               <Text style={styles.detailValue}>1 hour</Text>
@@ -238,7 +253,7 @@ export default function VenueBookingConfirm() {
           {/* Status warning */}
           {!isStillAvailable && (
             <View style={styles.warningBox}>
-              <Ionicons name="warning-outline" size={16} color="#B45309" />
+              <Ionicons name="warning-outline" size={16} color={theme.warning} />
               <Text style={styles.warningText}>
                 This slot is no longer available. Please go back and choose another slot.
               </Text>
@@ -250,7 +265,7 @@ export default function VenueBookingConfirm() {
             <Text style={styles.policyTitle}>Booking Policy</Text>
             <Text style={styles.policyText}>• Bookings are confirmed instantly.</Text>
             <Text style={styles.policyText}>• You can cancel from My Bookings.</Text>
-            <Text style={styles.policyText}>• Payment is collected on arrival (demo mode).</Text>
+            <Text style={styles.policyText}>• Payment Method: Pay at Venue</Text>
           </View>
         </View>
       </View>
@@ -263,10 +278,10 @@ export default function VenueBookingConfirm() {
           disabled={!isStillAvailable || booking}
         >
           {booking ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={isDark ? theme.background : "#FFFFFF"} />
           ) : (
             <>
-              <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
+              <Ionicons name="checkmark-circle-outline" size={20} color={isDark ? theme.background : "#FFFFFF"} />
               <Text style={styles.confirmBtnText}>
                 {isStillAvailable ? 'Confirm Booking' : 'Slot Taken'}
               </Text>
@@ -281,77 +296,77 @@ export default function VenueBookingConfirm() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F0FDF4' },
-  loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14 },
-  errorText: { color: '#EF4444', fontSize: 15, fontWeight: '700' },
-  errorSubtext: { color: '#64748B', fontSize: 13, marginTop: 4, marginBottom: 16 },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
+  loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
+  errorText: { color: theme.danger, fontSize: 15, fontWeight: '700' },
+  errorSubtext: { color: theme.mutedText, fontSize: 13, marginTop: 4, marginBottom: 16 },
   retryBtn: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
     marginBottom: 8,
   },
-  retryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  retryBtnText: { color: isDark ? theme.background : '#FFFFFF', fontWeight: '700', fontSize: 14 },
   backLink: { marginTop: 12 },
-  backLinkText: { color: '#16A34A', fontWeight: '700' },
+  backLinkText: { color: theme.primary, fontWeight: '700' },
 
   header: {
-    backgroundColor: '#16A34A', paddingTop: 50, paddingBottom: 16,
+    backgroundColor: theme.primary, paddingTop: 50, paddingBottom: 16,
     paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  headerTitle: { color: isDark ? theme.background : '#FFFFFF', fontSize: 18, fontWeight: '800' },
 
   body: { flex: 1 },
   photoWrap: { height: 180 },
   photo: { width: '100%', height: '100%' },
-  photoPlaceholder: { flex: 1, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center' },
+  photoPlaceholder: { flex: 1, backgroundColor: theme.softGreen, alignItems: 'center', justifyContent: 'center' },
   photoIcon: { fontSize: 52 },
 
   card: {
-    backgroundColor: '#FFFFFF', margin: 16, borderRadius: 16,
-    padding: 18, borderWidth: 1, borderColor: '#E2E8F0',
-    elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    backgroundColor: theme.card, margin: 16, borderRadius: 16,
+    padding: 18, borderWidth: 1, borderColor: theme.border,
+    elevation: 2, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06, shadowRadius: 8,
   },
-  venueName: { fontSize: 19, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
-  venueAddress: { fontSize: 13, color: '#64748B', marginBottom: 14 },
-  divider: { height: 1, backgroundColor: '#E5E7EB', marginVertical: 14 },
+  venueName: { fontSize: 19, fontWeight: '800', color: theme.text, marginBottom: 4 },
+  venueAddress: { fontSize: 13, color: theme.mutedText, marginBottom: 14 },
+  divider: { height: 1, backgroundColor: theme.border, marginVertical: 14 },
 
   detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
   detailTexts: { flex: 1 },
-  detailLabel: { fontSize: 11, color: '#94A3B8', fontWeight: '600', textTransform: 'uppercase', marginBottom: 2 },
-  detailValue: { fontSize: 15, color: '#0F172A', fontWeight: '700' },
+  detailLabel: { fontSize: 11, color: theme.mutedText, fontWeight: '600', textTransform: 'uppercase', marginBottom: 2 },
+  detailValue: { fontSize: 15, color: theme.text, fontWeight: '700' },
 
   totalRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#F0FDF4', padding: 14, borderRadius: 12,
-    borderWidth: 1, borderColor: '#DCFCE7',
+    backgroundColor: theme.softGreen, padding: 14, borderRadius: 12,
+    borderWidth: 1, borderColor: theme.border,
   },
-  totalLabel: { fontSize: 15, fontWeight: '700', color: '#166534' },
-  totalValue: { fontSize: 22, fontWeight: '800', color: '#15803D' },
+  totalLabel: { fontSize: 15, fontWeight: '700', color: theme.success },
+  totalValue: { fontSize: 22, fontWeight: '800', color: theme.primary },
 
   warningBox: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 8,
-    backgroundColor: '#FFFBEB', borderRadius: 10, padding: 12,
-    marginTop: 12, borderWidth: 1, borderColor: '#FDE68A',
+    backgroundColor: theme.warning + '22', borderRadius: 10, padding: 12,
+    marginTop: 12, borderWidth: 1, borderColor: theme.warning,
   },
-  warningText: { fontSize: 13, color: '#92400E', flex: 1 },
+  warningText: { fontSize: 13, color: theme.warning, flex: 1 },
 
   policyBox: { marginTop: 16 },
-  policyTitle: { fontSize: 13, fontWeight: '700', color: '#475569', marginBottom: 6 },
-  policyText: { fontSize: 12, color: '#64748B', marginBottom: 3 },
+  policyTitle: { fontSize: 13, fontWeight: '700', color: theme.text, marginBottom: 6 },
+  policyText: { fontSize: 12, color: theme.mutedText, marginBottom: 3 },
 
-  footer: { padding: 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E5E7EB' },
+  footer: { padding: 16, backgroundColor: theme.card, borderTopWidth: 1, borderTopColor: theme.border },
   confirmBtn: {
-    backgroundColor: '#16A34A', borderRadius: 14, paddingVertical: 15,
+    backgroundColor: theme.primary, borderRadius: 14, paddingVertical: 15,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  confirmBtnDisabled: { backgroundColor: '#94A3B8' },
-  confirmBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  confirmBtnDisabled: { backgroundColor: theme.chip },
+  confirmBtnText: { color: isDark ? theme.background : '#FFFFFF', fontSize: 16, fontWeight: '800' },
   cancelLink: { alignItems: 'center', marginTop: 10 },
-  cancelLinkText: { color: '#64748B', fontSize: 13, fontWeight: '600' },
+  cancelLinkText: { color: theme.mutedText, fontSize: 13, fontWeight: '600' },
 });
