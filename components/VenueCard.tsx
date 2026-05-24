@@ -3,7 +3,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Venue } from "@/services/venues";
 
 type Props = {
-  venue: Venue;
+  venue: any;
   onPress: () => void;
 };
 
@@ -61,7 +61,7 @@ export default function VenueCard({ venue, onPress }: Props) {
         </View>
 
         <View style={styles.badgeRow}>
-          {sports.slice(0, 3).map((sport) => (
+          {sports.slice(0, 3).map((sport: any) => (
             <View key={sport} style={styles.badge}>
               <Text style={styles.badgeText}>{sport}</Text>
             </View>

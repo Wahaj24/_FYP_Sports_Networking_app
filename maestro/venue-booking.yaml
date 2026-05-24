@@ -1,0 +1,8 @@
+appId: host.exp.exponent
+---
+- launchApp
+- tapOn:
+    id: "venue-card-0"
+- tapOn:
+    id: "slot-button-0"
+- tapOn: "Book"

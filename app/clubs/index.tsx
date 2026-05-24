@@ -5,9 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { getClubs } from '@/services/clubs';
 import { ClubCard } from '@/components/ClubCard';
 import { Club } from '@/types/clubs';
+import { useTheme } from '@/constants/theme';
 
 export default function ClubsListScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [clubs, setClubs] = useState<Club[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -29,7 +33,7 @@ export default function ClubsListScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.title}>Clubs & Academies</Text>
         <TouchableOpacity onPress={() => router.push('/my-clubs' as any)} style={styles.myClubsButton}>
@@ -38,17 +42,18 @@ export default function ClubsListScreen() {
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#94A3B8" />
+        <Ionicons name="search" size={20} color={theme.placeholder} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search clubs by name, sport, or city..."
+          placeholderTextColor={theme.placeholder}
           value={search}
           onChangeText={setSearch}
         />
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#16A34A" style={styles.loader} />
+        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
         <FlatList
           data={clubs}
@@ -59,7 +64,7 @@ export default function ClubsListScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="business-outline" size={48} color="#CBD5E1" />
+              <Ionicons name="business-outline" size={48} color={theme.border} />
               <Text style={styles.emptyText}>No clubs found.</Text>
             </View>
           }
@@ -69,10 +74,10 @@ export default function ClubsListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   header: {
     flexDirection: 'row',
@@ -81,9 +86,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: theme.border,
   },
   backButton: {
     padding: 4,
@@ -91,23 +96,23 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   myClubsButton: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : '#ECFDF5',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
   myClubsText: {
-    color: '#16A34A',
+    color: theme.primary,
     fontWeight: '700',
     fontSize: 13,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     marginHorizontal: 20,
     marginTop: 16,
     marginBottom: 8,
@@ -115,13 +120,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     height: 48,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
   },
   searchInput: {
     flex: 1,
     marginLeft: 10,
     fontSize: 15,
-    color: '#0F172A',
+    color: theme.text,
   },
   listContainer: {
     paddingHorizontal: 20,
@@ -138,6 +143,6 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#64748B',
+    color: theme.mutedText,
   },
 });

@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 // ─────────────────────────────────────────────────────────────────
 // Vendor Profile View
@@ -25,6 +26,9 @@ function VendorProfile({
   profile: any;
 }) {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+  
   const initials = useMemo(() => {
     const name = profile?.full_name || "Vendor";
     return name
@@ -37,7 +41,7 @@ function VendorProfile({
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: "#0F766E" }]}>
+      <View style={styles.header}>
         <View style={styles.topRow}>
           <TouchableOpacity onPress={() => router.push("/profile/edit" as any)}>
             <Ionicons name="create-outline" size={24} color="#FFFFFF" />
@@ -47,11 +51,11 @@ function VendorProfile({
           </TouchableOpacity>
         </View>
         <View style={styles.avatar}>
-          <Text style={[styles.avatarText, { color: "#0F766E" }]}>{initials}</Text>
+          <Text style={styles.avatarText}>{initials}</Text>
         </View>
         <Text style={styles.name}>{profile?.full_name || "Vendor"}</Text>
         <Text style={styles.location}>{profile?.email || ""}</Text>
-        <View style={[styles.ratingBadge, { backgroundColor: "#0D5E57" }]}>
+        <View style={[styles.ratingBadge, { backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark }]}>
           <Ionicons name="business" size={13} color="#CCFBF1" />
           <Text style={styles.ratingText}>  Venue Vendor</Text>
         </View>
@@ -64,42 +68,42 @@ function VendorProfile({
         style={styles.linkCard}
         onPress={() => router.push("/(tabs)/home" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#CCFBF1" }]}>
-          <Ionicons name="stats-chart-outline" size={18} color="#0F766E" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(0, 168, 107, 0.15)" : "#E8F8EF" }]}>
+          <Ionicons name="stats-chart-outline" size={18} color={theme.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Dashboard Overview</Text>
           <Text style={styles.linkSubtitle}>Stats, venues and quick actions</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/vendor/bookings" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FEF3C7" }]}>
-          <Ionicons name="receipt-outline" size={18} color="#D97706" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FFF7ED" }]}>
+          <Ionicons name="receipt-outline" size={18} color={theme.warning} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>All Bookings</Text>
           <Text style={styles.linkSubtitle}>View and manage venue bookings</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/vendor/dashboard" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#DCFCE7" }]}>
-          <Ionicons name="location-outline" size={18} color="#16A34A" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#E8F8EF" }]}>
+          <Ionicons name="location-outline" size={18} color={theme.success} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>My Venues</Text>
           <Text style={styles.linkSubtitle}>View and manage your registered venues</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       {/* Account */}
@@ -109,30 +113,29 @@ function VendorProfile({
         style={styles.linkCard}
         onPress={() => router.push("/profile/edit" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#EDE9FE" }]}>
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(124, 58, 237, 0.15)" : "#F5F3FF" }]}>
           <Ionicons name="person-outline" size={18} color="#7C3AED" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Edit Profile</Text>
           <Text style={styles.linkSubtitle}>Update your name, contact info</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/blocked-users" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FEE2E2" }]}>
-          <Ionicons name="shield-half-outline" size={18} color="#EF4444" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.15)" : "#FEF2F2" }]}>
+          <Ionicons name="shield-half-outline" size={18} color={theme.danger} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Blocked Users</Text>
           <Text style={styles.linkSubtitle}>Manage your blocked accounts</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-
 
       <View style={{ height: 90 }} />
     </ScrollView>
@@ -145,6 +148,9 @@ function VendorProfile({
 
 export default function Profile() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [profile, setProfile] = useState<any>(null);
   const [stats, setStats] = useState({
     hosted: 0,
@@ -217,12 +223,10 @@ export default function Profile() {
     }, [])
   );
 
-
-
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F8FAFC" }}>
-        <ActivityIndicator size="large" color="#16A34A" />
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.background }}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -263,7 +267,7 @@ export default function Profile() {
           <Ionicons name="location-outline" size={14} color="#E5F9EE" />
           <Text style={styles.location}>{profile?.city || "Unknown city"}</Text>
         </View>
-        <View style={styles.ratingBadge}>
+        <View style={[styles.ratingBadge, { backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark }]}>
           <Ionicons name="star" size={14} color="#FACC15" />
           <Text style={styles.ratingText}>
             {stats.averageRating.toFixed(1)} | {stats.reviewCount} reviews
@@ -282,24 +286,24 @@ export default function Profile() {
       </View>
 
       <View style={styles.statsRow}>
-        <View style={[styles.statCard, { backgroundColor: "#E0ECFF" }]}>
+        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(37, 99, 235, 0.15)" : "#E0ECFF" }]}>
           <Ionicons name="calendar-outline" size={20} color="#2563EB" />
-          <Text style={styles.statNumber}>{stats.joined}</Text>
+          <Text style={[styles.statNumber, { color: isDark ? "#60A5FA" : "#1D4ED8" }]}>{stats.joined}</Text>
           <Text style={styles.statLabel}>Joined</Text>
         </View>
-        <View style={[styles.statCard, { backgroundColor: "#FFF2D9" }]}>
+        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FFF2D9" }]}>
           <Ionicons name="ribbon-outline" size={20} color="#F59E0B" />
-          <Text style={styles.statNumber}>{stats.hosted}</Text>
+          <Text style={[styles.statNumber, { color: isDark ? "#FBBF24" : "#B45309" }]}>{stats.hosted}</Text>
           <Text style={styles.statLabel}>Hosted</Text>
         </View>
-        <View style={[styles.statCard, { backgroundColor: "#F3E8FF" }]}>
+        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(147, 51, 234, 0.15)" : "#F3E8FF" }]}>
           <Ionicons name="checkmark-circle-outline" size={20} color="#9333EA" />
-          <Text style={styles.statNumber}>{stats.completed}</Text>
+          <Text style={[styles.statNumber, { color: isDark ? "#C084FC" : "#6B21A8" }]}>{stats.completed}</Text>
           <Text style={styles.statLabel}>Done</Text>
         </View>
-        <View style={[styles.statCard, { backgroundColor: "#FEE2E2" }]}>
+        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.15)" : "#FEE2E2" }]}>
           <Ionicons name="close-circle-outline" size={20} color="#EF4444" />
-          <Text style={styles.statNumber}>{stats.cancelled}</Text>
+          <Text style={[styles.statNumber, { color: isDark ? "#F87171" : "#B91C1C" }]}>{stats.cancelled}</Text>
           <Text style={styles.statLabel}>Cancelled</Text>
         </View>
       </View>
@@ -321,7 +325,7 @@ export default function Profile() {
       ) : (
         <View style={styles.progressCard}>
           <Text style={styles.progressLabel}>Win Rate</Text>
-          <Text style={{ fontSize: 12, color: "#94A3B8", marginTop: 4, fontStyle: "italic" }}>
+          <Text style={{ fontSize: 12, color: theme.mutedText, marginTop: 4, fontStyle: "italic" }}>
             Coming soon — win tracking will be enabled after matches
           </Text>
         </View>
@@ -341,7 +345,7 @@ export default function Profile() {
             <Text style={styles.progressValue}>{stats.averageRating.toFixed(1)} / 5</Text>
           </>
         ) : (
-          <Text style={{ fontSize: 12, color: "#94A3B8", marginTop: 4, fontStyle: "italic" }}>
+          <Text style={{ fontSize: 12, color: theme.mutedText, marginTop: 4, fontStyle: "italic" }}>
             No ratings yet — play matches to earn reviews
           </Text>
         )}
@@ -352,66 +356,70 @@ export default function Profile() {
         style={styles.linkCard}
         onPress={() => router.push("/notifications" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FEF3C7" }]}>
-          <Ionicons name="notifications-outline" size={18} color="#D97706" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(217, 119, 6, 0.15)" : "#FFF7ED" }]}>
+          <Ionicons name="notifications-outline" size={18} color={theme.warning} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Notifications</Text>
           <Text style={styles.linkSubtitle}>Join requests for your matches</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
+      
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/match-activity" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#EDE9FE" }]}>
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(124, 58, 237, 0.15)" : "#F5F3FF" }]}>
           <Ionicons name="analytics-outline" size={18} color="#7C3AED" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Match Activity</Text>
           <Text style={styles.linkSubtitle}>History, stats & pending requests</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
+      
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/my-bookings" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#DCFCE7" }]}>
-          <Ionicons name="receipt-outline" size={18} color="#16A34A" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#E8F8EF" }]}>
+          <Ionicons name="receipt-outline" size={18} color={theme.success} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>My Bookings</Text>
           <Text style={styles.linkSubtitle}>View and cancel venue bookings</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
+      
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/my-challenges" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FEF9C3" }]}>
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(234, 179, 8, 0.15)" : "#FEF9C3" }]}>
           <Ionicons name="trophy-outline" size={18} color="#EAB308" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>My Challenges</Text>
           <Text style={styles.linkSubtitle}>View your active and completed challenges</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
+      
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/matchmaking/find-players" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#ECFDF5" }]}>
-          <Ionicons name="sparkles-outline" size={18} color="#16A34A" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(22, 163, 74, 0.15)" : "#ECFDF5" }]}>
+          <Ionicons name="sparkles-outline" size={18} color={theme.success} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>AI Matchmaking</Text>
           <Text style={styles.linkSubtitle}>Find compatible players</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       {/* Pending Ratings Banner */}
@@ -426,8 +434,8 @@ export default function Profile() {
         style={styles.linkCard}
         onPress={() => router.push(`/player-reviews/${profile?.id}` as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FFFBEB" }]}>
-          <Ionicons name="star" size={18} color="#F59E0B" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FFFBEB" }]}>
+          <Ionicons name="star" size={18} color={theme.warning} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>
@@ -437,7 +445,7 @@ export default function Profile() {
           </Text>
           <Text style={styles.linkSubtitle}>View all reviews and feedback</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       {/* Recent Reviews Preview */}
@@ -450,14 +458,14 @@ export default function Profile() {
             style={{ alignItems: "center", marginVertical: 12, paddingVertical: 8 }}
             onPress={() => router.push(`/player-reviews/${profile?.id}` as any)}
           >
-            <Text style={{ color: "#16A34A", fontWeight: "800", fontSize: 14 }}>
+            <Text style={{ color: theme.success, fontWeight: "800", fontSize: 14 }}>
               View all {stats.reviewCount} reviews →
             </Text>
           </TouchableOpacity>
         </>
       ) : (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 14, backgroundColor: "#FFFFFF", borderRadius: 14, borderWidth: 1, borderColor: "#E5E7EB", marginHorizontal: 16, marginBottom: 12, alignItems: "center" }}>
-          <Text style={{ color: "#94A3B8", fontSize: 13, fontStyle: "italic" }}>No ratings yet — play matches to earn reviews</Text>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 14, backgroundColor: theme.card, borderRadius: 14, borderWidth: 1, borderColor: theme.border, marginHorizontal: 16, marginBottom: 12, alignItems: "center" }}>
+          <Text style={{ color: theme.mutedText, fontSize: 13, fontStyle: "italic" }}>No ratings yet — play matches to earn reviews</Text>
         </View>
       )}
 
@@ -467,42 +475,42 @@ export default function Profile() {
         style={styles.linkCard}
         onPress={() => router.push("/blocked-users" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#FEE2E2" }]}>
-          <Ionicons name="shield-half-outline" size={18} color="#EF4444" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.15)" : "#FEE2E2" }]}>
+          <Ionicons name="shield-half-outline" size={18} color={theme.danger} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Blocked Users</Text>
           <Text style={styles.linkSubtitle}>Manage your blocked accounts</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/help-support" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#F1F5F9" }]}>
-          <Ionicons name="help-buoy-outline" size={18} color="#64748B" />
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(100, 116, 139, 0.15)" : "#F1F5F9" }]}>
+          <Ionicons name="help-buoy-outline" size={18} color={theme.mutedText} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Help & Support</Text>
           <Text style={styles.linkSubtitle}>FAQs and contact options</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/legal" as any)}
       >
-        <View style={[styles.linkIcon, { backgroundColor: "#EFF6FF" }]}>
+        <View style={[styles.linkIcon, { backgroundColor: isDark ? "rgba(59, 130, 246, 0.15)" : "#EFF6FF" }]}>
           <Ionicons name="document-text-outline" size={18} color="#3B82F6" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.linkTitle}>Privacy Policy</Text>
           <Text style={styles.linkSubtitle}>How we handle your data</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
 
       <View style={{ height: 90 }} />
@@ -510,11 +518,11 @@ export default function Profile() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   header: {
-    backgroundColor: "#16A34A",
-    paddingTop: 20,
+    backgroundColor: theme.primary,
+    paddingTop: 50,
     paddingBottom: 30,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
@@ -525,18 +533,18 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 39,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 12,
   },
-  avatarText: { fontSize: 26, fontWeight: "700", color: "#16A34A" },
+  avatarText: { fontSize: 26, fontWeight: "700", color: theme.primary },
   name: { color: "#FFFFFF", fontSize: 20, fontWeight: "700", marginTop: 8 },
   locationRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   location: { color: "#E5F9EE", marginLeft: 4, fontSize: 13, marginTop: 4 },
   ratingBadge: {
     flexDirection: "row",
-    backgroundColor: "#15803D",
+    backgroundColor: isDark ? "rgba(0,0,0,0.3)" : theme.primaryDark,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -547,14 +555,14 @@ const styles = StyleSheet.create({
   bio: {
     textAlign: "center",
     marginTop: 14,
-    color: "#334155",
+    color: theme.mutedText,
     marginHorizontal: 20,
   },
   sectionTitle: {
     marginTop: 18,
     marginHorizontal: 20,
     fontWeight: "800",
-    color: "#334155",
+    color: theme.text,
   },
   chipRow: {
     flexDirection: "row",
@@ -564,8 +572,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sportChip: {
-    backgroundColor: "#DCFCE7",
-    color: "#16A34A",
+    backgroundColor: theme.softGreen,
+    color: theme.primary,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -573,8 +581,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   levelChip: {
-    backgroundColor: "#E5E7EB",
-    color: "#334155",
+    backgroundColor: theme.chip,
+    color: theme.text,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -589,12 +597,12 @@ const styles = StyleSheet.create({
   },
   statCard: { width: "23%", borderRadius: 16, padding: 12, alignItems: "center" },
   statNumber: { fontSize: 18, fontWeight: "700", marginTop: 4 },
-  statLabel: { fontSize: 12, color: "#64748B" },
+  statLabel: { fontSize: 12, color: theme.mutedText },
   progressCard: { marginHorizontal: 20, marginTop: 16 },
-  progressLabel: { fontSize: 13, color: "#334155", marginBottom: 6 },
+  progressLabel: { fontSize: 13, color: theme.text, marginBottom: 6 },
   progressBar: {
     height: 8,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: theme.border,
     borderRadius: 6,
     overflow: "hidden",
   },
@@ -603,19 +611,19 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
     marginTop: 4,
     fontSize: 12,
-    color: "#334155",
+    color: theme.mutedText,
   },
 
   linkCard: {
     marginHorizontal: 20,
     marginTop: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 14,
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
     gap: 12,
   },
   linkIcon: {
@@ -625,6 +633,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  linkTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
-  linkSubtitle: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  linkTitle: { fontSize: 14, fontWeight: "700", color: theme.text },
+  linkSubtitle: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
 });

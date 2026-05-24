@@ -21,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useTheme } from '@/constants/theme';
 
 // ────────────────────────────
 // Helpers
@@ -63,6 +64,8 @@ function SlotCard({ slot, pricePerHour, onBook }: SlotCardProps) {
   const isAvailable = slot.status === 'available';
   const isBooked = slot.status === 'booked';
   const isBlocked = slot.status === 'blocked';
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
 
   return (
     <TouchableOpacity
@@ -116,6 +119,8 @@ function SlotCard({ slot, pricePerHour, onBook }: SlotCardProps) {
 
 export default function VenueDetail() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slots, setSlots] = useState<VenueSlot[]>([]);
@@ -149,6 +154,7 @@ export default function VenueDetail() {
   useEffect(() => {
     if (!venue) return;
     const dateStr = formatDate(selectedDate);
+    const isToday = dateStr === formatDate(new Date());
 
     // Unsubscribe from previous
     unsubRef.current?.();
@@ -156,7 +162,19 @@ export default function VenueDetail() {
     setLoadingSlots(true);
     getSlotsByVenueAndDate(venue.id, dateStr)
       .then((s) => {
-        setSlots(s || []);
+        let filtered = s || [];
+        if (isToday) {
+          const now = new Date();
+          const currentHour = now.getHours();
+          const currentMinute = now.getMinutes();
+          filtered = filtered.filter(slot => {
+            const [hour, minute] = slot.start_time.split(':').map(Number);
+            if (hour > currentHour) return true;
+            if (hour === currentHour && minute > currentMinute) return true;
+            return false;
+          });
+        }
+        setSlots(filtered);
       })
       .catch(err => {
         console.error("[VenueDetail] Failed to load slots:", err);
@@ -168,7 +186,19 @@ export default function VenueDetail() {
 
     // Realtime subscription
     unsubRef.current = subscribeToVenueSlots(venue.id, dateStr, (updated) => {
-      setSlots(updated);
+      let filtered = updated || [];
+      if (isToday) {
+        const now = new Date();
+        const currentHour = now.getHours();
+        const currentMinute = now.getMinutes();
+        filtered = filtered.filter(slot => {
+          const [hour, minute] = slot.start_time.split(':').map(Number);
+          if (hour > currentHour) return true;
+          if (hour === currentHour && minute > currentMinute) return true;
+          return false;
+        });
+      }
+      setSlots(filtered);
     });
 
     return () => { unsubRef.current?.(); };
@@ -226,13 +256,13 @@ export default function VenueDetail() {
       <View style={styles.screen}>
         <View style={styles.loadingHeader}>
           <TouchableOpacity style={styles.loadingBackBtn} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={22} color={isDark ? theme.background : "#FFFFFF"} />
           </TouchableOpacity>
           <Text style={styles.loadingHeaderTitle}>Venue Details</Text>
           <View style={{ width: 22 }} />
         </View>
         <View style={styles.loadingScreen}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
           <Text style={styles.loadingText}>Loading venue...</Text>
         </View>
       </View>
@@ -300,13 +330,13 @@ export default function VenueDetail() {
           <Text style={styles.venueName}>{venue.name}</Text>
 
           <View style={styles.infoRow}>
-            <Ionicons name="location-outline" size={15} color="#64748B" />
+            <Ionicons name="location-outline" size={15} color={theme.mutedText} />
             <Text style={styles.infoText}>{venue.address}</Text>
           </View>
 
           {venue.hours && (
             <View style={styles.infoRow}>
-              <Ionicons name="time-outline" size={15} color="#64748B" />
+              <Ionicons name="time-outline" size={15} color={theme.mutedText} />
               <Text style={styles.infoText}>{venue.hours}</Text>
             </View>
           )}
@@ -316,13 +346,13 @@ export default function VenueDetail() {
             onPress={openGoogleMaps}
             activeOpacity={0.7}
           >
-            <Ionicons name="map-outline" size={16} color="#16A34A" />
+            <Ionicons name="map-outline" size={16} color={theme.primary} />
             <Text style={styles.mapButtonText}>Open in Google Maps</Text>
           </TouchableOpacity>
 
           {venue.surface_type && (
             <View style={styles.infoRow}>
-              <Ionicons name="layers-outline" size={15} color="#64748B" />
+              <Ionicons name="layers-outline" size={15} color={theme.mutedText} />
               <Text style={styles.infoText}>Surface: {venue.surface_type}</Text>
             </View>
           )}
@@ -348,7 +378,7 @@ export default function VenueDetail() {
           {/* Rating */}
           {venue.rating != null && Number(venue.rating) > 0 && (
             <View style={styles.ratingRow}>
-              <Ionicons name="star" size={16} color="#F59E0B" />
+              <Ionicons name="star" size={16} color={theme.warning} />
               <Text style={styles.ratingText}>
                 {Number(venue.rating).toFixed(1)} rating
                 {venue.reviews_count ? ` · ${venue.reviews_count} reviews` : ''}
@@ -395,7 +425,7 @@ export default function VenueDetail() {
 
           {loadingSlots ? (
             <View style={styles.slotsLoading}>
-              <ActivityIndicator color="#16A34A" />
+              <ActivityIndicator color={theme.primary} />
               <Text style={styles.loadingText}>Loading slots...</Text>
             </View>
           ) : slots.length === 0 ? (
@@ -421,15 +451,15 @@ export default function VenueDetail() {
         {/* Legend */}
         <View style={styles.legend}>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#16A34A' }]} />
+            <View style={[styles.legendDot, { backgroundColor: theme.success }]} />
             <Text style={styles.legendText}>Available</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#EF4444' }]} />
+            <View style={[styles.legendDot, { backgroundColor: theme.danger }]} />
             <Text style={styles.legendText}>Booked</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#94A3B8' }]} />
+            <View style={[styles.legendDot, { backgroundColor: theme.mutedText }]} />
             <Text style={styles.legendText}>Blocked</Text>
           </View>
         </View>
@@ -438,10 +468,10 @@ export default function VenueDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F0FDF4' },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.background },
   loadingHeader: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingTop: 50,
     paddingBottom: 16,
     paddingHorizontal: 16,
@@ -453,15 +483,15 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   loadingHeaderTitle: {
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
     fontSize: 18,
     fontWeight: '800',
   },
-  loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#64748B', fontSize: 14 },
+  loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
+  loadingText: { color: theme.mutedText, fontSize: 14 },
 
   // Photo header
-  photoContainer: { position: 'relative', height: 240, backgroundColor: '#DCFCE7' },
+  photoContainer: { position: 'relative', height: 240, backgroundColor: theme.softGreen },
   photo: { width: '100%', height: '100%' },
   photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   photoPlaceholderIcon: { fontSize: 64 },
@@ -479,29 +509,29 @@ const styles = StyleSheet.create({
   thumbRow: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 56 },
   thumbContent: { paddingHorizontal: 12, gap: 6, alignItems: 'center', paddingBottom: 8 },
   thumb: { width: 48, height: 40, borderRadius: 6, borderWidth: 2, borderColor: 'transparent' },
-  thumbActive: { borderColor: '#16A34A' },
+  thumbActive: { borderColor: theme.primary },
 
   // Info card
   infoCard: {
-    backgroundColor: '#FFFFFF', margin: 16, borderRadius: 16,
-    padding: 16, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: theme.card, margin: 16, borderRadius: 16,
+    padding: 16, borderWidth: 1, borderColor: theme.border,
     elevation: 1,
   },
-  venueName: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 10 },
+  venueName: { fontSize: 20, fontWeight: '800', color: theme.text, marginBottom: 10 },
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginBottom: 6 },
-  infoText: { fontSize: 13, color: '#64748B', flex: 1 },
+  infoText: { fontSize: 13, color: theme.mutedText, flex: 1 },
   priceRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#F0FDF4', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
-    marginTop: 10, marginBottom: 6, borderWidth: 1, borderColor: '#DCFCE7',
+    backgroundColor: theme.softGreen, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
+    marginTop: 10, marginBottom: 6, borderWidth: 1, borderColor: theme.border,
   },
-  priceLabel: { fontSize: 13, color: '#166534', fontWeight: '600' },
-  priceValue: { fontSize: 18, color: '#15803D', fontWeight: '800' },
+  priceLabel: { fontSize: 13, color: theme.success, fontWeight: '600' },
+  priceValue: { fontSize: 18, color: theme.primary, fontWeight: '800' },
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  sportChip: { backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  sportChipText: { fontSize: 12, color: '#166534', fontWeight: '700' },
+  sportChip: { backgroundColor: theme.softGreen, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  sportChipText: { fontSize: 12, color: theme.success, fontWeight: '700' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  ratingText: { fontSize: 13, color: '#92400E', fontWeight: '600' },
+  ratingText: { fontSize: 13, color: theme.warning, fontWeight: '600' },
 
   mapButton: {
     flexDirection: 'row',
@@ -510,80 +540,82 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: theme.softGreen,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#DCFCE7',
+    borderColor: theme.border,
     alignSelf: 'flex-start',
   },
   mapButtonText: {
     fontSize: 13,
-    color: '#16A34A',
+    color: theme.primary,
     fontWeight: '700',
   },
 
   // Section
   section: { marginHorizontal: 16, marginBottom: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 10 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: theme.text, marginBottom: 10 },
 
   // Date strip
   dateRow: { gap: 8, paddingBottom: 4 },
   dateChip: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border,
   },
-  dateChipSelected: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
-  dateChipText: { fontSize: 13, color: '#475569', fontWeight: '600' },
-  dateChipTextSelected: { color: '#FFFFFF' },
+  dateChipSelected: { backgroundColor: theme.primary, borderColor: theme.primary },
+  dateChipText: { fontSize: 13, color: theme.mutedText, fontWeight: '600' },
+  dateChipTextSelected: { color: isDark ? theme.background : '#FFFFFF' },
 
   // Slot grid
   slotHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   availBadge: {
-    backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    backgroundColor: theme.softGreen, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
   },
-  availBadgeEmpty: { backgroundColor: '#FEF2F2' },
-  availBadgeText: { fontSize: 12, color: '#166534', fontWeight: '700' },
+  availBadgeEmpty: { backgroundColor: theme.danger + '22' },
+  availBadgeText: { fontSize: 12, color: theme.success, fontWeight: '700' },
 
   slotGrid: { gap: 8 },
   slotCard: {
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
     borderWidth: 1, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
+    backgroundColor: theme.card,
+    borderColor: theme.border,
   },
-  slotAvailable: { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' },
-  slotBooked: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', opacity: 0.8 },
-  slotBlocked: { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', opacity: 0.7 },
+  slotAvailable: { backgroundColor: theme.softGreen, borderColor: theme.primary },
+  slotBooked: { backgroundColor: theme.danger + '15', borderColor: theme.danger, opacity: 0.8 },
+  slotBlocked: { backgroundColor: theme.chip, borderColor: theme.border, opacity: 0.7 },
 
   slotTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  slotTime: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  slotTimeDim: { color: '#94A3B8' },
-  slotArrow: { fontSize: 12, color: '#94A3B8' },
+  slotTime: { fontSize: 14, fontWeight: '700', color: theme.text },
+  slotTimeDim: { color: theme.mutedText },
+  slotArrow: { fontSize: 12, color: theme.mutedText },
 
   slotBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  badgeAvailable: { backgroundColor: '#16A34A', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  badgeAvailable: { backgroundColor: theme.success, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   badgeAvailableText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
-  slotPrice: { fontSize: 13, color: '#166534', fontWeight: '700' },
+  slotPrice: { fontSize: 13, color: theme.success, fontWeight: '700' },
 
-  badgeBooked: { backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  badgeBookedText: { color: '#DC2626', fontSize: 11, fontWeight: '700' },
+  badgeBooked: { backgroundColor: theme.danger + '22', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  badgeBookedText: { color: theme.danger, fontSize: 11, fontWeight: '700' },
 
-  badgeBlocked: { backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  badgeBlockedText: { color: '#64748B', fontSize: 11, fontWeight: '700' },
+  badgeBlocked: { backgroundColor: theme.chip, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  badgeBlockedText: { color: theme.mutedText, fontSize: 11, fontWeight: '700' },
 
   slotsLoading: { alignItems: 'center', paddingVertical: 24, gap: 8 },
   noSlots: { alignItems: 'center', paddingVertical: 32 },
   noSlotsIcon: { fontSize: 40, marginBottom: 8 },
-  noSlotsText: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  noSlotsSubtext: { fontSize: 12, color: '#64748B', marginTop: 4 },
+  noSlotsText: { fontSize: 15, fontWeight: '700', color: theme.text },
+  noSlotsSubtext: { fontSize: 12, color: theme.mutedText, marginTop: 4 },
 
   // Legend
   legend: {
     flexDirection: 'row', justifyContent: 'center', gap: 20,
     marginHorizontal: 16, marginBottom: 8,
-    paddingVertical: 10, backgroundColor: '#FFFFFF',
-    borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0',
+    paddingVertical: 10, backgroundColor: theme.card,
+    borderRadius: 12, borderWidth: 1, borderColor: theme.border,
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { fontSize: 12, color: '#475569', fontWeight: '600' },
+  legendText: { fontSize: 12, color: theme.mutedText, fontWeight: '600' },
 });

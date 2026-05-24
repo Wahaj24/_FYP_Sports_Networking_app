@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Challenge } from "@/services/challenges";
+import { useTheme } from "@/constants/theme";
 
 interface ChallengeCardProps {
   challenge: Challenge;
@@ -10,12 +11,15 @@ interface ChallengeCardProps {
 }
 
 export default function ChallengeCard({ challenge, onPress, participantStatus }: ChallengeCardProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const getDifficultyColor = (diff: string) => {
     switch (diff) {
-      case "easy": return "#10B981"; // Emerald
-      case "medium": return "#F59E0B"; // Amber
-      case "hard": return "#EF4444"; // Red
-      default: return "#64748B";
+      case "easy": return theme.primary;
+      case "medium": return isDark ? "#FBBF24" : "#D97706";
+      case "hard": return theme.danger;
+      default: return theme.mutedText;
     }
   };
 
@@ -24,16 +28,16 @@ export default function ChallengeCard({ challenge, onPress, participantStatus }:
   const getStatusBadge = () => {
     if (participantStatus) {
       switch (participantStatus) {
-        case "joined": return { text: "Joined", color: "#3B82F6", bg: "#EFF6FF" }; // Blue
-        case "submitted": return { text: "Under Review", color: "#F59E0B", bg: "#FEF3C7" }; // Amber
-        case "completed": return { text: "Completed", color: "#16A34A", bg: "#DCFCE7" }; // Green
+        case "joined": return { text: "Joined", color: "#3B82F6", bg: isDark ? "rgba(59, 130, 246, 0.15)" : "#EFF6FF" };
+        case "submitted": return { text: "Under Review", color: isDark ? theme.warning : "#B45309", bg: isDark ? "rgba(250, 204, 21, 0.15)" : "#FEF3C7" };
+        case "completed": return { text: "Completed", color: theme.primary, bg: isDark ? "rgba(34, 197, 94, 0.15)" : "#E8F8EF" };
       }
     }
     
     switch (challenge.status) {
-      case "active": return { text: "Active", color: "#16A34A", bg: "#DCFCE7" };
-      case "completed": return { text: "Ended", color: "#64748B", bg: "#F1F5F9" };
-      case "cancelled": return { text: "Cancelled", color: "#EF4444", bg: "#FEE2E2" };
+      case "active": return { text: "Active", color: theme.primary, bg: isDark ? "rgba(34, 197, 94, 0.15)" : "#E8F8EF" };
+      case "completed": return { text: "Ended", color: theme.mutedText, bg: theme.chip };
+      case "cancelled": return { text: "Cancelled", color: theme.danger, bg: isDark ? "rgba(239, 68, 68, 0.15)" : "#FEE2E2" };
       default: return null;
     }
   };
@@ -48,7 +52,7 @@ export default function ChallengeCard({ challenge, onPress, participantStatus }:
     >
       <View style={styles.header}>
         <View style={styles.sportBadge}>
-          <Ionicons name="trophy-outline" size={12} color="#16A34A" />
+          <Ionicons name="trophy-outline" size={12} color={theme.primary} />
           <Text style={styles.sportText}>{challenge.sport}</Text>
         </View>
         
@@ -72,14 +76,14 @@ export default function ChallengeCard({ challenge, onPress, participantStatus }:
         </View>
 
         <View style={styles.infoRow}>
-          <Ionicons name="star" size={14} color="#F59E0B" />
+          <Ionicons name="star" size={14} color={isDark ? theme.warning : "#D97706"} />
           <Text style={styles.infoText}>
             {challenge.reward_points} pts
           </Text>
         </View>
 
         <View style={styles.infoRow}>
-          <Ionicons name="time-outline" size={14} color="#64748B" />
+          <Ionicons name="time-outline" size={14} color={theme.mutedText} />
           <Text style={styles.infoText}>
             {new Date(challenge.end_date).toLocaleDateString()}
           </Text>
@@ -89,15 +93,15 @@ export default function ChallengeCard({ challenge, onPress, participantStatus }:
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    shadowColor: "#000",
+    borderColor: theme.border,
+    shadowColor: theme.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -112,7 +116,7 @@ const styles = StyleSheet.create({
   sportBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F0FDF4",
+    backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#F0FDF4",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -121,7 +125,7 @@ const styles = StyleSheet.create({
   sportText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#16A34A",
+    color: theme.primary,
   },
   statusBadge: {
     paddingHorizontal: 8,
@@ -135,7 +139,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
     marginBottom: 12,
     lineHeight: 22,
   },
@@ -152,6 +156,6 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#64748B",
+    color: theme.mutedText,
   },
 });

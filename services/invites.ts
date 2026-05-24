@@ -85,7 +85,13 @@ export async function sendPlayerInvite(
     throw new Error("Only the host can invite players to this match");
   }
   if (match.status !== "open") throw new Error("This match is not open");
-  if ((match.current_players ?? 0) >= match.max_players) {
+
+  const { syncMatchPlayerCount } = require("./matches");
+  const syncRes = await syncMatchPlayerCount(matchId);
+  const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
+  const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+
+  if (currentCount >= maxPlayers) {
     throw new Error("This match is full");
   }
 
@@ -229,23 +235,8 @@ export async function updateInviteStatus(
       );
     }
 
-    const { data: match } = await supabase
-      .from("matches")
-      .select("max_players, current_players")
-      .eq("id", invite.match_id)
-      .single();
-
-    if (match) {
-      const nextCount = Math.min(
-        match.max_players,
-        (match.current_players ?? 0) + 1
-      );
-      const nextStatus = nextCount >= match.max_players ? "full" : "open";
-      await supabase
-        .from("matches")
-        .update({ current_players: nextCount, status: nextStatus })
-        .eq("id", invite.match_id);
-    }
+    const { syncMatchPlayerCount } = require("./matches");
+    await syncMatchPlayerCount(invite.match_id);
 
     const { data: room } = await supabase
       .from("chat_rooms")

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReportReason } from '@/services/safety';
+import { useTheme } from '@/constants/theme';
 
 type ReportModalProps = {
   visible: boolean;
@@ -31,6 +32,8 @@ const REASONS: ReportReason[] = [
 ];
 
 export default function ReportModal({ visible, onClose, onSubmit }: ReportModalProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [selectedReason, setSelectedReason] = useState<ReportReason | null>(null);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
@@ -66,7 +69,7 @@ export default function ReportModal({ visible, onClose, onSubmit }: ReportModalP
               <View style={styles.header}>
                 <Text style={styles.title}>Submit Report</Text>
                 <TouchableOpacity onPress={handleClose} disabled={loading} style={styles.closeBtn}>
-                  <Ionicons name="close" size={24} color="#64748B" />
+                  <Ionicons name="close" size={24} color={theme.mutedText} />
                 </TouchableOpacity>
               </View>
 
@@ -104,7 +107,7 @@ export default function ReportModal({ visible, onClose, onSubmit }: ReportModalP
               <TextInput
                 style={styles.textInput}
                 placeholder="Provide more context..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={theme.placeholder}
                 multiline
                 maxLength={500}
                 value={description}
@@ -126,7 +129,7 @@ export default function ReportModal({ visible, onClose, onSubmit }: ReportModalP
                   disabled={!selectedReason || loading}
                 >
                   {loading ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color={isDark ? theme.background : "#FFFFFF"} size="small" />
                   ) : (
                     <Text style={styles.submitBtnText}>Submit Report</Text>
                   )}
@@ -140,17 +143,17 @@ export default function ReportModal({ visible, onClose, onSubmit }: ReportModalP
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: theme.overlay || 'rgba(15, 23, 42, 0.6)',
     justifyContent: 'flex-end',
   },
   keyboardView: {
     width: '100%',
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -166,14 +169,14 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   closeBtn: {
     padding: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 8,
     marginBottom: 20,
   },
@@ -188,55 +191,55 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: theme.border,
+    backgroundColor: theme.background,
   },
   reasonOptionSelected: {
-    borderColor: '#16A34A',
-    backgroundColor: '#F0FDF4',
+    borderColor: theme.primary,
+    backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : '#F0FDF4',
   },
   radio: {
     width: 20,
     height: 20,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: '#CBD5E1',
+    borderColor: theme.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   radioSelected: {
-    borderColor: '#16A34A',
+    borderColor: theme.primary,
   },
   radioInner: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
   },
   reasonText: {
     fontSize: 15,
-    color: '#334155',
+    color: theme.text,
     fontWeight: '500',
   },
   reasonTextSelected: {
-    color: '#166534',
+    color: theme.primary,
     fontWeight: '700',
   },
   inputLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#334155',
+    color: theme.text,
     marginBottom: 8,
   },
   textInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.input || theme.background,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 16,
     fontSize: 15,
-    color: '#0F172A',
+    color: theme.text,
     height: 100,
     textAlignVertical: 'top',
     marginBottom: 24,
@@ -249,29 +252,29 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 16,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: theme.chip,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelBtnText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#475569',
+    color: theme.text,
   },
   submitBtn: {
     flex: 1,
     paddingVertical: 16,
     borderRadius: 12,
-    backgroundColor: '#DC2626', // Use red to signify reporting action
+    backgroundColor: theme.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   submitBtnDisabled: {
-    backgroundColor: '#FCA5A5',
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.3)' : '#FCA5A5',
   },
   submitBtnText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
   },
 });

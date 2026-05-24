@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Coach } from '@/types/coaches';
+import { useTheme } from '@/constants/theme';
 
 interface CoachCardProps {
   coach: Coach & { profiles?: { full_name: string; avatar_url: string | null }; club?: { name: string } };
@@ -9,6 +10,8 @@ interface CoachCardProps {
 }
 
 export function CoachCard({ coach, onPress }: CoachCardProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const avatarUrl = coach.profiles?.avatar_url || coach.avatar_url;
   const name = coach.profiles?.full_name || coach.full_name;
 
@@ -31,7 +34,7 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
           </View>
           <Text style={styles.sport}>{coach.sport} Coach</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            <Ionicons name="location-outline" size={12} color="#64748B" /> {coach.city}
+            <Ionicons name="location-outline" size={12} color={theme.mutedText} /> {coach.city}
             {coach.club && ` • ${coach.club.name}`}
           </Text>
         </View>
@@ -39,15 +42,15 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
 
       <View style={styles.statsRow}>
         <View style={styles.stat}>
-          <Ionicons name="star" size={16} color="#EAB308" />
+          <Ionicons name="star" size={16} color={isDark ? theme.warning : "#D97706"} />
           <Text style={styles.statText}>{coach.rating > 0 ? coach.rating.toFixed(1) : 'New'}</Text>
         </View>
         <View style={styles.stat}>
-          <Ionicons name="briefcase-outline" size={16} color="#64748B" />
+          <Ionicons name="briefcase-outline" size={16} color={theme.mutedText} />
           <Text style={styles.statText}>{coach.experience_years} yrs exp</Text>
         </View>
         <View style={styles.priceContainer}>
-          <Text style={styles.price}>${coach.price_per_session}</Text>
+          <Text style={styles.price}>PKR {coach.price_per_session}</Text>
           <Text style={styles.priceSub}>/ session</Text>
         </View>
       </View>
@@ -55,13 +58,13 @@ export function CoachCard({ coach, onPress }: CoachCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     marginBottom: 12,
   },
   topRow: {
@@ -73,18 +76,18 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: theme.background,
   },
   avatarPlaceholder: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
     fontSize: 24,
     fontWeight: '700',
   },
@@ -99,20 +102,20 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
   },
   verifiedIcon: {
     marginLeft: 4,
   },
   sport: {
     fontSize: 14,
-    color: '#16A34A',
+    color: theme.primary,
     fontWeight: '600',
     marginTop: 2,
   },
   meta: {
     fontSize: 13,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 4,
   },
   statsRow: {
@@ -120,7 +123,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: theme.border,
     paddingTop: 12,
   },
   stat: {
@@ -131,7 +134,7 @@ const styles = StyleSheet.create({
     marginLeft: 6,
     fontSize: 14,
     fontWeight: '600',
-    color: '#334155',
+    color: theme.text,
   },
   priceContainer: {
     alignItems: 'flex-end',
@@ -139,10 +142,10 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
   },
   priceSub: {
     fontSize: 11,
-    color: '#64748B',
+    color: theme.mutedText,
   },
 });

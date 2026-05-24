@@ -18,6 +18,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme, Colors } from "@/constants/theme";
 import { isUserBlocked, blockUser, reportUser, reportMessage } from "@/services/safety";
 import ReportModal from "@/components/ReportModal";
 
@@ -32,6 +33,8 @@ type Message = {
 export default function DirectChatScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [recipientName, setRecipientName] = useState("Player");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -177,12 +180,12 @@ export default function DirectChatScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color="#000" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
           <Text style={styles.headerName}>{recipientName}</Text>
           <View style={{ flex: 1 }} />
           <TouchableOpacity onPress={handleHeaderMenu} style={{ padding: 4 }}>
-            <Ionicons name="ellipsis-horizontal" size={24} color="#0F172A" />
+            <Ionicons name="ellipsis-horizontal" size={24} color={theme.text} />
           </TouchableOpacity>
         </View>
 
@@ -211,7 +214,7 @@ export default function DirectChatScreen() {
               <Text
                 style={[
                   styles.messageText,
-                  item.sender_id === myUserId && { color: "#FFFFFF" },
+                  item.sender_id === myUserId && { color: isDark ? theme.background : "#FFFFFF" },
                 ]}
               >
                 {item.content}
@@ -233,13 +236,14 @@ export default function DirectChatScreen() {
           <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
             <TextInput
               placeholder="Type a message"
-              style={styles.input}
+              placeholderTextColor={theme.placeholder}
+              style={[styles.input, { color: theme.text }]}
               value={input}
               onChangeText={setInput}
               multiline
             />
             <TouchableOpacity onPress={sendMessage}>
-              <Ionicons name="send" size={22} color="#2563EB" />
+              <Ionicons name="send" size={22} color={theme.primary} />
             </TouchableOpacity>
           </View>
         )}
@@ -256,37 +260,37 @@ export default function DirectChatScreen() {
 
 /* ================= STYLES ================= */
 
-const styles = StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.background,
   },
   shell: {
     flex: 1,
     width: "100%",
     alignSelf: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.background,
   },
   wideShell: {
     maxWidth: 860,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: theme.border,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: theme.border,
   },
 
   headerName: {
     marginLeft: 12,
     fontSize: 17,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
   },
 
   messageBubble: {
@@ -300,50 +304,54 @@ const styles = StyleSheet.create({
   },
 
   myMessage: {
-    backgroundColor: "#2563EB",
+    backgroundColor: theme.primary,
     alignSelf: "flex-end",
   },
 
   otherMessage: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: theme.card,
     alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: theme.border,
   },
 
   messageText: {
     fontSize: 15,
-    color: "#0F172A",
+    color: theme.text,
   },
 
   inputBar: {
     flexDirection: "row",
     alignItems: "center",
     padding: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
 
   input: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.background,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
     marginRight: 10,
     fontSize: 15,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
 
   blockedBar: {
     padding: 16,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.background,
     alignItems: "center",
     justifyContent: "center",
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: theme.border,
   },
 
   blockedText: {
-    color: "#64748B",
+    color: theme.mutedText,
     fontSize: 14,
     fontWeight: "600",
   },

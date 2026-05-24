@@ -9,6 +9,7 @@ import {
 import type { AvailabilitySlot } from "@/types/matchmaking";
 import { Ionicons } from "@expo/vector-icons";
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 type AvailabilityEditorProps = {
   value: AvailabilitySlot[];
@@ -21,6 +22,9 @@ export default function AvailabilityEditor({
   onChange,
   accentColor = "#16A34A",
 }: AvailabilityEditorProps) {
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const updateSlot = (
     index: number,
     field: keyof AvailabilitySlot,
@@ -79,7 +83,7 @@ export default function AvailabilityEditor({
           <View style={styles.slotHeader}>
             <Text style={styles.slotTitle}>Slot {index + 1}</Text>
             <TouchableOpacity onPress={() => removeSlot(index)} style={styles.removeBtn}>
-              <Ionicons name="trash-outline" size={16} color="#DC2626" />
+              <Ionicons name="trash-outline" size={16} color={theme.danger} />
             </TouchableOpacity>
           </View>
 
@@ -117,7 +121,7 @@ export default function AvailabilityEditor({
                 value={slot.start}
                 onChangeText={(nextValue) => updateSlot(index, "start", nextValue)}
                 placeholder="18:00"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={theme.placeholder}
                 keyboardType="numbers-and-punctuation"
               />
             </View>
@@ -128,7 +132,7 @@ export default function AvailabilityEditor({
                 value={slot.end}
                 onChangeText={(nextValue) => updateSlot(index, "end", nextValue)}
                 placeholder="21:00"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={theme.placeholder}
                 keyboardType="numbers-and-punctuation"
               />
             </View>
@@ -150,19 +154,19 @@ export default function AvailabilityEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: {
     marginTop: 8,
   },
   label: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
     marginBottom: 4,
   },
   hint: {
     fontSize: 11,
-    color: "#64748B",
+    color: theme.mutedText,
     marginBottom: 10,
     lineHeight: 16,
   },
@@ -173,7 +177,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   presetChip: {
-    backgroundColor: "#ECFDF5",
+    backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : "#ECFDF5",
     borderWidth: 1,
     borderRadius: 18,
     paddingHorizontal: 12,
@@ -184,9 +188,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   slotCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
@@ -200,20 +204,20 @@ const styles = StyleSheet.create({
   slotTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
   },
   removeBtn: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.15)' : "#FEF2F2",
     alignItems: "center",
     justifyContent: "center",
   },
   smallLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748B",
+    color: theme.mutedText,
     marginBottom: 6,
   },
   dayRow: {
@@ -225,9 +229,9 @@ const styles = StyleSheet.create({
   dayChip: {
     minWidth: 42,
     alignItems: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 8,
@@ -235,10 +239,10 @@ const styles = StyleSheet.create({
   dayChipText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.text,
   },
   dayChipTextActive: {
-    color: "#FFFFFF",
+    color: isDark ? theme.background : "#FFFFFF",
   },
   timeRow: {
     flexDirection: "row",
@@ -248,20 +252,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   timeInput: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#0F172A",
+    color: theme.text,
     fontSize: 14,
   },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.card,
     borderWidth: 1,
     borderRadius: 12,
     borderStyle: "dashed",
@@ -275,7 +279,7 @@ const styles = StyleSheet.create({
   limitText: {
     marginTop: 8,
     fontSize: 11,
-    color: "#64748B",
+    color: theme.mutedText,
     textAlign: "right",
   },
 });

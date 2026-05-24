@@ -4,10 +4,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getClubById, requestJoinClub, getClubEvents } from '@/services/clubs';
 import { Club, ClubEvent } from '@/types/clubs';
+import { useTheme } from '@/constants/theme';
 
 export default function ClubDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
+
   const [club, setClub] = useState<Club | null>(null);
   const [events, setEvents] = useState<ClubEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +54,7 @@ export default function ClubDetailsScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
@@ -62,7 +66,7 @@ export default function ClubDetailsScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
         </View>
 
@@ -75,7 +79,7 @@ export default function ClubDetailsScreen() {
 
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
-              <Ionicons name="people" size={20} color="#16A34A" />
+              <Ionicons name="people" size={20} color={theme.primary} />
               <Text style={styles.statVal}>{club.current_members}</Text>
               <Text style={styles.statLabel}>Members</Text>
             </View>
@@ -103,7 +107,7 @@ export default function ClubDetailsScreen() {
                     {new Date(event.event_date).toLocaleDateString()} at {event.start_time}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
+                <Ionicons name="chevron-forward" size={20} color={theme.placeholder} />
               </TouchableOpacity>
             ))
           ) : (
@@ -119,7 +123,7 @@ export default function ClubDetailsScreen() {
           disabled={joining}
         >
           {joining ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={isDark ? theme.background : "#FFFFFF"} />
           ) : (
             <Text style={styles.joinBtnText}>Request to Join Club</Text>
           )}
@@ -129,16 +133,16 @@ export default function ClubDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: theme.background,
   },
   scrollContent: {
     paddingBottom: 40,
@@ -149,10 +153,10 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     padding: 8,
     borderRadius: 20,
-    shadowColor: '#000',
+    shadowColor: theme.shadow,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
@@ -166,7 +170,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
@@ -175,17 +179,17 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
   },
   name: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0F172A',
+    color: theme.text,
     textAlign: 'center',
   },
   sport: {
     fontSize: 16,
-    color: '#64748B',
+    color: theme.mutedText,
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 24,
@@ -197,45 +201,45 @@ const styles = StyleSheet.create({
   },
   statBox: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     minWidth: 120,
   },
   statVal: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
     marginTop: 8,
   },
   statLabel: {
     fontSize: 13,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 2,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
     marginBottom: 12,
   },
   description: {
     fontSize: 15,
-    color: '#475569',
+    color: theme.text,
     lineHeight: 22,
     marginBottom: 32,
   },
   eventCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     padding: 16,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: theme.border,
     marginBottom: 12,
   },
   eventInfo: {
@@ -244,27 +248,27 @@ const styles = StyleSheet.create({
   eventTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: theme.text,
   },
   eventTime: {
     fontSize: 14,
-    color: '#64748B',
+    color: theme.mutedText,
     marginTop: 4,
   },
   noEventsText: {
     fontSize: 15,
-    color: '#64748B',
+    color: theme.mutedText,
     fontStyle: 'italic',
   },
   footer: {
     padding: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.card,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: theme.border,
     paddingBottom: 40,
   },
   joinBtn: {
-    backgroundColor: '#16A34A',
+    backgroundColor: theme.primary,
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: 'center',
@@ -273,7 +277,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   joinBtnText: {
-    color: '#FFFFFF',
+    color: isDark ? theme.background : '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },

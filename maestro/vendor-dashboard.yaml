@@ -1,0 +1,8 @@
+appId: host.exp.exponent
+---
+- launchApp
+- tapOn:
+    id: "vendor-dashboard-tab"
+- assertVisible: "Dashboard"
+- tapOn:
+    id: "manage-venues-button"

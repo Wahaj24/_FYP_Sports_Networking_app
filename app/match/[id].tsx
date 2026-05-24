@@ -15,14 +15,16 @@ import {
   type MatchRow,
   requestToJoinMatch,
   respondToJoinRequest,
-  cancelJoinRequest
+  cancelJoinRequest,
+  syncMatchPlayerCount
 } from "@/services/matches";
 import { createReview } from "@/services/reviews";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View, ActivityIndicator, Modal } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 type Participant = {
   user_id: string;
@@ -33,11 +35,14 @@ type Participant = {
 
 export default function MatchDetail() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [match, setMatch] = useState<MatchRow | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [myUserId, setMyUserId] = useState("");
   const [myRequestStatus, setMyRequestStatus] = useState<string | null>(null);
+  const [myRequestType, setMyRequestType] = useState<"request" | "invite" | null>(null);
   const [rating, setRating] = useState("5");
   const [feedback, setFeedback] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -49,13 +54,22 @@ export default function MatchDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
+      // Proactively sync player count on load
+      const syncRes = await syncMatchPlayerCount(id);
+
       const [user, matchResult, participantsResult] = await Promise.all([
         getCurrentUser(),
         getMatchById(id),
         getMatchParticipants(id),
       ]);
       setMyUserId(user?.id ?? "");
-      setMatch((matchResult.data as MatchRow) ?? null);
+      
+      const fetchedMatch = (matchResult.data as MatchRow) ?? null;
+      if (fetchedMatch && syncRes) {
+        fetchedMatch.current_players = syncRes.current_players;
+        fetchedMatch.status = syncRes.status;
+      }
+      setMatch(fetchedMatch);
       setParticipants((participantsResult.data as Participant[]) ?? []);
 
       // Check if current user has a pending/rejected/cancelled request/invite
@@ -108,16 +122,21 @@ export default function MatchDetail() {
 
         if (isAccepted) {
           setMyRequestStatus("accepted");
+          setMyRequestType(null);
         } else if (myParticipation?.status === "left") {
           // If they left, they can request again
           setMyRequestStatus("left");
+          setMyRequestType(null);
         } else if (latestActive) {
           setMyRequestStatus(latestActive.status);
+          setMyRequestType(latestActive.type);
         } else {
           setMyRequestStatus(null);
+          setMyRequestType(null);
         }
       } else {
         setMyRequestStatus(null);
+        setMyRequestType(null);
       }
     } catch (err) {
       console.error("Failed to load match details", err);
@@ -126,9 +145,11 @@ export default function MatchDetail() {
     }
   }, [id]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   useEffect(() => {
     if (!id) return;
@@ -172,6 +193,7 @@ export default function MatchDetail() {
   const isHost = match?.host_user_id === myUserId;
   const amAcceptedParticipant = participants.some((p) => p.user_id === myUserId);
   const hasPendingRequest = myRequestStatus === "pending";
+  const isPastMatch = match && new Date(match.scheduled_at).getTime() < Date.now() && match.status !== "live" && match.status !== "completed" && match.status !== "cancelled";
 
   // ─── Actions ────────────────────────────────────────────────────────────
 
@@ -292,8 +314,8 @@ export default function MatchDetail() {
   if (!match || pageLoading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
-        <Text style={{ marginTop: 12, color: "#64748B", fontWeight: "600" }}>Loading match details...</Text>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={{ marginTop: 12, color: theme.mutedText, fontWeight: "600" }}>Loading match details...</Text>
       </View>
     );
   }
@@ -308,7 +330,7 @@ export default function MatchDetail() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{match.sport} Match</Text>
       </View>
@@ -323,12 +345,12 @@ export default function MatchDetail() {
             <View style={styles.card}>
               <View style={styles.matchHeaderRow}>
                 <View style={styles.sportBadge}>
-                  <Ionicons name="football-outline" size={14} color="#16A34A" />
+                  <Ionicons name="football-outline" size={14} color={theme.success} />
                   <Text style={styles.sportBadgeText}>{match.sport}</Text>
                 </View>
-                <View style={[styles.statusBadge, getStatusStyle(match.status)]}>
-                  <Text style={[styles.statusBadgeText, getStatusTextStyle(match.status)]}>
-                    {match.status}
+                <View style={[styles.statusBadge, isPastMatch ? { backgroundColor: theme.warning + "22" } : getStatusStyle(match.status, theme)]}>
+                  <Text style={[styles.statusBadgeText, isPastMatch ? { color: theme.warning } : getStatusTextStyle(match.status, theme)]}>
+                    {isPastMatch ? "Expired" : match.status}
                   </Text>
                 </View>
               </View>
@@ -339,7 +361,7 @@ export default function MatchDetail() {
               <View style={styles.divider} />
 
               <View style={styles.detailRow}>
-                <Ionicons name="location-outline" size={16} color="#64748B" style={styles.detailIcon} />
+                <Ionicons name="location-outline" size={16} color={theme.mutedText} style={styles.detailIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.detailLabel}>Venue & Address</Text>
                   <Text style={styles.detailValue}>{match.location}</Text>
@@ -347,7 +369,7 @@ export default function MatchDetail() {
               </View>
 
               <View style={styles.detailRow}>
-                <Ionicons name="calendar-outline" size={16} color="#64748B" style={styles.detailIcon} />
+                <Ionicons name="calendar-outline" size={16} color={theme.mutedText} style={styles.detailIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.detailLabel}>Date & Time</Text>
                   <Text style={styles.detailValue}>
@@ -364,12 +386,12 @@ export default function MatchDetail() {
 
               <View style={styles.statsRow}>
                 <View style={styles.statCol}>
-                  <Ionicons name="bar-chart-outline" size={16} color="#64748B" style={{ marginBottom: 2 }} />
+                  <Ionicons name="bar-chart-outline" size={16} color={theme.mutedText} style={{ marginBottom: 2 }} />
                   <Text style={styles.statLabel}>Skill Level</Text>
                   <Text style={styles.statValue}>{match.level || "Open Level"}</Text>
                 </View>
                 <View style={styles.statCol}>
-                  <Ionicons name="people-outline" size={16} color="#64748B" style={{ marginBottom: 2 }} />
+                  <Ionicons name="people-outline" size={16} color={theme.mutedText} style={{ marginBottom: 2 }} />
                   <Text style={styles.statLabel}>Players</Text>
                   <Text style={styles.statValue}>{match.current_players} / {match.max_players}</Text>
                 </View>
@@ -377,7 +399,7 @@ export default function MatchDetail() {
 
               {match.status === "cancelled" && (
                 <View style={styles.cancellationBanner}>
-                  <Ionicons name="alert-circle-outline" size={18} color="#DC2626" style={{ marginTop: 2 }} />
+                  <Ionicons name="alert-circle-outline" size={18} color={theme.danger} style={{ marginTop: 2 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cancellationTitle}>Match Cancelled</Text>
                     <Text style={styles.cancellationMeta}>Cancelled by: {isHost ? "You / Host" : "Host"}</Text>
@@ -403,7 +425,7 @@ export default function MatchDetail() {
                       {hostProfile.skill_level || "Intermediate"} · ⭐ {(hostProfile.rating ?? 4.5).toFixed(1)}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                  <Ionicons name="chevron-forward" size={18} color={theme.mutedText} />
                 </TouchableOpacity>
               ) : (
                 <Text style={styles.noHostText}>Loading host profile...</Text>
@@ -412,138 +434,213 @@ export default function MatchDetail() {
               {/* User's request status */}
               {match.status !== "cancelled" && (
                 <>
-                  {hasPendingRequest && !amAcceptedParticipant && (
+                  {isPastMatch && (
+                    <View style={styles.expiredBanner}>
+                      <Ionicons name="information-circle-outline" size={16} color={theme.warning} />
+                      <Text style={styles.expiredBannerText}>
+                        This match time has passed and the match was not started.
+                      </Text>
+                    </View>
+                  )}
+                  {myRequestStatus === "pending" && myRequestType === "invite" && !amAcceptedParticipant && !isPastMatch && (
+                    <View style={styles.inviteBanner}>
+                      <Ionicons name="mail-outline" size={16} color={theme.primary} />
+                      <Text style={styles.inviteBannerText}>
+                        You have been invited to this match. Manage this invite from Requests.
+                      </Text>
+                    </View>
+                  )}
+                  {myRequestStatus === "pending" && myRequestType === "request" && !amAcceptedParticipant && !isPastMatch && (
                     <View style={styles.pendingBanner}>
-                      <Ionicons name="time-outline" size={16} color="#D97706" />
+                      <Ionicons name="time-outline" size={16} color={theme.warning} />
                       <Text style={styles.pendingBannerText}>Your join request is pending approval</Text>
                     </View>
                   )}
-                  {myRequestStatus === "rejected" && !amAcceptedParticipant && (
+                  {myRequestStatus === "rejected" && !amAcceptedParticipant && !isPastMatch && (
                     <View style={styles.rejectedBanner}>
-                      <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+                      <Ionicons name="close-circle-outline" size={16} color={theme.danger} />
                       <Text style={styles.rejectedBannerText}>Your join request was declined</Text>
                     </View>
                   )}
-                  {myRequestStatus === "cancelled" && !amAcceptedParticipant && (
-                    <View style={[styles.rejectedBanner, { backgroundColor: "#F1F5F9", borderColor: "#CBD5E1" }]}>
-                      <Ionicons name="close-circle-outline" size={16} color="#64748B" />
-                      <Text style={[styles.rejectedBannerText, { color: "#64748B" }]}>Your join request was withdrawn</Text>
+                  {myRequestStatus === "cancelled" && !amAcceptedParticipant && !isPastMatch && (
+                    <View style={[styles.rejectedBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                      <Ionicons name="close-circle-outline" size={16} color={theme.mutedText} />
+                      <Text style={[styles.rejectedBannerText, { color: theme.mutedText }]}>Your join request was withdrawn</Text>
                     </View>
                   )}
-                  {myRequestStatus === "left" && !amAcceptedParticipant && (
-                    <View style={[styles.rejectedBanner, { backgroundColor: "#F1F5F9", borderColor: "#CBD5E1" }]}>
-                      <Ionicons name="exit-outline" size={16} color="#64748B" />
-                      <Text style={[styles.rejectedBannerText, { color: "#64748B" }]}>You left this match</Text>
+                  {myRequestStatus === "left" && !amAcceptedParticipant && !isPastMatch && (
+                    <View style={[styles.rejectedBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                      <Ionicons name="exit-outline" size={16} color={theme.mutedText} />
+                      <Text style={[styles.rejectedBannerText, { color: theme.mutedText }]}>You left this match</Text>
                     </View>
                   )}
                 </>
               )}
 
               {/* Normal Participant Actions */}
-              {match.status !== "cancelled" && (
+              {match.status !== "cancelled" && match.status !== "completed" && (
                 <View style={styles.actionRow}>
-                  {!amAcceptedParticipant && !isHost && (
+                  {actionLoading ? (
+                    <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                      <ActivityIndicator size="small" color={theme.mutedText} style={{ marginRight: 6 }} />
+                      <Text style={[styles.primaryText, { color: theme.mutedText }]}>Updating...</Text>
+                    </View>
+                  ) : isPastMatch ? (
+                    <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                      <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match has expired</Text>
+                    </View>
+                  ) : (
                     <>
-                      {myRequestStatus === null && match.status === "open" && (
-                        <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
-                          <Text style={styles.primaryText}>{actionLoading ? "Sending..." : "Request to Join"}</Text>
-                        </TouchableOpacity>
+                      {!amAcceptedParticipant && !isHost && (
+                        <>
+                          {myRequestStatus === null && match.status === "open" && (
+                            <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
+                              <Text style={styles.primaryText}>{actionLoading ? "Sending..." : "Request to Join"}</Text>
+                            </TouchableOpacity>
+                          )}
+                          {myRequestStatus === null && match.status === "full" && (
+                            <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                              <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is full</Text>
+                            </View>
+                          )}
+                          {myRequestStatus === "pending" && myRequestType === "request" && (
+                            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: theme.danger }]} onPress={onCancelRequest} disabled={actionLoading}>
+                              <Text style={styles.primaryText}>{actionLoading ? "Withdrawing..." : "Cancel Request"}</Text>
+                            </TouchableOpacity>
+                          )}
+                          {myRequestStatus === "pending" && myRequestType === "invite" && (
+                            <TouchableOpacity style={styles.primaryBtn} onPress={() => router.push("/notifications" as any)}>
+                              <Ionicons name="notifications-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+                              <Text style={styles.primaryText}>Go to Requests</Text>
+                            </TouchableOpacity>
+                          )}
+                          {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "open" && (
+                            <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
+                              <Text style={styles.primaryText}>{actionLoading ? "Sending..." : "Request Again"}</Text>
+                            </TouchableOpacity>
+                          )}
+                          {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "full" && (
+                            <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                              <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is full</Text>
+                            </View>
+                          )}
+                          {myRequestStatus === "left" && (
+                            <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                              <Text style={[styles.primaryText, { color: theme.mutedText }]}>You left this match</Text>
+                            </View>
+                          )}
+                        </>
                       )}
-                      {myRequestStatus === "pending" && (
-                        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: "#DC2626" }]} onPress={onCancelRequest} disabled={actionLoading}>
-                          <Text style={styles.primaryText}>{actionLoading ? "Withdrawing..." : "Cancel Request"}</Text>
-                        </TouchableOpacity>
-                      )}
-                      {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "open" && (
-                        <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
-                          <Text style={styles.primaryText}>{actionLoading ? "Sending..." : "Request Again"}</Text>
-                        </TouchableOpacity>
-                      )}
-                      {myRequestStatus === "left" && (
-                        <View style={[styles.primaryBtn, { backgroundColor: "#94A3B8" }]}>
-                          <Text style={styles.primaryText}>You left this match</Text>
-                        </View>
-                      )}
-                    </>
-                  )}
 
-                  {!isHost && amAcceptedParticipant && (
-                    <>
-                      {match.status === "live" ? (
-                        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: "#DC2626" }]} onPress={() => router.push(`/live-match/${id}` as any)} disabled={actionLoading}>
-                          <Text style={styles.primaryText}>🔴 Watch Live</Text>
-                        </TouchableOpacity>
-                      ) : (
-                        <View style={[styles.primaryBtn, { backgroundColor: "#94A3B8" }]}>
-                          <Text style={styles.primaryText}>⏳ Waiting for Host</Text>
-                        </View>
-                      )}
-                      {(match.status === "open" || match.status === "upcoming" || match.status === "full") && (
-                        <TouchableOpacity style={styles.secondaryBtn} onPress={onLeave} disabled={actionLoading}>
-                          <Text style={styles.secondaryText}>Leave Match</Text>
-                        </TouchableOpacity>
+                      {!isHost && amAcceptedParticipant && (
+                        <>
+                          {match.status === "live" ? (
+                            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: theme.danger }]} onPress={() => router.push(`/live-match/${id}` as any)} disabled={actionLoading}>
+                              <Text style={styles.primaryText}>🔴 Watch Live</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                              <Text style={[styles.primaryText, { color: theme.mutedText }]}>⏳ Waiting for Host</Text>
+                            </View>
+                          )}
+                          {(match.status === "open" || match.status === "upcoming" || match.status === "full") && (
+                            <TouchableOpacity style={styles.secondaryBtn} onPress={onLeave} disabled={actionLoading}>
+                              <Text style={styles.secondaryText}>{actionLoading ? "Leaving..." : "Leave Match"}</Text>
+                            </TouchableOpacity>
+                          )}
+                        </>
                       )}
                     </>
                   )}
                 </View>
               )}
 
-              {/* Host actions */}
-              {isHost && match.status !== "cancelled" && (
-                <View style={{ marginTop: 8 }}>
-                  {/* Invite Players button */}
-                  {match.status !== "completed" && (
-                    <View style={styles.actionRow}>
-                      <TouchableOpacity 
-                        style={styles.primaryBtn} 
-                        onPress={() => router.push({ pathname: "/matchmaking/find-players", params: { match_id: id } })}
-                      >
-                        <Ionicons name="person-add-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.primaryText}>Invite Players</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                  
-                  {/* Live lifecycle action buttons */}
-                  <View style={styles.actionRow}>
-                    {match.status === "open" || match.status === "upcoming" || match.status === "full" ? (
-                      <TouchableOpacity 
-                        style={[styles.primaryBtn, { backgroundColor: "#16A34A" }]} 
-                        onPress={() => router.push(`/live-match/${id}` as any)}
-                      >
-                        <Ionicons name="play" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.primaryText}>Start Match</Text>
-                      </TouchableOpacity>
-                    ) : match.status === "live" ? (
-                      <TouchableOpacity 
-                        style={[styles.primaryBtn, { backgroundColor: "#DC2626" }]} 
-                        onPress={() => router.push(`/live-match/${id}` as any)}
-                      >
-                        <Ionicons name="logo-youtube" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.primaryText}>Watch Live</Text>
-                      </TouchableOpacity>
-                    ) : match.status === "completed" ? (
-                      <TouchableOpacity 
-                        style={[styles.primaryBtn, { backgroundColor: "#2563EB" }]} 
-                        onPress={() => router.push(`/live-match/${id}` as any)}
-                      >
-                        <Ionicons name="trophy-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.primaryText}>View Summary</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
+              {/* Completed Match View Summary for Host & Accepted Participants */}
+              {match.status === "completed" && (isHost || amAcceptedParticipant) && (
+                <View style={styles.actionRow}>
+                  <TouchableOpacity 
+                    style={[styles.primaryBtn, { backgroundColor: theme.primary }]} 
+                    onPress={() => router.push(`/live-match/${id}` as any)}
+                  >
+                    <Ionicons name="trophy-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />
+                    <Text style={styles.primaryText}>View Summary</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
-                  {/* Cancel Match Option if upcoming */}
-                  {(match.status === "open" || match.status === "upcoming" || match.status === "full") && (
+              {/* Host actions */}
+              {isHost && match.status !== "cancelled" && match.status !== "completed" && (
+                <View style={{ marginTop: 8 }}>
+                  {isPastMatch ? (
                     <View style={styles.actionRow}>
-                      <TouchableOpacity 
-                        style={styles.dangerBtn} 
-                        onPress={() => setShowCancelModal(true)}
-                        disabled={cancelLoading}
-                      >
-                        <Text style={styles.primaryText}>Cancel Match</Text>
-                      </TouchableOpacity>
+                      <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                        <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match has expired</Text>
+                      </View>
                     </View>
+                  ) : (
+                    <>
+                      {/* Invite Players button */}
+                      <View style={styles.actionRow}>
+                        {match.status === "full" ? (
+                          <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
+                            <Ionicons name="person-add-outline" size={18} color={theme.mutedText} style={{ marginRight: 6 }} />
+                            <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is Full</Text>
+                          </View>
+                        ) : (
+                          <TouchableOpacity 
+                            style={styles.primaryBtn} 
+                            onPress={() => router.push({ pathname: "/matchmaking/find-players", params: { match_id: id } })}
+                          >
+                            <Ionicons name="person-add-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />
+                            <Text style={styles.primaryText}>Invite Players</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      
+                      {/* Live lifecycle action buttons */}
+                      <View style={styles.actionRow}>
+                        {match.status === "open" || match.status === "upcoming" || match.status === "full" ? (
+                          <TouchableOpacity 
+                            style={[
+                              styles.primaryBtn, 
+                              { backgroundColor: theme.success },
+                              (match.current_players ?? 0) < 2 && { opacity: 0.5 }
+                            ]} 
+                            onPress={() => {
+                              if ((match.current_players ?? 0) < 2) {
+                                Alert.alert("Cannot Start Match", "You need at least 2 players (including yourself) to start the match.");
+                                return;
+                              }
+                              router.push(`/live-match/${id}` as any);
+                            }}
+                          >
+                            <Ionicons name="play" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />
+                            <Text style={styles.primaryText}>Start Match</Text>
+                          </TouchableOpacity>
+                        ) : match.status === "live" ? (
+                          <TouchableOpacity 
+                            style={[styles.primaryBtn, { backgroundColor: theme.danger }]} 
+                            onPress={() => router.push(`/live-match/${id}` as any)}
+                          >
+                            <Ionicons name="logo-youtube" size={18} color={isDark ? theme.background : "#FFFFFF"} style={{ marginRight: 6 }} />
+                            <Text style={styles.primaryText}>Watch Live</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+
+                      {/* Cancel Match Option if upcoming */}
+                      {(match.status === "open" || match.status === "upcoming" || match.status === "full") && (
+                        <View style={styles.actionRow}>
+                          <TouchableOpacity 
+                            style={styles.dangerBtn} 
+                            onPress={() => setShowCancelModal(true)}
+                            disabled={cancelLoading}
+                          >
+                            <Text style={[styles.primaryText, { color: theme.danger }]}>Cancel Match</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </>
                   )}
                 </View>
               )}
@@ -610,7 +707,7 @@ export default function MatchDetail() {
             <TextInput
               style={styles.textInput}
               placeholder="Enter reason for cancellation (required)..."
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={theme.placeholder}
               value={cancelReasonText}
               onChangeText={setCancelReasonText}
               multiline
@@ -683,152 +780,176 @@ export default function MatchDetail() {
 }
 
 // ─── Status Styles Helpers ───────────────────────────────────────────────────
-const getStatusStyle = (status: string) => {
-  if (status === "live") return { backgroundColor: "#FEE2E2" };
-  if (status === "completed") return { backgroundColor: "#DBEAFE" };
-  if (status === "cancelled") return { backgroundColor: "#FEE2E2" };
-  if (status === "open" || status === "upcoming") return { backgroundColor: "#ECFDF5" };
-  return { backgroundColor: "#F1F5F9" };
+const getStatusStyle = (status: string, theme: any) => {
+  if (status === "live") return { backgroundColor: theme.danger + "22" };
+  if (status === "completed") return { backgroundColor: theme.softGreen };
+  if (status === "cancelled") return { backgroundColor: theme.danger + "22" };
+  if (status === "open" || status === "upcoming") return { backgroundColor: theme.softGreen };
+  return { backgroundColor: theme.chip };
 };
 
-const getStatusTextStyle = (status: string) => {
-  if (status === "live") return { color: "#DC2626" };
-  if (status === "completed") return { color: "#2563EB" };
-  if (status === "cancelled") return { color: "#DC2626" };
-  if (status === "open" || status === "upcoming") return { color: "#16A34A" };
-  return { color: "#64748B" };
+const getStatusTextStyle = (status: string, theme: any) => {
+  if (status === "live") return { color: theme.danger };
+  if (status === "completed") return { color: theme.primary };
+  if (status === "cancelled") return { color: theme.danger };
+  if (status === "open" || status === "upcoming") return { color: theme.success };
+  return { color: theme.mutedText };
 };
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.background },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
     gap: 12,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: { color: "#0F172A", fontSize: 20, fontWeight: "800" },
-  card: { backgroundColor: "#FFFFFF", margin: 16, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: "#E2E8F0" },
+  headerTitle: { color: theme.text, fontSize: 20, fontWeight: "800" },
+  card: { backgroundColor: theme.card, margin: 16, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
   
   matchHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  sportBadge: { flexDirection: "row", alignItems: "center", backgroundColor: "#ECFDF5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, gap: 4 },
-  sportBadgeText: { fontSize: 12, fontWeight: "700", color: "#15803D" },
+  sportBadge: { flexDirection: "row", alignItems: "center", backgroundColor: theme.softGreen, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, gap: 4 },
+  sportBadgeText: { fontSize: 12, fontWeight: "700", color: theme.success },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   statusBadgeText: { fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
 
-  title: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
-  descriptionText: { fontSize: 14, color: "#475569", marginTop: 6, lineHeight: 20 },
-  divider: { height: 1, backgroundColor: "#E2E8F0", marginVertical: 14 },
+  title: { fontSize: 20, fontWeight: "800", color: theme.text },
+  descriptionText: { fontSize: 14, color: theme.mutedText, marginTop: 6, lineHeight: 20 },
+  divider: { height: 1, backgroundColor: theme.border, marginVertical: 14 },
   
   detailRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12, gap: 10 },
   detailIcon: { marginTop: 2 },
-  detailLabel: { fontSize: 11, fontWeight: "800", color: "#94A3B8", textTransform: "uppercase", letterSpacing: 0.5 },
-  detailValue: { fontSize: 14, fontWeight: "600", color: "#334155", marginTop: 2 },
+  detailLabel: { fontSize: 11, fontWeight: "800", color: theme.mutedText, textTransform: "uppercase", letterSpacing: 0.5 },
+  detailValue: { fontSize: 14, fontWeight: "600", color: theme.text, marginTop: 2 },
   
-  statsRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "#F1F5F9", paddingTop: 14, marginTop: 8 },
+  statsRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 14, marginTop: 8 },
   statCol: { flex: 1, alignItems: "center", gap: 4 },
-  statLabel: { fontSize: 11, fontWeight: "800", color: "#94A3B8", textTransform: "uppercase" },
-  statValue: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
+  statLabel: { fontSize: 11, fontWeight: "800", color: theme.mutedText, textTransform: "uppercase" },
+  statValue: { fontSize: 14, fontWeight: "700", color: theme.text },
 
-  subSectionTitle: { fontSize: 11, fontWeight: "800", color: "#94A3B8", textTransform: "uppercase", letterSpacing: 1, marginTop: 16, marginBottom: 8 },
+  subSectionTitle: { fontSize: 11, fontWeight: "800", color: theme.mutedText, textTransform: "uppercase", letterSpacing: 1, marginTop: 16, marginBottom: 8 },
   hostProfileContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
     marginBottom: 8,
   },
   hostAvatar: { width: 40, height: 40, borderRadius: 20 },
-  hostName: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
-  hostMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
-  noHostText: { fontSize: 13, color: "#94A3B8", fontStyle: "italic" },
+  hostName: { fontSize: 14, fontWeight: "800", color: theme.text },
+  hostMeta: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
+  noHostText: { fontSize: 13, color: theme.mutedText, fontStyle: "italic" },
 
-  meta: { color: "#64748B", marginTop: 2, fontSize: 12 },
+  meta: { color: theme.mutedText, marginTop: 2, fontSize: 12 },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 10 },
-  primaryBtn: { flex: 1, backgroundColor: "#16A34A", padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", minHeight: 44 },
-  secondaryBtn: { flex: 1, backgroundColor: "#DCFCE7", padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", minHeight: 44 },
-  dangerBtn: { flex: 1, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FCA5A5", padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", minHeight: 44 },
-  primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
-  secondaryText: { color: "#166534", fontWeight: "800", fontSize: 14 },
+  primaryBtn: { flex: 1, backgroundColor: theme.primary, padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", minHeight: 44 },
+  secondaryBtn: { flex: 1, backgroundColor: theme.softGreen, padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", minHeight: 44 },
+  dangerBtn: { flex: 1, backgroundColor: theme.danger + "15", borderWidth: 1, borderColor: theme.danger, padding: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", minHeight: 44 },
+  primaryText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "800", fontSize: 14 },
+  secondaryText: { color: theme.primary, fontWeight: "800", fontSize: 14 },
 
   pendingBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF3C7",
+    backgroundColor: theme.warning + "22",
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: theme.warning,
     borderRadius: 10,
     padding: 10,
     marginTop: 12,
     gap: 8,
   },
-  pendingBannerText: { fontSize: 13, fontWeight: "600", color: "#92400E" },
+  pendingBannerText: { fontSize: 13, fontWeight: "600", color: theme.warning },
+  expiredBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: theme.warning + "15",
+    borderWidth: 1,
+    borderColor: theme.warning,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 12,
+    gap: 8,
+  },
+  expiredBannerText: { fontSize: 13, fontWeight: "600", color: theme.warning, flex: 1 },
   rejectedBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: theme.danger + "15",
     borderWidth: 1,
-    borderColor: "#FCA5A5",
+    borderColor: theme.danger,
     borderRadius: 10,
     padding: 10,
     marginTop: 12,
     gap: 8,
   },
-  rejectedBannerText: { fontSize: 13, fontWeight: "600", color: "#DC2626" },
+  rejectedBannerText: { fontSize: 13, fontWeight: "600", color: theme.danger },
+  inviteBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: theme.primary + "15",
+    borderWidth: 1,
+    borderColor: theme.primary,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 12,
+    gap: 8,
+  },
+  inviteBannerText: { fontSize: 13, fontWeight: "600", color: theme.primary, flex: 1 },
 
   cancellationBanner: {
     flexDirection: "row",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: theme.danger + "15",
     borderWidth: 1,
-    borderColor: "#FCA5A5",
+    borderColor: theme.danger,
     borderRadius: 12,
     padding: 12,
     marginTop: 14,
     gap: 8,
   },
-  cancellationTitle: { fontSize: 14, fontWeight: "800", color: "#991B1B" },
-  cancellationMeta: { fontSize: 12, fontWeight: "600", color: "#991B1B", marginTop: 2 },
-  cancellationReason: { fontSize: 12, color: "#B91C1C", marginTop: 2 },
+  cancellationTitle: { fontSize: 14, fontWeight: "800", color: theme.danger },
+  cancellationMeta: { fontSize: 12, fontWeight: "600", color: theme.danger, marginTop: 2 },
+  cancellationReason: { fontSize: 12, color: theme.danger, marginTop: 2 },
 
-  sectionTitle: { marginHorizontal: 16, marginTop: 14, marginBottom: 8, fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  participant: { marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 12, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2E8F0", flexDirection: "row", alignItems: "center" },
+  sectionTitle: { marginHorizontal: 16, marginTop: 14, marginBottom: 8, fontSize: 15, fontWeight: "800", color: theme.text },
+  participant: { marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 12, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, flexDirection: "row", alignItems: "center" },
   participantAvatar: { width: 36, height: 36, borderRadius: 18 },
-  participantName: { fontWeight: "800", color: "#0F172A", fontSize: 14 },
-  rateBtn: { backgroundColor: "#FEF3C7", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  rateText: { color: "#92400E", fontWeight: "800", fontSize: 12 },
+  participantName: { fontWeight: "800", color: theme.text, fontSize: 14 },
+  rateBtn: { backgroundColor: theme.softGreen, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  rateText: { color: theme.success, fontWeight: "800", fontSize: 12 },
   reviewBox: { paddingTop: 8, paddingBottom: 40 },
-  input: { marginHorizontal: 16, marginBottom: 10, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#E2E8F0" },
+  input: { marginHorizontal: 16, marginBottom: 10, backgroundColor: theme.input, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.border, color: theme.text },
   feedback: { minHeight: 72, textAlignVertical: "top" },
-  hint: { marginHorizontal: 16, color: "#64748B", fontSize: 12 },
+  hint: { marginHorizontal: 16, color: theme.mutedText, fontSize: 12 },
 
   // Modal Styles
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" },
-  modalContent: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 20, width: "85%", maxWidth: 360, elevation: 5 },
-  modalTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
-  modalDescription: { fontSize: 13, color: "#64748B", lineHeight: 18, marginBottom: 16 },
-  textInput: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 12, padding: 12, fontSize: 14, minHeight: 80, textAlignVertical: "top", marginBottom: 16 },
+  modalOverlay: { flex: 1, backgroundColor: theme.overlay, justifyContent: "center", alignItems: "center" },
+  modalContent: { backgroundColor: theme.card, borderRadius: 16, padding: 20, width: "85%", maxWidth: 360, elevation: 5 },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: theme.text, marginBottom: 8 },
+  modalDescription: { fontSize: 13, color: theme.mutedText, lineHeight: 18, marginBottom: 16 },
+  textInput: { backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, fontSize: 14, minHeight: 80, textAlignVertical: "top", marginBottom: 16, color: theme.text },
   modalActions: { flexDirection: "row", gap: 10 },
-  modalCancelBtn: { flex: 1, backgroundColor: "#F1F5F9", padding: 12, borderRadius: 12, alignItems: "center" },
-  modalCancelText: { color: "#475569", fontWeight: "700" },
-  modalSubmitBtn: { flex: 1, backgroundColor: "#DC2626", padding: 12, borderRadius: 12, alignItems: "center" },
-  modalSubmitBtnDisabled: { backgroundColor: "#FCA5A5" },
+  modalCancelBtn: { flex: 1, backgroundColor: theme.chip, padding: 12, borderRadius: 12, alignItems: "center" },
+  modalCancelText: { color: theme.text, fontWeight: "700" },
+  modalSubmitBtn: { flex: 1, backgroundColor: theme.danger, padding: 12, borderRadius: 12, alignItems: "center" },
+  modalSubmitBtnDisabled: { backgroundColor: theme.danger + "44" },
   modalSubmitText: { color: "#FFFFFF", fontWeight: "800" },
 });

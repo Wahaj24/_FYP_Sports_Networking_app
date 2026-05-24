@@ -1,18 +1,3 @@
-/**
- * NotificationsScreen — /notifications
- *
- * Two-tab notification center:
- * 1. "Activity" — general in-app notifications (match events, bookings, reminders)
- * 2. "Requests" — pending join requests (for hosts) and invitations (for players)
- *
- * Features:
- * - Real-time updates via Supabase subscription
- * - Pull to refresh
- * - Tap to mark as read + navigate
- * - Mark all as read
- * - Unread count badge per tab
- */
-
 import { getCurrentUser } from "@/services/auth";
 import {
   getUserNotifications,
@@ -39,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTheme } from "@/constants/theme";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -63,12 +49,16 @@ type RequestItem = {
   player_sport?: string;
   player_skill?: string;
   player_city?: string;
+  match_current_players?: number;
+  match_max_players?: number;
 };
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [tab, setTab] = useState<Tab>("activity");
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -103,7 +93,7 @@ export default function NotificationsScreen() {
       // Get matches I host
       const { data: myMatches } = await supabase
         .from("matches")
-        .select("id, sport, location, level, scheduled_at, status, host_user_id, cancel_reason")
+        .select("id, sport, location, level, scheduled_at, status, host_user_id, cancel_reason, current_players, max_players")
         .eq("host_user_id", user.id);
 
       const matchIds = myMatches?.map((m) => m.id) || [];
@@ -129,7 +119,7 @@ export default function NotificationsScreen() {
       // Get invitations sent TO me
       const { data: invites } = await supabase
         .from("match_invites")
-        .select("id, match_id, invited_by, status, created_at, matches(id, sport, location, level, scheduled_at, status, host_user_id, cancel_reason)")
+        .select("id, match_id, invited_by, status, created_at, matches(id, sport, location, level, scheduled_at, status, host_user_id, cancel_reason, current_players, max_players)")
         .eq("invited_user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(30);
@@ -151,6 +141,8 @@ export default function NotificationsScreen() {
             match_scheduled_at: matchObj?.scheduled_at,
             match_status: matchObj?.status,
             match_cancel_reason: matchObj?.cancel_reason,
+            match_current_players: matchObj?.current_players,
+            match_max_players: matchObj?.max_players,
           };
         });
       }
@@ -195,6 +187,8 @@ export default function NotificationsScreen() {
             player_sport: profile?.favorite_sport,
             player_skill: profile?.skill_level,
             player_city: profile?.city,
+            match_current_players: r.match_current_players || matchObj?.current_players,
+            match_max_players: r.match_max_players || matchObj?.max_players,
           };
         });
 
@@ -316,7 +310,7 @@ export default function NotificationsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
         {unreadCount > 0 && tab === "activity" && (
@@ -345,7 +339,7 @@ export default function NotificationsScreen() {
         >
           <Text style={[styles.tabText, tab === "requests" && styles.tabTextActive]}>Requests</Text>
           {pendingRequestCount > 0 && (
-            <View style={[styles.tabBadge, { backgroundColor: "#F59E0B" }]}>
+            <View style={[styles.tabBadge, { backgroundColor: theme.warning }]}>
               <Text style={styles.tabBadgeText}>{pendingRequestCount}</Text>
             </View>
           )}
@@ -356,7 +350,7 @@ export default function NotificationsScreen() {
       {tab === "activity" && (
         loadingActivity ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color="#16A34A" />
+            <ActivityIndicator size="large" color={theme.primary} />
             <Text style={styles.loadingText}>Loading notifications...</Text>
           </View>
         ) : (
@@ -368,8 +362,8 @@ export default function NotificationsScreen() {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={() => { setRefreshing(true); loadActivity(); }}
-                colors={["#16A34A"]}
-                tintColor="#16A34A"
+                colors={[theme.primary]}
+                tintColor={theme.primary}
               />
             }
             renderItem={({ item }) => (
@@ -377,7 +371,7 @@ export default function NotificationsScreen() {
             )}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Ionicons name="notifications-off-outline" size={48} color="#CBD5E1" />
+                <Ionicons name="notifications-off-outline" size={48} color={theme.placeholder} />
                 <Text style={styles.emptyTitle}>No notifications yet</Text>
                 <Text style={styles.emptySubtitle}>
                   You will be notified about match invites, bookings, and more.
@@ -392,7 +386,7 @@ export default function NotificationsScreen() {
       {tab === "requests" && (
         loadingRequests ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color="#16A34A" />
+            <ActivityIndicator size="large" color={theme.primary} />
             <Text style={styles.loadingText}>Loading requests...</Text>
           </View>
         ) : (
@@ -404,13 +398,14 @@ export default function NotificationsScreen() {
               <RefreshControl
                 refreshing={false}
                 onRefresh={loadRequests}
-                colors={["#16A34A"]}
-                tintColor="#16A34A"
+                colors={[theme.primary]}
+                tintColor={theme.primary}
               />
             }
             renderItem={({ item }) => {
               const isMatchCancelled = item.match_status === "cancelled";
               const isMatchDeleted = !item.match_status;
+              const isMatchFull = item.match_status === "full" || (item.match_current_players !== undefined && item.match_max_players !== undefined && item.match_current_players >= item.match_max_players);
 
               return (
                 <TouchableOpacity
@@ -440,11 +435,11 @@ export default function NotificationsScreen() {
                       <Ionicons 
                         name={item.type === "invite" ? "mail-outline" : "person-add-outline"} 
                         size={12} 
-                        color={item.type === "invite" ? "#0284C7" : "#7C3AED"} 
+                        color={item.type === "invite" ? theme.primary : theme.warning} 
                       />
                       <Text style={[
                         styles.typeBadgeText,
-                        item.type === "invite" ? { color: "#0284C7" } : { color: "#7C3AED" }
+                        item.type === "invite" ? { color: theme.primary } : { color: theme.warning }
                       ]}>
                         {item.type === "invite" ? "Match Invite" : "Join Request"}
                       </Text>
@@ -453,18 +448,18 @@ export default function NotificationsScreen() {
                     <View
                       style={[
                         styles.reqStatus,
-                        (item.status === "pending" || item.status === "invited") && { backgroundColor: "#FEF3C7" },
-                        item.status === "accepted" && { backgroundColor: "#DCFCE7" },
-                        item.status === "rejected" && { backgroundColor: "#FEE2E2" },
-                        item.status === "cancelled" && { backgroundColor: "#E2E8F0" },
+                        (item.status === "pending" || item.status === "invited") && { backgroundColor: theme.warning + "22" },
+                        item.status === "accepted" && { backgroundColor: theme.success + "22" },
+                        item.status === "rejected" && { backgroundColor: theme.danger + "22" },
+                        item.status === "cancelled" && { backgroundColor: theme.chip },
                       ]}
                     >
                       <Text style={[
                         styles.reqStatusText,
-                        (item.status === "pending" || item.status === "invited") && { color: "#B45309" },
-                        item.status === "accepted" && { color: "#15803D" },
-                        item.status === "rejected" && { color: "#B91C1C" },
-                        item.status === "cancelled" && { color: "#475569" },
+                        (item.status === "pending" || item.status === "invited") && { color: theme.warning },
+                        item.status === "accepted" && { color: theme.success },
+                        item.status === "rejected" && { color: theme.danger },
+                        item.status === "cancelled" && { color: theme.mutedText },
                       ]}>
                         {item.status === "cancelled" ? "withdrawn" : item.status}
                       </Text>
@@ -480,7 +475,7 @@ export default function NotificationsScreen() {
                     <View style={styles.reqInfo}>
                       <Text style={styles.reqName}>
                         {item.type === "invite"
-                          ? `${item.host_name || "Match host"} invited you`
+                           ? `${item.host_name || "Match host"} invited you`
                           : `${item.player_name} wants to join`}
                       </Text>
                       <Text style={styles.reqMeta}>
@@ -493,19 +488,19 @@ export default function NotificationsScreen() {
                   {/* Match Info Box */}
                   <View style={styles.reqMatchInfo}>
                     <View style={styles.reqMatchHeader}>
-                      <Ionicons name="football-outline" size={15} color="#16A34A" />
+                      <Ionicons name="football-outline" size={15} color={theme.primary} />
                       <Text style={styles.reqMatchTitle}>{item.match_sport || "Match"}</Text>
                     </View>
                     <View style={styles.reqDetailRow}>
-                      <Ionicons name="location-outline" size={13} color="#64748B" />
+                      <Ionicons name="location-outline" size={13} color={theme.mutedText} />
                       <Text style={styles.reqMatchText}>{item.match_location || "Location not set"}</Text>
                     </View>
                     <View style={styles.reqDetailRow}>
-                      <Ionicons name="calendar-outline" size={13} color="#64748B" />
+                      <Ionicons name="calendar-outline" size={13} color={theme.mutedText} />
                       <Text style={styles.reqMatchText}>{formatDateTime(item.match_scheduled_at)}</Text>
                     </View>
                     <View style={styles.reqDetailRow}>
-                      <Ionicons name="bar-chart-outline" size={13} color="#64748B" />
+                      <Ionicons name="bar-chart-outline" size={13} color={theme.mutedText} />
                       <Text style={styles.reqMatchText}>
                         Level: {item.match_level || "Open level"} · Host: {item.host_name || "Match host"}
                       </Text>
@@ -515,10 +510,10 @@ export default function NotificationsScreen() {
                   {/* Banners for Cancelled or Deleted matches */}
                   {isMatchCancelled && (
                     <View style={styles.cancelReasonBanner}>
-                      <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
+                      <Ionicons name="alert-circle-outline" size={16} color={theme.danger} />
                       <View style={{ flex: 1, marginLeft: 2 }}>
-                        <Text style={{ fontSize: 13, fontWeight: "800", color: "#991B1B", marginBottom: 2 }}>Status: Cancelled</Text>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#991B1B", marginBottom: 2 }}>
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: theme.danger, marginBottom: 2 }}>Status: Cancelled</Text>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: theme.danger, marginBottom: 2 }}>
                           Cancelled by: {item.host_name === "You" ? "You / Host" : "Host"}
                         </Text>
                         <Text style={styles.cancelReasonText}>
@@ -528,9 +523,18 @@ export default function NotificationsScreen() {
                     </View>
                   )}
 
+                  {isMatchFull && !isMatchCancelled && !isMatchDeleted && (
+                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                      <Ionicons name="alert-circle-outline" size={16} color={theme.mutedText} />
+                      <Text style={[styles.cancelReasonText, { color: theme.mutedText }]}>
+                        Match is full ({item.match_current_players}/{item.match_max_players} players)
+                      </Text>
+                    </View>
+                  )}
+
                   {isMatchDeleted && (
                     <View style={styles.cancelReasonBanner}>
-                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                      <Ionicons name="trash-outline" size={16} color={theme.danger} />
                       <Text style={styles.cancelReasonText}>
                         This match is no longer available (deleted).
                       </Text>
@@ -549,7 +553,7 @@ export default function NotificationsScreen() {
                     }}
                     disabled={isItemLoading(item)}
                   >
-                    <Ionicons name="open-outline" size={15} color="#16A34A" />
+                    <Ionicons name="open-outline" size={15} color={theme.primary} />
                     <Text style={styles.detailsText}>View Match Details</Text>
                   </TouchableOpacity>
 
@@ -574,19 +578,19 @@ export default function NotificationsScreen() {
                         size={16}
                         color={
                           item.status === "accepted"
-                            ? "#16A34A"
+                            ? theme.success
                             : item.status === "rejected"
-                            ? "#DC2626"
-                            : "#64748B"
+                            ? theme.danger
+                            : theme.mutedText
                         }
                       />
                       <Text style={[
                         styles.resolvedStatusText,
                         item.status === "accepted"
-                          ? { color: "#15803D" }
+                          ? { color: theme.success }
                           : item.status === "rejected"
-                          ? { color: "#B91C1C" }
-                          : { color: "#475569" }
+                          ? { color: theme.danger }
+                          : { color: theme.mutedText }
                       ]}>
                         {item.status === "accepted"
                           ? "Accepted"
@@ -603,11 +607,11 @@ export default function NotificationsScreen() {
                       <TouchableOpacity
                         style={[
                           styles.acceptBtn,
-                          (isMatchCancelled || isMatchDeleted) && styles.disabledBtn,
+                          (isMatchCancelled || isMatchDeleted || isMatchFull) && styles.disabledBtn,
                           actionLoading === `${item.id}:accepted` && styles.loadingBtn
                         ]}
                         onPress={() => onRespondRequest(item, "accepted")}
-                        disabled={isItemLoading(item) || isMatchCancelled || isMatchDeleted}
+                        disabled={isItemLoading(item) || isMatchCancelled || isMatchDeleted || isMatchFull}
                       >
                         {actionLoading === `${item.id}:accepted` ? (
                           <ActivityIndicator size="small" color="#FFFFFF" />
@@ -615,7 +619,7 @@ export default function NotificationsScreen() {
                           <Ionicons name="checkmark" size={16} color="#FFFFFF" />
                         )}
                         <Text style={styles.acceptText}>
-                          {actionLoading === `${item.id}:accepted` ? "Accepting..." : "Accept"}
+                          {isMatchFull ? "Match Full" : actionLoading === `${item.id}:accepted` ? "Accepting..." : "Accept"}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -627,9 +631,9 @@ export default function NotificationsScreen() {
                         disabled={isItemLoading(item)}
                       >
                         {actionLoading === `${item.id}:rejected` ? (
-                          <ActivityIndicator size="small" color="#DC2626" />
+                          <ActivityIndicator size="small" color={theme.danger} />
                         ) : (
-                          <Ionicons name="close" size={16} color="#DC2626" />
+                          <Ionicons name="close" size={16} color={theme.danger} />
                         )}
                         <Text style={styles.rejectText}>
                           {actionLoading === `${item.id}:rejected` ? "Rejecting..." : "Reject"}
@@ -642,7 +646,7 @@ export default function NotificationsScreen() {
             }}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Ionicons name="mail-outline" size={48} color="#CBD5E1" />
+                <Ionicons name="mail-outline" size={48} color={theme.placeholder} />
                 <Text style={styles.emptyTitle}>No requests</Text>
                 <Text style={styles.emptySubtitle}>
                   Join requests and invitations will appear here.
@@ -658,10 +662,10 @@ export default function NotificationsScreen() {
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  loadingText: { marginTop: 10, color: "#64748B" },
+  loadingText: { marginTop: 10, color: theme.mutedText },
 
   header: {
     flexDirection: "row", alignItems: "center",
@@ -669,26 +673,26 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     width: 36, height: 36, borderRadius: 18,
-    backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center",
+    backgroundColor: theme.chip, alignItems: "center", justifyContent: "center",
   },
-  headerTitle: { flex: 1, fontSize: 22, fontWeight: "800", color: "#0F172A" },
+  headerTitle: { flex: 1, fontSize: 22, fontWeight: "800", color: theme.text },
   markAllBtn: { paddingHorizontal: 10, paddingVertical: 6 },
-  markAllText: { fontSize: 12, fontWeight: "700", color: "#16A34A" },
+  markAllText: { fontSize: 12, fontWeight: "700", color: theme.primary },
 
   // Tabs
   tabs: {
     flexDirection: "row", marginHorizontal: 16, marginBottom: 8,
-    backgroundColor: "#F1F5F9", borderRadius: 12, padding: 3,
+    backgroundColor: theme.chip, borderRadius: 12, padding: 3,
   },
   tab: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
     paddingVertical: 10, borderRadius: 10, gap: 6,
   },
-  tabActive: { backgroundColor: "#FFFFFF", elevation: 2, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 4 },
-  tabText: { fontSize: 14, fontWeight: "600", color: "#94A3B8" },
-  tabTextActive: { color: "#0F172A", fontWeight: "800" },
+  tabActive: { backgroundColor: theme.card, elevation: 2, shadowColor: theme.shadow, shadowOpacity: 0.06, shadowRadius: 4 },
+  tabText: { fontSize: 14, fontWeight: "600", color: theme.mutedText },
+  tabTextActive: { color: theme.text, fontWeight: "800" },
   tabBadge: {
-    backgroundColor: "#16A34A", borderRadius: 10,
+    backgroundColor: theme.primary, borderRadius: 10,
     minWidth: 20, height: 20, alignItems: "center", justifyContent: "center",
     paddingHorizontal: 5,
   },
@@ -696,54 +700,54 @@ const styles = StyleSheet.create({
 
   // Request cards
   reqCard: {
-    backgroundColor: "#FFFFFF", marginHorizontal: 16, marginBottom: 10,
-    borderRadius: 14, padding: 14, borderWidth: 1.5, borderColor: "#E5E7EB",
+    backgroundColor: theme.card, marginHorizontal: 16, marginBottom: 10,
+    borderRadius: 14, padding: 14, borderWidth: 1.5, borderColor: theme.border,
   },
-  reqPending: { borderColor: "#FDE68A", backgroundColor: "#FFFDF7" },
-  reqAccepted: { borderColor: "#BBF7D0", backgroundColor: "#F0FFF4" },
-  reqRejected: { borderColor: "#FECACA", backgroundColor: "#FFF5F5" },
-  reqCancelled: { borderColor: "#CBD5E1", backgroundColor: "#F8FAFC" },
+  reqPending: { borderColor: theme.warning + "44", backgroundColor: theme.warning + "11" },
+  reqAccepted: { borderColor: theme.success + "44", backgroundColor: theme.success + "11" },
+  reqRejected: { borderColor: theme.danger + "44", backgroundColor: theme.danger + "11" },
+  reqCancelled: { borderColor: theme.border, backgroundColor: theme.background },
 
   cardHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   typeBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  typeInviteBadge: { backgroundColor: "#E0F2FE" },
-  typeRequestBadge: { backgroundColor: "#F3E8FF" },
+  typeInviteBadge: { backgroundColor: theme.primary + "15" },
+  typeRequestBadge: { backgroundColor: theme.warning + "15" },
   typeBadgeText: { fontSize: 11, fontWeight: "700" },
-  disabledBtn: { opacity: 0.5, backgroundColor: "#CBD5E1", borderColor: "#94A3B8" },
+  disabledBtn: { opacity: 0.5, backgroundColor: theme.chip, borderColor: theme.border },
   loadingBtn: { opacity: 0.7 },
   cancelReasonBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: theme.danger + "11",
     borderRadius: 10,
     padding: 10,
     marginTop: 12,
     gap: 8,
     borderWidth: 1,
-    borderColor: "#FCA5A5",
+    borderColor: theme.danger + "44",
   },
-  cancelReasonText: { flex: 1, color: "#991B1B", fontSize: 12, fontWeight: "600" },
+  cancelReasonText: { flex: 1, color: theme.danger, fontSize: 12, fontWeight: "600" },
 
   reqTop: { flexDirection: "row", alignItems: "center" },
   avatar: { width: 44, height: 44, borderRadius: 22 },
   reqInfo: { flex: 1, marginLeft: 12 },
-  reqName: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
-  reqMeta: { fontSize: 12, color: "#64748B", marginTop: 2 },
-  reqTime: { fontSize: 11, color: "#94A3B8", marginTop: 2 },
+  reqName: { fontSize: 14, fontWeight: "700", color: theme.text },
+  reqMeta: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
+  reqTime: { fontSize: 11, color: theme.mutedText, marginTop: 2 },
   reqStatus: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  reqStatusText: { fontSize: 11, fontWeight: "700", textTransform: "capitalize", color: "#334155" },
+  reqStatusText: { fontSize: 11, fontWeight: "700", textTransform: "capitalize", color: theme.text },
 
   reqMatchInfo: {
     marginTop: 12,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
     borderRadius: 12,
     padding: 10,
     gap: 6,
   },
   reqMatchHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 },
-  reqMatchTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
+  reqMatchTitle: { fontSize: 13, fontWeight: "800", color: theme.text },
   reqDetailRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  reqMatchText: { flex: 1, fontSize: 12, color: "#64748B" },
+  reqMatchText: { flex: 1, fontSize: 12, color: theme.mutedText },
   detailsBtn: {
     minHeight: 40,
     flexDirection: "row",
@@ -752,24 +756,24 @@ const styles = StyleSheet.create({
     marginTop: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#BBF7D0",
-    backgroundColor: "#F0FDF4",
+    borderColor: theme.primary + "44",
+    backgroundColor: theme.primary + "11",
     gap: 6,
   },
-  detailsText: { color: "#16A34A", fontSize: 13, fontWeight: "800" },
+  detailsText: { color: theme.primary, fontSize: 13, fontWeight: "800" },
 
   reqActions: { flexDirection: "row", marginTop: 12, gap: 10 },
   acceptBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    backgroundColor: "#16A34A", borderRadius: 10, paddingVertical: 10, gap: 4,
+    backgroundColor: theme.primary, borderRadius: 10, paddingVertical: 10, gap: 4,
   },
   acceptText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
   rejectBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    backgroundColor: "#FEF2F2", borderRadius: 10, paddingVertical: 10,
-    borderWidth: 1, borderColor: "#FECACA", gap: 4,
+    backgroundColor: theme.danger + "11", borderRadius: 10, paddingVertical: 10,
+    borderWidth: 1, borderColor: theme.danger + "44", gap: 4,
   },
-  rejectText: { color: "#DC2626", fontWeight: "700", fontSize: 13 },
+  rejectText: { color: theme.danger, fontWeight: "700", fontSize: 13 },
 
   resolvedStatusBanner: {
     flexDirection: "row",
@@ -782,16 +786,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   bannerAccepted: {
-    backgroundColor: "#DCFCE7",
-    borderColor: "#BBF7D0",
+    backgroundColor: theme.success + "11",
+    borderColor: theme.success + "44",
   },
   bannerRejected: {
-    backgroundColor: "#FEE2E2",
-    borderColor: "#FECACA",
+    backgroundColor: theme.danger + "11",
+    borderColor: theme.danger + "44",
   },
   bannerCancelled: {
-    backgroundColor: "#F1F5F9",
-    borderColor: "#CBD5E1",
+    backgroundColor: theme.chip,
+    borderColor: theme.border,
   },
   resolvedStatusText: {
     fontSize: 13,
@@ -800,6 +804,7 @@ const styles = StyleSheet.create({
 
   // Empty
   emptyContainer: { alignItems: "center", paddingTop: 80 },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#94A3B8", marginTop: 12 },
-  emptySubtitle: { fontSize: 13, color: "#CBD5E1", marginTop: 4, textAlign: "center", paddingHorizontal: 40 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: theme.text, marginTop: 12 },
+  emptySubtitle: { fontSize: 13, color: theme.mutedText, marginTop: 4, textAlign: "center", paddingHorizontal: 40 },
 });
+

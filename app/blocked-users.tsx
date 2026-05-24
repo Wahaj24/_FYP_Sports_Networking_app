@@ -12,6 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { getBlockedUsers, unblockUser } from "@/services/safety";
+import { useTheme } from "@/constants/theme";
 
 type BlockedUser = {
   id: string;
@@ -27,6 +28,8 @@ type BlockedUser = {
 
 export default function BlockedUsersScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const styles = getStyles(theme, isDark);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [blockedList, setBlockedList] = useState<BlockedUser[]>([]);
@@ -101,7 +104,7 @@ export default function BlockedUsersScreen() {
     <View style={styles.screen}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#0F172A" />
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Blocked Users</Text>
         <View style={{ width: 40 }} />
@@ -109,11 +112,11 @@ export default function BlockedUsersScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#16A34A" />
+          <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : blockedList.length === 0 ? (
         <View style={styles.center}>
-          <Ionicons name="shield-checkmark-outline" size={64} color="#CBD5E1" />
+          <Ionicons name="shield-checkmark-outline" size={64} color={theme.border} />
           <Text style={styles.emptyTitle}>No Blocked Users</Text>
           <Text style={styles.emptySubtitle}>
             When you block someone, they will appear here.
@@ -136,21 +139,21 @@ export default function BlockedUsersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.background,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     paddingTop: 50,
     paddingBottom: 16,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: theme.border,
   },
   backBtn: {
     padding: 8,
@@ -159,7 +162,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
   },
   center: {
     flex: 1,
@@ -170,12 +173,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#0F172A",
+    color: theme.text,
     marginTop: 16,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: "#64748B",
+    color: theme.mutedText,
     marginTop: 8,
     textAlign: "center",
   },
@@ -186,17 +189,17 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: theme.card,
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: theme.border,
   },
   avatar: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
   },
   userInfo: {
     flex: 1,
@@ -205,15 +208,15 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0F172A",
+    color: theme.text,
   },
   username: {
     fontSize: 13,
-    color: "#64748B",
+    color: theme.mutedText,
     marginTop: 2,
   },
   unblockBtn: {
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.chip,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
@@ -221,6 +224,6 @@ const styles = StyleSheet.create({
   unblockBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#475569",
+    color: theme.text,
   },
 });

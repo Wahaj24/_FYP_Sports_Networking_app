@@ -1,15 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View, StyleSheet } from "react-native";
-import { VenueBooking } from "@/services/venues";
 
 type Props = {
-  booking: VenueBooking;
+  booking: any;
   onCancel?: () => void;
   disabled?: boolean;
   showUser?: boolean;
 };
 
-function formatDateTime(booking: VenueBooking) {
+function formatDateTime(booking: any) {
   if (booking.booking_date && booking.start_time && booking.end_time) {
     return `${booking.booking_date} • ${booking.start_time} - ${booking.end_time}`;
   }
