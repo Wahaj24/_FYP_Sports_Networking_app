@@ -108,6 +108,10 @@ export async function getDirectMessages(otherUserId: string) {
     return { data: null, error: new Error("You must be logged in") };
   }
 
+  if (user.id === otherUserId) {
+    return { data: null, error: new Error("You cannot chat with yourself.") };
+  }
+
   const { data: conversation, error: conversationError } = await getOrCreateSupabaseConversation(user.id, otherUserId);
 
   if (conversationError || !conversation) {
@@ -130,6 +134,10 @@ export async function sendDirectMessage(otherUserId: string, content: string) {
 
   if (authError || !user) {
     return { data: null, error: authError ?? new Error("You must be logged in") };
+  }
+
+  if (user.id === otherUserId) {
+    return { data: null, error: new Error("You cannot chat with yourself.") };
   }
 
   const { data: conversation, error: conversationError } = await getOrCreateSupabaseConversation(user.id, otherUserId);
@@ -363,6 +371,10 @@ export async function sendRoomMessage(roomId: string, content: string) {
 }
 
 export async function getOrCreateSupabaseConversation(user1Id: string, user2Id: string) {
+  if (user1Id === user2Id) {
+    return { data: null, error: new Error("You cannot chat with yourself.") };
+  }
+
   const { data: existing, error: existingError } = await supabase
     .from("conversations")
     .select("*")

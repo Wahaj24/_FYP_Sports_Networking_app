@@ -1,3 +1,4 @@
+// app/chat/ai.tsx - AI Chatbot Screen with Multi-Session Recent Chats List
 import { getAiStatus, sendAiChat, type AiChatMessage, type AiStatus } from "@/services/ai";
 import { getCurrentUser } from "@/services/auth";
 import { getCurrentUserProfile } from "@/services/matchmaking";
@@ -19,9 +20,10 @@ import {
   View,
   Animated,
   useWindowDimensions,
+  Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "@/constants/theme";
+import { useTheme, Colors } from "@/constants/theme";
 
 const starterPrompts = [
   "Football fitness plan",
@@ -34,8 +36,15 @@ const welcomeMessage: AiChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Hi, I am your SportsMatch AI assistant. Ask me about training, tactics, match preparation, venues, or improving your game.",
+    "Hi, I am your Sports Assistant. Ask me about training, tactics, match preparation, venues, or improving your game.",
 };
+
+interface AiChatSession {
+  id: string;
+  title: string;
+  lastMessage: string;
+  updatedAt: string;
+}
 
 function cleanAssistantText(text: string) {
   return text
@@ -43,6 +52,17 @@ function cleanAssistantText(text: string) {
     .replace(/\*\*(.*?)\*\*/g, "$1")
     .replace(/^\*\s/gm, "• ")
     .trim();
+}
+
+function formatSessionTime(isoString: string) {
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const isToday = d.toDateString() === now.toDateString();
+  if (isToday) {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function TypingIndicator() {
@@ -108,15 +128,12 @@ function TypingIndicator() {
   );
 }
 
-// Build a personalised system prompt from the logged-in user's profile.
-// Nothing sensitive is included — just sport/name/city/skill that the
-// user themselves entered in the app.
 async function buildSystemPrompt(): Promise<string> {
   const lines: string[] = [
-    "You are the AI Sports Assistant inside PlayPal, a sports matchmaking app.",
+    "You are the Sports Assistant for Sports Matchmaking & Networking Platform.",
     "Your job is to help users with sports tips, match creation, finding players, venue booking guidance, training advice, and explaining app features.",
     "Always keep replies short, friendly, and helpful. Plain text only — no markdown headers, no bullet symbols, no asterisks.",
-    "If the user asks about something unrelated to sports or the app, politely redirect them back to sports or PlayPal features.",
+    "If the user asks about something unrelated to sports or the app, politely redirect them back to sports or platform features.",
     "Never invent player data, match data, or venue data. Never say anything that sounds like a system log.",
   ];
 
@@ -135,7 +152,7 @@ async function buildSystemPrompt(): Promise<string> {
       }
     }
   } catch {
-    // profile unavailable — continue with generic prompt
+    // profile unavailable — generic fallback
   }
 
   return lines.join(" ");
@@ -146,19 +163,46 @@ export default function AiChatScreen() {
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
   const listRef = useRef<FlatList<AiChatMessage>>(null);
+
+  // States
+  const [sessions, setSessions] = useState<AiChatSession[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiChatMessage[]>([welcomeMessage]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [statusError, setStatusError] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= 700;
 
+  // Keyboard and dynamic scrolling listeners
   useEffect(() => {
-    const loadStatusAndHistory = async () => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => {
+        setKeyboardVisible(true);
+        setTimeout(() => {
+          listRef.current?.scrollToEnd({ animated: true });
+        }, 150);
+      }
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  // Initial load
+  useEffect(() => {
+    const loadInitialStatus = async () => {
       try {
         const nextStatus = await getAiStatus();
         setStatus(nextStatus);
@@ -168,43 +212,68 @@ export default function AiChatScreen() {
         setStatusError(error?.message || "Backend not connected");
       }
 
-      // Build personalised system prompt
       try {
         const prompt = await buildSystemPrompt();
         setSystemPrompt(prompt);
       } catch {
-        // keep empty — edge function will use its own defaults
-      }
-
-      // Load user-specific chat history
-      try {
-        const user = await getCurrentUser();
-        const userId = user?.id || "guest";
-        const storedHistory = await AsyncStorage.getItem(`ai_chat_history_${userId}`);
-        if (storedHistory) {
-          const parsed = JSON.parse(storedHistory);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setMessages(parsed);
-          }
-        }
-      } catch (error) {
-        console.error("Failed to load chat history:", error);
+        // generic default will apply
       }
     };
 
-    loadStatusAndHistory();
+    loadInitialStatus();
   }, []);
 
-  const saveChatHistory = async (newMessages: AiChatMessage[]) => {
+  // Reload chat list sessions when returning to main screen
+  const loadSessions = async () => {
     try {
       const user = await getCurrentUser();
       const userId = user?.id || "guest";
-      await AsyncStorage.setItem(`ai_chat_history_${userId}`, JSON.stringify(newMessages));
+      const storedSessions = await AsyncStorage.getItem(`ai_chat_sessions_${userId}`);
+      if (storedSessions) {
+        setSessions(JSON.parse(storedSessions));
+      } else {
+        setSessions([]);
+      }
     } catch (error) {
-      console.error("Failed to save chat history:", error);
+      console.error("Failed to load chat sessions:", error);
     }
   };
 
+  useEffect(() => {
+    if (currentSessionId === null) {
+      loadSessions();
+    }
+  }, [currentSessionId]);
+
+  // Open Chat Session
+  const openSession = async (sessionId: string) => {
+    setCurrentSessionId(sessionId);
+    try {
+      const user = await getCurrentUser();
+      const userId = user?.id || "guest";
+      const stored = await AsyncStorage.getItem(`ai_chat_messages_${userId}_${sessionId}`);
+      if (stored) {
+        setMessages(JSON.parse(stored));
+      } else {
+        setMessages([welcomeMessage]);
+      }
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 80);
+    } catch (err) {
+      console.error("Failed to load messages for session:", err);
+      setMessages([welcomeMessage]);
+    }
+  };
+
+  // Start New Chat Session
+  const startNewChat = async () => {
+    const newSessionId = `session-${Date.now()}`;
+    setCurrentSessionId(newSessionId);
+    setMessages([welcomeMessage]);
+    setInput("");
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 80);
+  };
+
+  // Submit Message Action
   const submitMessage = async (text?: string) => {
     const content = (text ?? input).trim();
     if (!content || isSending) return;
@@ -219,7 +288,14 @@ export default function AiChatScreen() {
     setMessages(nextMessages);
     setInput("");
     setIsSending(true);
-    await saveChatHistory(nextMessages);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+
+    const user = await getCurrentUser();
+    const userId = user?.id || "guest";
+    const sessionId = currentSessionId || `session-${Date.now()}`;
+    if (!currentSessionId) {
+      setCurrentSessionId(sessionId);
+    }
 
     try {
       const { reply, provider, model } = await sendAiChat(
@@ -235,7 +311,35 @@ export default function AiChatScreen() {
       };
       const updatedMessages = [...nextMessages, assistantMessage];
       setMessages(updatedMessages);
-      await saveChatHistory(updatedMessages);
+
+      // Save messages in AsyncStorage
+      await AsyncStorage.setItem(`ai_chat_messages_${userId}_${sessionId}`, JSON.stringify(updatedMessages));
+
+      // Update sessions list metadata
+      const storedSessions = await AsyncStorage.getItem(`ai_chat_sessions_${userId}`);
+      let currentSessions: AiChatSession[] = storedSessions ? JSON.parse(storedSessions) : [];
+
+      const sessionIndex = currentSessions.findIndex((s) => s.id === sessionId);
+      const isNewSession = sessionIndex === -1;
+      
+      const sessionTitle = isNewSession ? (content.length > 30 ? content.slice(0, 30) + "..." : content) : (currentSessions[sessionIndex].title || content);
+
+      const updatedSession: AiChatSession = {
+        id: sessionId,
+        title: sessionTitle,
+        lastMessage: cleanedReply.length > 50 ? cleanedReply.slice(0, 50) + "..." : cleanedReply,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (isNewSession) {
+        currentSessions = [updatedSession, ...currentSessions];
+      } else {
+        currentSessions.splice(sessionIndex, 1);
+        currentSessions = [updatedSession, ...currentSessions];
+      }
+
+      setSessions(currentSessions);
+      await AsyncStorage.setItem(`ai_chat_sessions_${userId}`, JSON.stringify(currentSessions));
     } catch (error: any) {
       setStatusError("AI assistant is unavailable right now. Please try again.");
       const errorMessage: AiChatMessage = {
@@ -243,25 +347,106 @@ export default function AiChatScreen() {
         role: "assistant",
         content: "AI assistant is unavailable right now. Please try again.",
       };
-      setMessages((current) => [...current, errorMessage]);
+      const finalMessages = [...nextMessages, errorMessage];
+      setMessages(finalMessages);
+
+      await AsyncStorage.setItem(`ai_chat_messages_${userId}_${sessionId}`, JSON.stringify(finalMessages));
     } finally {
       setIsSending(false);
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={[styles.shell, isWide && styles.wideShell]}>
+  // ────────────────────────────
+  // View 1: Recent Chats List View
+  // ────────────────────────────
+  if (currentSessionId === null) {
+    return (
+      <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
             <Ionicons name="arrow-back" size={20} color={theme.text} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.title}>SportsMatch AI</Text>
+            <Text style={styles.title}>Sports Assistant</Text>
+            <Text style={styles.subtitle}>AI Training & Tactics Assistant</Text>
+          </View>
+          <View style={styles.aiBadge}>
+            <Ionicons name="sparkles" size={18} color={isDark ? theme.background : "#FFFFFF"} />
+          </View>
+        </View>
+
+        <View style={[styles.shell, isWide && styles.wideShell, { padding: 16, flex: 1 }]}>
+          <TouchableOpacity style={styles.startNewBtn} onPress={startNewChat}>
+            <Ionicons name="sparkles" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+            <Text style={styles.startNewBtnText}>Start New Chat</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.sectionLabel}>Recent Chats</Text>
+
+          {sessions.length === 0 ? (
+            <View style={styles.emptyRecentContainer}>
+              <Ionicons name="chatbubbles-outline" size={42} color={theme.placeholder} style={{ marginBottom: 12 }} />
+              <Text style={styles.emptyRecentText}>
+                No recent chats yet. Start a conversation with the AI assistant.
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={sessions}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{ paddingBottom: 40 }}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.sessionCard}
+                  onPress={() => openSession(item.id)}
+                  activeOpacity={0.75}
+                >
+                  <View style={styles.sessionIconWrap}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.primary} />
+                  </View>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <View style={styles.sessionHeaderRow}>
+                      <Text style={styles.sessionTitleText} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.sessionTimeText}>
+                        {formatSessionTime(item.updatedAt)}
+                      </Text>
+                    </View>
+                    <Text style={styles.sessionPreviewText} numberOfLines={1}>
+                      {item.lastMessage}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={theme.mutedText} />
+                </TouchableOpacity>
+              )}
+            />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // ────────────────────────────
+  // View 2: Active Chat Conversation View
+  // ────────────────────────────
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+    >
+      <View style={[styles.shell, isWide && styles.wideShell]}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => setCurrentSessionId(null)} style={styles.iconButton}>
+            <Ionicons name="arrow-back" size={20} color={theme.text} />
+          </TouchableOpacity>
+          <View style={styles.headerTitleWrap}>
+            <Text style={styles.title} numberOfLines={1}>
+              {messages.length > 1 && messages[1].role === "user" ? messages[1].content : "Sports Assistant"}
+            </Text>
             {statusError ? (
               <Text style={[styles.subtitle, { color: theme.danger }]}>Unavailable</Text>
             ) : status?.connected ? (
@@ -277,10 +462,12 @@ export default function AiChatScreen() {
 
         <FlatList
           ref={listRef}
+          style={{ flex: 1 }}
           data={messages}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messages}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
           renderItem={({ item }) => {
@@ -298,7 +485,6 @@ export default function AiChatScreen() {
 
         <View style={styles.promptArea}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 20 }}>
-
             {starterPrompts.map((prompt) => (
               <TouchableOpacity key={prompt} style={styles.promptChip} onPress={() => submitMessage(prompt)}>
                 <Text style={styles.promptText}>{prompt}</Text>
@@ -307,7 +493,7 @@ export default function AiChatScreen() {
           </ScrollView>
         </View>
 
-        <View style={[styles.inputBar, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.inputBar, { paddingBottom: keyboardVisible ? 12 : (12 + insets.bottom) }]}>
           <TextInput
             value={input}
             onChangeText={setInput}
@@ -329,7 +515,7 @@ export default function AiChatScreen() {
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   shell: { flex: 1, width: "100%", alignSelf: "center", backgroundColor: theme.background },
   wideShell: { maxWidth: 860, borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.border },
@@ -360,7 +546,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  messages: { padding: 16, paddingBottom: 8 },
+  messages: { padding: 16, paddingBottom: 40 },
   bubble: {
     maxWidth: "82%",
     borderRadius: 16,
@@ -424,18 +610,6 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     paddingVertical: 8,
     marginRight: 8,
   },
-  mediaChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: theme.softGreen,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginRight: 8,
-    gap: 5,
-  },
   promptText: { color: theme.primary, fontSize: 12, fontWeight: "700" },
   inputBar: {
     backgroundColor: theme.card,
@@ -466,4 +640,82 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     justifyContent: "center",
   },
   sendButtonDisabled: { opacity: 0.5 },
+
+  // Recent Chats List View Styles
+  startNewBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.primary,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginBottom: 20,
+    gap: 6,
+  },
+  startNewBtnText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  sectionLabel: {
+    marginBottom: 12,
+    color: theme.mutedText,
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  emptyRecentContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 80,
+    paddingHorizontal: 20,
+  },
+  emptyRecentText: {
+    color: theme.mutedText,
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  sessionCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: theme.card,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  sessionIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.softGreen,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  sessionHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  sessionTitleText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: theme.text,
+    flex: 1,
+    marginRight: 8,
+  },
+  sessionTimeText: {
+    fontSize: 11,
+    color: theme.mutedText,
+  },
+  sessionPreviewText: {
+    fontSize: 12,
+    color: theme.mutedText,
+  },
 });

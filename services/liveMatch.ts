@@ -156,10 +156,10 @@ export async function startMatch(matchId: string): Promise<{
     const user = session?.user;
     if (!user) return { success: false, error: 'not_authenticated' };
 
-    // Verify host
+    // Verify host and fetch fresh match state before starting.
     const { data: match } = await supabase
       .from("matches")
-      .select("host_user_id, status")
+      .select("host_user_id, status, scheduled_at")
       .eq("id", matchId)
       .single();
 
@@ -168,6 +168,31 @@ export async function startMatch(matchId: string): Promise<{
     if (match.status === "live") return { success: false, error: "Match is already live" };
     if (match.status === "completed") return { success: false, error: "Match is already completed" };
     if (match.status === "cancelled") return { success: false, error: "Match was cancelled" };
+
+    const scheduledAt = new Date(match.scheduled_at).getTime();
+    if (!Number.isNaN(scheduledAt) && scheduledAt < Date.now()) {
+      return { success: false, error: "This match time has passed and the match was not started." };
+    }
+
+    const { data: acceptedParticipants, error: participantsError } = await supabase
+      .from("match_participants")
+      .select("user_id")
+      .eq("match_id", matchId)
+      .eq("status", "accepted");
+
+    if (participantsError) {
+      if (__DEV__) console.error('[startMatch] accepted participants error:', participantsError);
+      return { success: false, error: 'Could not verify player count. Please try again.' };
+    }
+
+    const acceptedPlayerCount = acceptedParticipants?.length ?? 0;
+    const hostIsAccepted = acceptedParticipants?.some(
+      (participant) => participant.user_id === match.host_user_id
+    );
+
+    if (acceptedPlayerCount < 2 || !hostIsAccepted) {
+      return { success: false, error: "At least 2 players are required to start the match." };
+    }
 
     const { error } = await supabase
       .from("matches")

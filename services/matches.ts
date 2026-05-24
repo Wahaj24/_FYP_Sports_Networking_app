@@ -388,9 +388,9 @@ export async function getDiscoverableMatches(
 
   const hasActiveFilters = Boolean(
     (filters.sport && filters.sport !== "All") ||
-      (filters.skillLevel && filters.skillLevel !== "All") ||
-      filters.city?.trim() ||
-      filters.date
+    (filters.skillLevel && filters.skillLevel !== "All") ||
+    filters.city?.trim() ||
+    filters.date
   );
   const usedBroadFallback =
     hasActiveFilters &&
@@ -465,8 +465,9 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: null, error: matchError ?? new Error("Match not found") };
   }
 
-  if (match.status !== "open") {
-    return { data: null, error: new Error("This match is not open for joining") };
+  const isExpired = new Date(match.scheduled_at).getTime() < Date.now() && match.status !== "live" && match.status !== "completed" && match.status !== "cancelled";
+  if (match.status === "live" || match.status === "completed" || match.status === "cancelled" || isExpired) {
+    return { data: null, error: new Error("This match is no longer open for joining") };
   }
 
   if (match.host_user_id === user.id) {
@@ -481,7 +482,7 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: null, error: new Error("This match is full") };
   }
 
-  const [{ data: existingParticipant }, { data: existingRequest }] = await Promise.all([
+  const [{ data: existingParticipant }, { data: existingRequest }, { data: existingInvite }] = await Promise.all([
     supabase
       .from("match_participants")
       .select("id")
@@ -497,6 +498,14 @@ export async function requestToJoinMatch(matchId: string) {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("match_invites")
+      .select("id, status")
+      .eq("match_id", matchId)
+      .eq("invited_user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   if (existingParticipant) {
@@ -505,6 +514,13 @@ export async function requestToJoinMatch(matchId: string) {
 
   if (existingRequest?.status === "pending") {
     return { data: existingRequest, error: new Error("Your request is already pending") };
+  }
+
+  if (existingInvite?.status === "pending") {
+    return {
+      data: existingInvite,
+      error: new Error("You already have an invite for this match. Please respond from Requests."),
+    };
   }
 
   const { data, error } = await supabase.from("match_requests").insert({
@@ -542,6 +558,11 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
     const { data: match, error: matchErr } = await getMatchById(matchId);
     if (matchErr || !match) {
       return { error: matchErr ?? new Error("Match not found") };
+    }
+
+    const isExpired = new Date(match.scheduled_at).getTime() < Date.now() && match.status !== "live" && match.status !== "completed" && match.status !== "cancelled";
+    if (match.status === "live" || match.status === "completed" || match.status === "cancelled" || isExpired) {
+      return { error: new Error("Cannot accept requests for a match that is live, completed, cancelled, or expired.") };
     }
 
     const syncRes = await syncMatchPlayerCount(matchId);
@@ -583,6 +604,7 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
       });
 
       if (participantError && participantError.code !== "23505") {
+        await supabase.from("match_requests").update({ status: "pending" }).eq("id", requestId);
         return { error: participantError };
       }
       isNewJoined = true;
@@ -594,6 +616,7 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
         .eq("user_id", request.requester_id);
 
       if (participantError) {
+        await supabase.from("match_requests").update({ status: "pending" }).eq("id", requestId);
         return { error: participantError };
       }
       isNewJoined = true;
@@ -687,6 +710,15 @@ export async function leaveMatch(matchId: string) {
   if (match.status === "live" || match.status === "completed" || match.status === "cancelled") {
     return { data: null, error: new Error("You can only leave a match before it starts, completes, or gets cancelled") };
   }
+  const isExpired =
+    new Date(match.scheduled_at).getTime() < Date.now() &&
+    match.status !== "live" &&
+    match.status !== "completed" &&
+    match.status !== "cancelled";
+
+  if (isExpired) {
+    return { data: null, error: new Error("This match has expired and can no longer be left.") };
+  }
 
   const { error } = await supabase
     .from("match_participants")
@@ -743,15 +775,25 @@ export async function createInvitation(matchId: string, receiverId: string) {
   }
 
   const syncRes = await syncMatchPlayerCount(matchId);
+  const effectiveStatus = syncRes?.status ?? match.status;
   const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
   const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+  const isExpired =
+    new Date(match.scheduled_at).getTime() < Date.now() &&
+    effectiveStatus !== "live" &&
+    effectiveStatus !== "completed" &&
+    effectiveStatus !== "cancelled";
 
-  if (match.status !== "open" && match.status !== "upcoming") {
+  if (isExpired) {
     return { data: null, error: new Error("This match is not open for inviting") };
   }
 
   if (currentCount >= maxPlayers) {
     return { data: null, error: new Error("Match is full. Cannot send invites.") };
+  }
+
+  if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
+    return { data: null, error: new Error("This match is not open for inviting") };
   }
 
   const {
@@ -761,6 +803,14 @@ export async function createInvitation(matchId: string, receiverId: string) {
 
   if (authError || !user) {
     return { data: null, error: authError ?? new Error("You must be logged in") };
+  }
+
+  if (user.id === receiverId) {
+    return { data: null, error: new Error("You cannot invite yourself") };
+  }
+
+  if (match.host_user_id !== user.id) {
+    return { data: null, error: new Error("Only the host can invite players to this match") };
   }
 
   const { data: blocked } = await isUserBlocked(receiverId);
@@ -776,6 +826,43 @@ export async function createInvitation(matchId: string, receiverId: string) {
 
   if (settings && settings.allow_invites === false) {
     return { data: null, error: new Error("This user does not accept match invites") };
+  }
+
+  const [{ data: existingParticipant }, { data: existingInvite }, { data: existingRequest }] = await Promise.all([
+    supabase
+      .from("match_participants")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("user_id", receiverId)
+      .eq("status", "accepted")
+      .maybeSingle(),
+    supabase
+      .from("match_invites")
+      .select("id, status")
+      .eq("match_id", matchId)
+      .eq("invited_user_id", receiverId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("match_requests")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("requester_id", receiverId)
+      .eq("status", "pending")
+      .maybeSingle(),
+  ]);
+
+  if (existingParticipant) {
+    return { data: null, error: new Error("This player has already joined the match") };
+  }
+
+  if (existingInvite?.status === "pending") {
+    return { data: null, error: new Error("An invite is already pending for this player") };
+  }
+
+  if (existingRequest) {
+    return { data: null, error: new Error("This player has already sent a pending join request for this match") };
   }
 
   return supabase.from("match_invites").insert({
@@ -883,12 +970,27 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
       return { error: matchErr ?? new Error("Match not found") };
     }
 
+    const isExpired =
+      new Date(match.scheduled_at).getTime() < Date.now() &&
+      match.status !== "live" &&
+      match.status !== "completed" &&
+      match.status !== "cancelled";
+
+    if (isExpired) {
+      return { error: new Error("This match is no longer open for joining.") };
+    }
+
     const syncRes = await syncMatchPlayerCount(matchId);
+    const effectiveStatus = syncRes?.status ?? match.status;
     const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
     const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
 
     if (currentCount >= maxPlayers) {
       return { error: new Error("Match is full. Cannot accept invite.") };
+    }
+
+    if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
+      return { error: new Error("This match is no longer open for joining.") };
     }
   }
 
@@ -922,6 +1024,7 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
       });
 
       if (participantError && participantError.code !== "23505") {
+        await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
         return { error: participantError };
       }
       isNewJoined = true;
@@ -933,6 +1036,7 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
         .eq("user_id", invite.invited_user_id);
 
       if (participantError) {
+        await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
         return { error: participantError };
       }
       isNewJoined = true;
@@ -951,11 +1055,11 @@ export async function createMatchWithVenueSlot(
   input: CreateMatchWithVenueSlotInput
 ): Promise<CreateMatchWithVenueSlotResult> {
   const { data, error } = await supabase.rpc('create_match_with_venue_slot', {
-    p_slot_id:     input.slotId,
-    p_sport:       input.sport,
-    p_level:       input.level,
+    p_slot_id: input.slotId,
+    p_sport: input.sport,
+    p_level: input.level,
     p_max_players: input.maxPlayers,
-    p_title:       input.title ?? null,
+    p_title: input.title ?? null,
     p_description: input.description ?? null,
   });
 

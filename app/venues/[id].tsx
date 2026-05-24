@@ -100,12 +100,14 @@ function SlotCard({ slot, pricePerHour, onBook }: SlotCardProps) {
         )}
         {isBooked && (
           <View style={styles.badgeBooked}>
-            <Text style={styles.badgeBookedText}>🔴 Booked</Text>
+            <Ionicons name="close-circle-outline" size={12} color={theme.danger} style={{ marginRight: 3 }} />
+            <Text style={styles.badgeBookedText}>Booked</Text>
           </View>
         )}
         {isBlocked && (
           <View style={styles.badgeBlocked}>
-            <Text style={styles.badgeBlockedText}>🚫 Unavailable</Text>
+            <Ionicons name="ban-outline" size={12} color={theme.mutedText} style={{ marginRight: 3 }} />
+            <Text style={styles.badgeBlockedText}>Unavailable</Text>
           </View>
         )}
       </View>
@@ -205,6 +207,15 @@ export default function VenueDetail() {
   }, [venue, selectedDate]);
 
   const handleBook = async (slot: VenueSlot) => {
+    // Check if slot start time is in the past
+    const slotDateStr = slot.date; // e.g. "2026-05-24"
+    const slotTimeStr = slot.start_time; // e.g. "12:00:00"
+    const slotDateTime = new Date(`${slotDateStr}T${slotTimeStr}`);
+    if (slotDateTime.getTime() < Date.now()) {
+      Alert.alert('Slot Expired', 'This time slot has already passed.');
+      return;
+    }
+
     const resolvedSlot = await resolveVenueSlotForAction(slot);
     if (!resolvedSlot) {
       Alert.alert(
@@ -288,7 +299,7 @@ export default function VenueDetail() {
             />
           ) : (
             <View style={styles.photoPlaceholder}>
-              <Text style={styles.photoPlaceholderIcon}>🏟️</Text>
+              <Ionicons name="business-outline" size={48} color={theme.mutedText} />
             </View>
           )}
 
@@ -430,7 +441,7 @@ export default function VenueDetail() {
             </View>
           ) : slots.length === 0 ? (
             <View style={styles.noSlots}>
-              <Text style={styles.noSlotsIcon}>📅</Text>
+              <Ionicons name="calendar-outline" size={40} color={theme.mutedText} style={{ marginBottom: 8 }} />
               <Text style={styles.noSlotsText}>No slots for this date</Text>
               <Text style={styles.noSlotsSubtext}>Try another date or ask the venue to publish availability.</Text>
             </View>

@@ -168,6 +168,16 @@ export default function CreateMatchScreen() {
     if (!selectedDate) return "Please select a date.";
     if (!selectedSlot) return "Please select an available slot.";
 
+    const dateStr = formatYMD(selectedDate);
+    const isToday = dateStr === formatYMD(new Date());
+    if (isToday) {
+      const now = new Date();
+      const [hour, minute] = selectedSlot.start_time.split(':').map(Number);
+      if (hour < now.getHours() || (hour === now.getHours() && minute <= now.getMinutes())) {
+        return "This time slot has already passed.";
+      }
+    }
+
     const playersCount = parseInt(maxPlayers.trim(), 10);
     if (isNaN(playersCount) || playersCount < MIN_PLAYERS || playersCount > MAX_PLAYERS) {
       return `Max players must be a number between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`;

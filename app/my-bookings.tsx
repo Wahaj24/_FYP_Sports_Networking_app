@@ -1,6 +1,5 @@
 import { cancelBooking, getMyBookings, subscribeToMyBookings, type VenueBooking } from '@/services/venues';
 import { supabase } from '@/utils/supabase';
-import { formatYMD } from '@/utils/dates';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -44,11 +43,33 @@ function formatTime(timeStr: string): string {
   return `${h % 12 || 12}:${m.toString().padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 
-function isUpcoming(booking: VenueBooking): boolean {
+function getBookingEndDate(booking: VenueBooking): Date | null {
   const slot = (booking as any).slot;
-  const dateStr = slot?.date || (booking.starts_at ? formatYMD(new Date(booking.starts_at)) : null);
-  if (!dateStr) return false;
-  return new Date(`${dateStr}T23:59:59`) >= new Date();
+
+  if (slot?.date && slot?.end_time) {
+    const endDate = new Date(`${slot.date}T${slot.end_time}`);
+    if (!Number.isNaN(endDate.getTime())) {
+      return endDate;
+    }
+  }
+
+  if (booking.starts_at) {
+    const startDate = new Date(booking.starts_at);
+    if (!Number.isNaN(startDate.getTime())) {
+      const durationMinutes = Number(booking.duration_minutes || 0);
+      return durationMinutes > 0
+        ? new Date(startDate.getTime() + durationMinutes * 60 * 1000)
+        : startDate;
+    }
+  }
+
+  return null;
+}
+
+function isUpcoming(booking: VenueBooking): boolean {
+  const endDate = getBookingEndDate(booking);
+  if (!endDate) return false;
+  return endDate.getTime() > Date.now();
 }
 
 type BookingCardProps = {

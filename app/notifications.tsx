@@ -262,12 +262,12 @@ export default function NotificationsScreen() {
           `${item.player_name} has been ${status}.`
         );
       }
-      
+
       // Update local state immediately to update the processed request card's status
       setRequests((prev) =>
         prev.map((r) => (r.id === item.id ? { ...r, status } : r))
       );
-      
+
       loadRequests();
     } catch (err: any) {
       if (__DEV__) console.error("[Notifications] request action error:", err);
@@ -403,9 +403,22 @@ export default function NotificationsScreen() {
               />
             }
             renderItem={({ item }) => {
-              const isMatchCancelled = item.match_status === "cancelled";
               const isMatchDeleted = !item.match_status;
-              const isMatchFull = item.match_status === "full" || (item.match_current_players !== undefined && item.match_max_players !== undefined && item.match_current_players >= item.match_max_players);
+              const isMatchCancelled = !isMatchDeleted && item.match_status === "cancelled";
+              const isMatchCompleted = !isMatchDeleted && item.match_status === "completed";
+              const isMatchLive = !isMatchDeleted && item.match_status === "live";
+
+              const isMatchFull = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && (
+                item.match_status === "full" ||
+                (item.match_current_players !== undefined && item.match_max_players !== undefined && item.match_current_players >= item.match_max_players)
+              );
+
+              const isMatchExpired = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && 
+                item.match_scheduled_at && new Date(item.match_scheduled_at).getTime() < Date.now() && 
+                (item.match_status === "open" || item.match_status === "upcoming" || item.match_status === "full");
+
+              const cannotAccept = isMatchDeleted || isMatchCancelled || isMatchCompleted || isMatchLive || isMatchFull || isMatchExpired;
+              const isPendingAction = item.status === "pending" || item.status === "invited";
 
               return (
                 <TouchableOpacity
@@ -432,10 +445,10 @@ export default function NotificationsScreen() {
                       styles.typeBadge,
                       item.type === "invite" ? styles.typeInviteBadge : styles.typeRequestBadge
                     ]}>
-                      <Ionicons 
-                        name={item.type === "invite" ? "mail-outline" : "person-add-outline"} 
-                        size={12} 
-                        color={item.type === "invite" ? theme.primary : theme.warning} 
+                      <Ionicons
+                        name={item.type === "invite" ? "mail-outline" : "person-add-outline"}
+                        size={12}
+                        color={item.type === "invite" ? theme.primary : theme.warning}
                       />
                       <Text style={[
                         styles.typeBadgeText,
@@ -475,7 +488,7 @@ export default function NotificationsScreen() {
                     <View style={styles.reqInfo}>
                       <Text style={styles.reqName}>
                         {item.type === "invite"
-                           ? `${item.host_name || "Match host"} invited you`
+                          ? `${item.host_name || "Match host"} invited you`
                           : `${item.player_name} wants to join`}
                       </Text>
                       <Text style={styles.reqMeta}>
@@ -507,12 +520,21 @@ export default function NotificationsScreen() {
                     </View>
                   </View>
 
-                  {/* Banners for Cancelled or Deleted matches */}
+                  {/* Banners for Cancelled, Completed, Live, Full, Expired, or Deleted matches */}
+                  {isMatchDeleted && (
+                    <View style={styles.cancelReasonBanner}>
+                      <Ionicons name="trash-outline" size={16} color={theme.danger} />
+                      <Text style={styles.cancelReasonText}>
+                        This match is no longer available.
+                      </Text>
+                    </View>
+                  )}
+
                   {isMatchCancelled && (
                     <View style={styles.cancelReasonBanner}>
                       <Ionicons name="alert-circle-outline" size={16} color={theme.danger} />
                       <View style={{ flex: 1, marginLeft: 2 }}>
-                        <Text style={{ fontSize: 13, fontWeight: "800", color: theme.danger, marginBottom: 2 }}>Status: Cancelled</Text>
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: theme.danger, marginBottom: 2 }}>Status: Match Cancelled</Text>
                         <Text style={{ fontSize: 12, fontWeight: "700", color: theme.danger, marginBottom: 2 }}>
                           Cancelled by: {item.host_name === "You" ? "You / Host" : "Host"}
                         </Text>
@@ -523,20 +545,38 @@ export default function NotificationsScreen() {
                     </View>
                   )}
 
-                  {isMatchFull && !isMatchCancelled && !isMatchDeleted && (
-                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
-                      <Ionicons name="alert-circle-outline" size={16} color={theme.mutedText} />
-                      <Text style={[styles.cancelReasonText, { color: theme.mutedText }]}>
-                        Match is full ({item.match_current_players}/{item.match_max_players} players)
+                  {isMatchCompleted && (
+                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.softGreen, borderColor: theme.primary }]}>
+                      <Ionicons name="checkmark-circle-outline" size={16} color={theme.success} />
+                      <Text style={[styles.cancelReasonText, { color: theme.success }]}>
+                        Match Completed
                       </Text>
                     </View>
                   )}
 
-                  {isMatchDeleted && (
-                    <View style={styles.cancelReasonBanner}>
-                      <Ionicons name="trash-outline" size={16} color={theme.danger} />
-                      <Text style={styles.cancelReasonText}>
-                        This match is no longer available (deleted).
+                  {isMatchLive && (
+                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.softGreen, borderColor: theme.primary }]}>
+                      <Ionicons name="play-circle-outline" size={16} color={theme.primary} />
+                      <Text style={[styles.cancelReasonText, { color: theme.primary }]}>
+                        Match is currently Live
+                      </Text>
+                    </View>
+                  )}
+
+                  {isMatchFull && (
+                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                      <Ionicons name="alert-circle-outline" size={16} color={theme.mutedText} />
+                      <Text style={[styles.cancelReasonText, { color: theme.mutedText }]}>
+                        Match Full ({item.match_current_players}/{item.match_max_players} players)
+                      </Text>
+                    </View>
+                  )}
+
+                  {isMatchExpired && (
+                    <View style={[styles.cancelReasonBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
+                      <Ionicons name="hourglass-outline" size={16} color={theme.mutedText} />
+                      <Text style={[styles.cancelReasonText, { color: theme.mutedText }]}>
+                        Match Expired
                       </Text>
                     </View>
                   )}
@@ -557,61 +597,102 @@ export default function NotificationsScreen() {
                     <Text style={styles.detailsText}>View Match Details</Text>
                   </TouchableOpacity>
 
-                  {/* Resolved status message shown for accepted / rejected / cancelled status */}
-                  {(item.status === "accepted" || item.status === "rejected" || item.status === "cancelled") && (
-                    <View style={[
-                      styles.resolvedStatusBanner,
-                      item.status === "accepted"
-                        ? styles.bannerAccepted
-                        : item.status === "rejected"
-                        ? styles.bannerRejected
-                        : styles.bannerCancelled
-                    ]}>
-                      <Ionicons
-                        name={
-                          item.status === "accepted"
-                            ? "checkmark-circle"
-                            : item.status === "rejected"
-                            ? "close-circle"
-                            : "ban-outline"
-                        }
-                        size={16}
-                        color={
-                          item.status === "accepted"
-                            ? theme.success
-                            : item.status === "rejected"
-                            ? theme.danger
-                            : theme.mutedText
-                        }
-                      />
-                      <Text style={[
-                        styles.resolvedStatusText,
-                        item.status === "accepted"
-                          ? { color: theme.success }
-                          : item.status === "rejected"
-                          ? { color: theme.danger }
-                          : { color: theme.mutedText }
+                  {/* Resolved final history banner (shown for processed requests OR terminal matches) */}
+                  {(item.status === "accepted" || item.status === "rejected" || item.status === "cancelled" || cannotAccept) ? (
+                    <>
+                      <View style={[
+                        styles.resolvedStatusBanner,
+                        (item.status === "accepted" || (cannotAccept && !isMatchDeleted && !isMatchCancelled && !isMatchExpired))
+                          ? styles.bannerAccepted
+                          : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                          ? styles.bannerRejected
+                          : styles.bannerCancelled
                       ]}>
-                        {item.status === "accepted"
-                          ? "Accepted"
-                          : item.status === "rejected"
-                          ? "Rejected"
-                          : "Withdrawn"}
-                      </Text>
-                    </View>
-                  )}
+                        <Ionicons
+                          name={
+                            item.status === "accepted"
+                              ? "checkmark-circle"
+                              : item.status === "rejected"
+                              ? "close-circle"
+                              : isMatchDeleted
+                              ? "trash"
+                              : isMatchCancelled
+                              ? "close-circle"
+                              : isMatchExpired
+                              ? "hourglass"
+                              : "alert-circle"
+                          }
+                          size={16}
+                          color={
+                            (item.status === "accepted" || isMatchCompleted || isMatchLive)
+                              ? theme.success
+                              : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                              ? theme.danger
+                              : theme.mutedText
+                          }
+                        />
+                        <Text style={[
+                          styles.resolvedStatusText,
+                          (item.status === "accepted" || isMatchCompleted || isMatchLive)
+                            ? { color: theme.success }
+                            : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                            ? { color: theme.danger }
+                            : { color: theme.mutedText }
+                        ]}>
+                          {item.status === "accepted"
+                            ? "Accepted"
+                            : item.status === "rejected"
+                            ? "Rejected"
+                            : item.status === "cancelled"
+                            ? "Cancelled"
+                            : isMatchDeleted
+                            ? "Match No Longer Available"
+                            : isMatchCancelled
+                            ? "Match Cancelled"
+                            : isMatchCompleted
+                            ? "Match Completed"
+                            : isMatchExpired
+                            ? "Match Expired"
+                            : isMatchFull
+                            ? "Match Full"
+                            : isMatchLive
+                            ? "Match Live"
+                            : "Status Ended"}
+                        </Text>
+                      </View>
 
-                  {/* Accept / Reject actions shown only for pending / invited status */}
-                  {(item.status === "pending" || item.status === "invited") && (
+                      {isPendingAction && cannotAccept && (
+                        <View style={styles.reqActions}>
+                          <TouchableOpacity
+                            style={[
+                              styles.rejectBtn,
+                              actionLoading === `${item.id}:rejected` && styles.loadingBtn
+                            ]}
+                            onPress={() => onRespondRequest(item, "rejected")}
+                            disabled={isItemLoading(item)}
+                          >
+                            {actionLoading === `${item.id}:rejected` ? (
+                              <ActivityIndicator size="small" color={theme.danger} />
+                            ) : (
+                              <Ionicons name="close" size={16} color={theme.danger} />
+                            )}
+                            <Text style={styles.rejectText}>
+                              {actionLoading === `${item.id}:rejected` ? "Rejecting..." : "Reject"}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </>
+                  ) : (
+                    /* Render Accept / Reject actions only if match is active and request is pending */
                     <View style={styles.reqActions}>
                       <TouchableOpacity
                         style={[
                           styles.acceptBtn,
-                          (isMatchCancelled || isMatchDeleted || isMatchFull) && styles.disabledBtn,
                           actionLoading === `${item.id}:accepted` && styles.loadingBtn
                         ]}
                         onPress={() => onRespondRequest(item, "accepted")}
-                        disabled={isItemLoading(item) || isMatchCancelled || isMatchDeleted || isMatchFull}
+                        disabled={isItemLoading(item)}
                       >
                         {actionLoading === `${item.id}:accepted` ? (
                           <ActivityIndicator size="small" color="#FFFFFF" />
@@ -619,7 +700,7 @@ export default function NotificationsScreen() {
                           <Ionicons name="checkmark" size={16} color="#FFFFFF" />
                         )}
                         <Text style={styles.acceptText}>
-                          {isMatchFull ? "Match Full" : actionLoading === `${item.id}:accepted` ? "Accepting..." : "Accept"}
+                          {actionLoading === `${item.id}:accepted` ? "Accepting..." : "Accept"}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity

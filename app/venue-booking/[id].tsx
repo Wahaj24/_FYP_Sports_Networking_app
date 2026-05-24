@@ -203,7 +203,7 @@ export default function VenueBookingConfirm() {
             <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" transition={200} />
           ) : (
             <View style={styles.photoPlaceholder}>
-              <Text style={styles.photoIcon}>🏟️</Text>
+              <Ionicons name="business-outline" size={48} color={theme.mutedText} />
             </View>
           )}
         </View>
