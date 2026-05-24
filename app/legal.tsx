@@ -351,3 +351,4 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   footerText: { fontSize: 12, color: theme.mutedText, fontWeight: "600" },
   footerContact: { fontSize: 12, color: theme.primary, marginTop: 4 },
 });
+
