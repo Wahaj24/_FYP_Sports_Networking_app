@@ -6,9 +6,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { lightImpact } from "@/utils/haptics";
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -130,7 +129,7 @@ function TypingIndicator() {
 
 async function buildSystemPrompt(): Promise<string> {
   const lines: string[] = [
-    "You are the Sports Assistant for Sports Matchmaking & Networking Platform.",
+    "You are the PlayPal Sports Assistant.",
     "Your job is to help users with sports tips, match creation, finding players, venue booking guidance, training advice, and explaining app features.",
     "Always keep replies short, friendly, and helpful. Plain text only — no markdown headers, no bullet symbols, no asterisks.",
     "If the user asks about something unrelated to sports or the app, politely redirect them back to sports or platform features.",
@@ -235,7 +234,9 @@ export default function AiChatScreen() {
         setSessions([]);
       }
     } catch (error) {
-      console.error("Failed to load chat sessions:", error);
+      if (__DEV__) {
+        console.error("Failed to load chat sessions:", error);
+      }
     }
   };
 
@@ -259,7 +260,9 @@ export default function AiChatScreen() {
       }
       setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 80);
     } catch (err) {
-      console.error("Failed to load messages for session:", err);
+      if (__DEV__) {
+        console.error("Failed to load messages for session:", err);
+      }
       setMessages([welcomeMessage]);
     }
   };
@@ -277,6 +280,8 @@ export default function AiChatScreen() {
   const submitMessage = async (text?: string) => {
     const content = (text ?? input).trim();
     if (!content || isSending) return;
+
+    lightImpact();
 
     const userMessage: AiChatMessage = {
       id: `user-${Date.now()}`,
@@ -340,7 +345,10 @@ export default function AiChatScreen() {
 
       setSessions(currentSessions);
       await AsyncStorage.setItem(`ai_chat_sessions_${userId}`, JSON.stringify(currentSessions));
-    } catch (error: any) {
+    } catch (err: any) {
+      if (__DEV__) {
+        console.error("AI chat error:", err);
+      }
       setStatusError("AI assistant is unavailable right now. Please try again.");
       const errorMessage: AiChatMessage = {
         id: `assistant-error-${Date.now()}`,

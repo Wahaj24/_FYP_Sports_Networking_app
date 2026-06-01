@@ -99,7 +99,9 @@ export default function VendorBookings() {
       const data = await getVendorBookings(user.id);
       setBookings(data || []);
     } catch (err) {
-      console.error("[VendorBookings] Load error:", err);
+      if (__DEV__) {
+        console.error("[VendorBookings] Load error:", err);
+      }
     } finally {
       setLoading(false);
     }

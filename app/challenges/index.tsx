@@ -30,7 +30,9 @@ export default function ChallengesScreen() {
       const data = await getActiveChallenges();
       setChallenges(data);
     } catch (error) {
-      console.error("Failed to load challenges:", error);
+      if (__DEV__) {
+        console.error("Failed to load challenges:", error);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);

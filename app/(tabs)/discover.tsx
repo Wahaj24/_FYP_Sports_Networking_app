@@ -9,10 +9,23 @@
 import { getUpcomingMatches, type MatchRow } from "@/services/matches";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useTheme, Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import MatchCard from "@/components/MatchCard";
+import EmptyState from "@/components/ui/EmptyState";
 
 const categories = [
   { name: "All", icon: "apps" },
@@ -26,14 +39,62 @@ const categories = [
 export default function Discover() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme, isDark, gradients } = useTheme();
+  const styles = getStyles(theme, isDark, gradients);
+
+  const SkeletonCard = () => {
+    const opacity = useRef(new Animated.Value(0.3)).current;
+
+    useEffect(() => {
+      let isMounted = true;
+      const pulse = () => {
+        if (!isMounted) return;
+        Animated.sequence([
+          Animated.timing(opacity, {
+            toValue: 0.7,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(opacity, {
+            toValue: 0.3,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          if (isMounted) pulse();
+        });
+      };
+      pulse();
+      return () => {
+        isMounted = false;
+      };
+    }, [opacity]);
+
+    return (
+      <Animated.View style={[styles.skeletonCard, { opacity }]}>
+        <View style={styles.skeletonHeader}>
+          <View style={styles.skeletonAvatar} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <View style={styles.skeletonTextTitle} />
+            <View style={styles.skeletonTextSubtitle} />
+          </View>
+          <View style={styles.skeletonBadge} />
+        </View>
+        <View style={styles.skeletonDivider} />
+        <View style={styles.skeletonMetaRow} />
+        <View style={styles.skeletonMetaRow2} />
+        <View style={styles.skeletonProgress} />
+      </Animated.View>
+    );
+  };
 
   const [activeCategory, setActiveCategory] = useState("All");
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
 
   const loadMatches = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -67,8 +128,18 @@ export default function Discover() {
         loadMatches().catch(() => null);
       }, 200);
       return () => { clearTimeout(timer); };
-    }, [activeCategory, loadMatches])
+    }, [loadMatches])
   );
+
+  const filteredMatches = matches.filter((m) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (m.title || "").toLowerCase().includes(q) ||
+      (m.sport || "").toLowerCase().includes(q) ||
+      (m.location || "").toLowerCase().includes(q)
+    );
+  });
 
   return (
     <View style={styles.container}>
@@ -76,6 +147,28 @@ export default function Discover() {
       <View style={[styles.header, { paddingTop: Math.max(16, insets.top) }]}>
         <Text style={styles.title}>Discover Matches</Text>
         <Ionicons name="compass-outline" size={24} color={theme.primary} />
+      </View>
+
+      {/* SEARCH BAR CONTAINER */}
+      <View style={styles.searchWrapper}>
+        <View style={[styles.searchContainer, isFocused && styles.searchContainerFocused]}>
+          <Ionicons name="search-outline" size={18} color={isFocused ? theme.primary : theme.placeholder} style={{ marginRight: 8 }} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search title, sport, or location..."
+            placeholderTextColor={theme.placeholder}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            autoCapitalize="none"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <Ionicons name="close-circle" size={18} color={theme.placeholder} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* AI Matchmaking Entry Points */}
@@ -118,14 +211,32 @@ export default function Discover() {
         >
           {categories.map((item) => {
             const active = activeCategory === item.name;
+            if (active) {
+              return (
+                <TouchableOpacity
+                  key={item.name}
+                  onPress={() => setActiveCategory(item.name)}
+                >
+                  <LinearGradient
+                    colors={gradients.primary as any}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.categoryChipActiveGradient}
+                  >
+                    <MaterialCommunityIcons name={item.icon as any} size={18} color="#FFFFFF" />
+                    <Text style={[styles.categoryText, styles.categoryTextActive]}>{item.name}</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              );
+            }
             return (
               <TouchableOpacity
                 key={item.name}
-                style={[styles.categoryChip, active && styles.categoryChipActive]}
+                style={styles.categoryChip}
                 onPress={() => setActiveCategory(item.name)}
               >
-                <MaterialCommunityIcons name={item.icon as any} size={18} color={active ? "#FFFFFF" : theme.primary} />
-                <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{item.name}</Text>
+                <MaterialCommunityIcons name={item.icon as any} size={18} color={theme.primary} />
+                <Text style={styles.categoryText}>{item.name}</Text>
               </TouchableOpacity>
             );
           })}
@@ -133,13 +244,14 @@ export default function Discover() {
       </View>
 
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.primary} size="large" />
-          <Text style={styles.loadingText}>Fetching available matches...</Text>
-        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 12 }}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </ScrollView>
       ) : (
         <FlatList
-          data={matches}
+          data={filteredMatches}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: 140 }}
           refreshControl={
@@ -159,67 +271,35 @@ export default function Discover() {
             </View>
           }
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Ionicons name="calendar-outline" size={48} color={theme.border} />
-              <Text style={styles.emptyText}>
-                {error
-                  ? "We couldn't load matches right now."
-                  : `No ${activeCategory !== "All" ? activeCategory : ""} matches found.`}
-              </Text>
-              <View style={styles.emptyActionRow}>
-                <TouchableOpacity
-                  style={styles.retryBtn}
-                  onPress={() => loadMatches()}
-                >
-                  <Text style={styles.retryBtnText}>Retry</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={styles.createBtn}
-                  onPress={() => router.push("/(tabs)/create")}
-                >
-                  <Text style={styles.createBtnText}>Host a Match</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <EmptyState
+              iconName="search-outline"
+              title={error ? "Error Loading Matches" : (searchQuery.trim() ? "No Results Found" : "No Matches Found")}
+              description={
+                error 
+                  ? "We couldn't load matches right now." 
+                  : (searchQuery.trim() ? `We couldn't find any matches matching "${searchQuery}".` : `No ${activeCategory !== "All" ? activeCategory : ""} matches found.`)
+              }
+              actionLabel={searchQuery.trim() ? "Clear Search" : "Host a Match"}
+              onActionPress={() => searchQuery.trim() ? setSearchQuery("") : router.push("/(tabs)/create")}
+            />
           }
           renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.matchCard}
+            <MatchCard
+              match={item}
               onPress={() => router.push(`/match/${item.id}` as any)}
-            >
-              <View style={styles.matchInfo}>
-                <View style={styles.matchHeader}>
-                  <Text style={styles.matchSport}>{item.sport}</Text>
-                  <View style={styles.playersBadge}>
-                    <Ionicons name="people" size={12} color={theme.primary} />
-                    <Text style={styles.playersText}>{item.current_players}/{item.max_players}</Text>
-                  </View>
-                </View>
-                <Text style={styles.matchLocation} numberOfLines={1}>
-                  <Ionicons name="location-outline" size={14} color={theme.mutedText} /> {item.location}
-                </Text>
-                <Text style={styles.matchTime}>
-                  <Ionicons name="time-outline" size={14} color={theme.mutedText} /> {new Date(item.scheduled_at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                </Text>
-                <View style={styles.levelBadge}>
-                  <Text style={styles.levelText}>{item.level || "All Skills"}</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={theme.mutedText} />
-            </TouchableOpacity>
+              style={{ marginHorizontal: 16 }}
+            />
           )}
         />
       )}
     </View>
   );
-}
-
-const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+}const getStyles = (theme: typeof Colors.light, isDark: boolean, gradients: any) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   header: {
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 12,
+    paddingBottom: 8,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -228,6 +308,39 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   loadingText: { marginTop: 12, color: theme.mutedText, fontSize: 14 },
   
+  searchWrapper: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+  },
+  searchContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: theme.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+    paddingHorizontal: 12,
+    height: 46,
+    shadowColor: isDark ? "#000000" : "#1F2937",
+    shadowOpacity: isDark ? 0.08 : 0.02,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  searchContainerFocused: {
+    borderColor: theme.primary,
+    shadowColor: theme.primary,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: theme.text,
+    paddingVertical: 8,
+  },
+
   quickActions: { paddingHorizontal: 16, paddingBottom: 16, gap: 10, marginTop: 12 },
   quickCard: {
     flexDirection: "row",
@@ -263,9 +376,15 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     height: 38,
     borderRadius: 20,
   },
-  categoryChipActive: { backgroundColor: theme.primary },
+  categoryChipActiveGradient: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: 20,
+  },
   categoryText: { marginLeft: 6, fontSize: 13, fontWeight: "600", color: theme.mutedText },
-  categoryTextActive: { color: "#FFFFFF" },
+  categoryTextActive: { color: "#FFFFFF", marginLeft: 6 },
 
   sectionTitle: {
     marginHorizontal: 20,
@@ -311,4 +430,70 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   retryBtnText: { color: theme.primary, fontWeight: "700", fontSize: 14 },
   createBtn: { backgroundColor: theme.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
   createBtnText: { color: "#FFFFFF", fontWeight: "700", fontSize: 14 },
+
+  // Skeletons
+  skeletonCard: {
+    backgroundColor: theme.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
+  skeletonHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 12,
+  },
+  skeletonAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+  },
+  skeletonTextTitle: {
+    width: 100,
+    height: 14,
+    borderRadius: 4,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+  },
+  skeletonTextSubtitle: {
+    width: 140,
+    height: 10,
+    borderRadius: 4,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+  },
+  skeletonBadge: {
+    width: 50,
+    height: 20,
+    borderRadius: 8,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+  },
+  skeletonDivider: {
+    height: 1,
+    backgroundColor: isDark ? theme.border : "#F1F5F9",
+    marginVertical: 12,
+  },
+  skeletonMetaRow: {
+    width: "65%",
+    height: 12,
+    borderRadius: 4,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+    marginBottom: 8,
+  },
+  skeletonMetaRow2: {
+    width: "80%",
+    height: 12,
+    borderRadius: 4,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+    marginBottom: 12,
+  },
+  skeletonProgress: {
+    width: "100%",
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: isDark ? theme.border : "#E2E8F0",
+  },
 });

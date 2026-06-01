@@ -1,6 +1,6 @@
-import { apiRequest } from "@/services/apiClient";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/utils/supabase";
+import { getUserProfileStats } from "@/services/profileStats";
 import {
   buildAvailabilityPersistencePayload,
   isAvailabilityColumnMissingError,
@@ -9,6 +9,7 @@ import {
 export type ProfileUpdate = {
   full_name?: string;
   username?: string;
+  email?: string;
   phone?: string;
   city?: string;
   favorite_sport?: string;
@@ -17,12 +18,21 @@ export type ProfileUpdate = {
   avatar_url?: string | null;
   cover_image_url?: string | null;
   gender?: string;
+  profile_completed?: boolean;
   availability?: { day: string; start: string; end: string }[];
 };
 
 const PROFILE_MINIMAL_SELECT =
   "id, full_name, username, phone, city, favorite_sport, skill_level, bio, avatar_url, role, gender";
-const PROFILE_OPTIONAL_EXTENDED = ["email", "rating", "total_matches", "wins", "role"];
+const PROFILE_OPTIONAL_EXTENDED = [
+  "email",
+  "rating",
+  "total_matches",
+  "wins",
+  "role",
+  "profile_completed",
+  "created_at",
+];
 const PROFILE_OPTIONAL_COORDINATES = ["latitude", "longitude"];
 const PROFILE_OPTIONAL_AVAILABILITY = ["availability", "preferred_times"];
 const PROFILE_OPTIONAL_MEDIA = ["cover_image_url"];
@@ -48,6 +58,52 @@ export function isProfileSchemaMismatchError(error: unknown): boolean {
     message.includes("relationship") ||
     details.includes("schema cache")
   );
+}
+
+function normalizeText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export type AuthProfileRecord = {
+  id: string;
+  role?: string | null;
+  full_name?: string | null;
+  email?: string | null;
+  city?: string | null;
+  favorite_sport?: string | null;
+  skill_level?: string | null;
+  profile_completed?: boolean | null;
+  username?: string | null;
+};
+
+export function isProfileComplete(profile: AuthProfileRecord | null | undefined): boolean {
+  if (!profile) {
+    return false;
+  }
+
+  if (profile.profile_completed === true) {
+    return true;
+  }
+
+  const role = normalizeText(profile.role).toLowerCase();
+
+  const hasName = Boolean(normalizeText(profile.full_name) || normalizeText(profile.username));
+  const hasCity = Boolean(normalizeText(profile.city));
+
+  if (role === "vendor") {
+    return hasName && hasCity;
+  }
+
+  const hasSport = Boolean(normalizeText(profile.favorite_sport));
+  const hasSkill = Boolean(normalizeText(profile.skill_level));
+
+  return hasName && hasCity && hasSport && hasSkill;
+}
+
+export function getPostAuthRoute(
+  profile: AuthProfileRecord | null | undefined
+): "/profile-setup" | "/(tabs)/home" {
+  return isProfileComplete(profile) ? "/(tabs)/home" : "/profile-setup";
 }
 
 async function getAuthenticatedUser(): Promise<User | null> {
@@ -142,13 +198,24 @@ async function fetchProfileRow<T>(
 
 function buildProfileSeed(user: User) {
   const metadata = user.user_metadata ?? {};
+  const resolvedFullName =
+    typeof metadata.full_name === "string" && metadata.full_name.trim().length > 0
+      ? metadata.full_name.trim()
+      : typeof metadata.name === "string" && metadata.name.trim().length > 0
+        ? metadata.name.trim()
+        : null;
+  const resolvedAvatarUrl =
+    typeof metadata.avatar_url === "string" && metadata.avatar_url.trim().length > 0
+      ? metadata.avatar_url.trim()
+      : typeof metadata.picture === "string" && metadata.picture.trim().length > 0
+        ? metadata.picture.trim()
+        : null;
 
   return {
     id: user.id,
-    full_name:
-      typeof metadata.full_name === "string" && metadata.full_name.trim().length > 0
-        ? metadata.full_name.trim()
-        : null,
+    email: user.email ?? null,
+    profile_completed: false,
+    full_name: resolvedFullName,
     username:
       typeof metadata.username === "string" && metadata.username.trim().length > 0
         ? metadata.username.trim()
@@ -169,6 +236,7 @@ function buildProfileSeed(user: User) {
       typeof metadata.skill_level === "string" && metadata.skill_level.trim().length > 0
         ? metadata.skill_level.trim()
         : null,
+    avatar_url: resolvedAvatarUrl,
   };
 }
 
@@ -192,6 +260,33 @@ function hydrateProfileData<T>(user: User, data: T | null): T | null {
         : typeof metadata.role === "string" && metadata.role.trim().length > 0
           ? metadata.role.trim()
           : "user",
+    profile_completed:
+      typeof record.profile_completed === "boolean"
+        ? record.profile_completed
+        : isProfileComplete({
+            id: user.id,
+            role:
+              typeof record.role === "string" && record.role.length > 0
+                ? record.role
+                : typeof metadata.role === "string" && metadata.role.trim().length > 0
+                  ? metadata.role.trim()
+                  : "user",
+            full_name:
+              typeof record.full_name === "string"
+                ? record.full_name
+                : typeof metadata.full_name === "string"
+                  ? metadata.full_name
+                  : null,
+            email:
+              typeof record.email === "string" && record.email.length > 0
+                ? record.email
+                : user.email ?? null,
+            city: typeof record.city === "string" ? record.city : null,
+            favorite_sport:
+              typeof record.favorite_sport === "string" ? record.favorite_sport : null,
+            skill_level:
+              typeof record.skill_level === "string" ? record.skill_level : null,
+          }),
   } as T;
 }
 
@@ -200,7 +295,6 @@ async function bootstrapProfileRow(user: User): Promise<Error | null> {
   const attempts = [
     {
       ...baseSeed,
-      email: user.email ?? null,
       role:
         typeof user.user_metadata?.role === "string" &&
           user.user_metadata.role.trim().length > 0
@@ -469,49 +563,87 @@ export async function getDiscoverProfilesWithScores(activeCategory: string) {
 }
 
 export async function getProfileStats() {
-  const user = await getAuthenticatedUser();
+  const stats = await getUserProfileStats();
+  return { data: stats, error: null };
+}
 
-  if (user) {
-    const [hosted, joined, completed, reviews, completedChallenges] = await Promise.all([
-      supabase.from("matches").select("id", { count: "exact", head: true }).eq("host_user_id", user.id),
-      supabase.from("match_participants").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("status", "accepted"),
-      supabase
-        .from("match_participants")
-        .select("matches!inner(id,status)", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .eq("status", "accepted")
-        .eq("matches.status", "completed"),
-      supabase.from("player_ratings").select("overall_rating").eq("rated_user_id", user.id),
-      supabase.from("challenge_participants").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("status", "completed"),
-    ]);
+/**
+ * TODO: Standardize profiles schema
+ * - Add profile_completed (boolean) column officially in database schema.
+ * - Add preferred_times (text[]) column officially in database schema.
+ * - Remove saveProfileRobustly workaround once schema is standardized.
+ */
+export async function saveProfileRobustly(
+  action: "insert" | "update",
+  userId: string,
+  initialPayload: Record<string, unknown> | null | undefined
+): Promise<{ success: boolean; error: Error | null }> {
+  if (!initialPayload) {
+    return { success: false, error: new Error("Payload cannot be empty") };
+  }
 
-    const ratings = ((reviews.data as { overall_rating: number }[]) ?? []).map((review) => review.overall_rating);
-    const averageRating =
-      ratings.length > 0
-        ? ratings.reduce((total, rating) => total + rating, 0) / ratings.length
-        : 0;
+  const payload = { ...initialPayload };
+  const maxRetries = 5;
 
-    if (!hosted.error && !joined.error && !completed.error) {
-      return {
-        data: {
-          hosted: hosted.count ?? 0,
-          joined: joined.count ?? 0,
-          completed: completed.count ?? 0,
-          completedChallenges: completedChallenges.count ?? 0,
-          reviewCount: ratings.length,
-          averageRating,
-        },
-        error: null,
-      };
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      let result;
+      if (action === "insert") {
+        result = await supabase.from("profiles").insert(payload);
+      } else {
+        result = await supabase.from("profiles").update(payload).eq("id", userId);
+      }
+
+      if (!result.error) {
+        return { success: true, error: null };
+      }
+
+      const error = result.error;
+      const errorCode = String(error.code || "");
+      const errorMessage = String(error.message || "").toLowerCase();
+
+      // Check if this error is specifically a missing column error.
+      // - PGRST204 is the PostgREST undefined column / schema cache error.
+      // - 42703 is the PostgreSQL undefined_column code.
+      // - "column does not exist" is PostgreSQL's default message.
+      const isMissingColumn =
+        errorCode === "PGRST204" ||
+        errorCode === "42703" ||
+        errorMessage.includes("could not find the") ||
+        errorMessage.includes("column does not exist");
+
+      if (isMissingColumn) {
+        // Extract column name from error message using regexes
+        // Format 1: "Could not find the 'column_name' column of 'profiles' in the schema cache"
+        // Format 2: "column \"column_name\" of relation \"profiles\" does not exist"
+        const match =
+          error.message.match(/could not find the ['"](.+?)['"] column/i) ||
+          error.message.match(/column ['"](.+?)['"] of relation/i) ||
+          error.message.match(/column ['"](.+?)['"] does not exist/i);
+
+        if (match && match[1]) {
+          const missingColumn = match[1];
+          if (typeof __DEV__ !== "undefined" && __DEV__) {
+            console.log(
+              `[saveProfileRobustly] Column '${missingColumn}' is missing in database. Stripping and retrying.`
+            );
+          }
+          if (missingColumn in payload) {
+            delete payload[missingColumn];
+            continue; // Retry with stripped payload
+          }
+        }
+      }
+
+      // If it's some other database error or we couldn't match the column, stop and return the error
+      return { success: false, error: new Error(error.message) };
+    } catch (e: any) {
+      return { success: false, error: e instanceof Error ? e : new Error(String(e)) };
     }
   }
 
-  const apiResponse = await apiRequest<any>("/api/profile/stats", {
-    method: "GET",
-  });
-  if (apiResponse) {
-    return { data: apiResponse.data, error: apiResponse.error };
-  }
-
-  return { data: null, error: new Error("No authenticated user or stats found") };
+  return {
+    success: false,
+    error: new Error("Too many retries attempting to resolve schema mismatch"),
+  };
 }

@@ -103,7 +103,7 @@ export default function PlayerReviews() {
           <View style={s.emptyWrap}>
             <Ionicons name="chatbubble-outline" size={48} color={theme.placeholder} />
             <Text style={s.emptyTitle}>No reviews yet</Text>
-            <Text style={s.emptySub}>This player hasn't been rated yet.</Text>
+            <Text style={s.emptySub}>{"This player hasn't been rated yet."}</Text>
           </View>
         )}
       </ScrollView>

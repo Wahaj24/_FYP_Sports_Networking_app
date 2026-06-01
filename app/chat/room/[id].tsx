@@ -5,7 +5,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, useRef } from "react";
 import {
-  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -16,9 +15,49 @@ import {
   KeyboardAvoidingView,
   useWindowDimensions,
   Keyboard,
+  Animated,
+  AccessibilityInfo,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
+import { lightImpact } from "@/utils/haptics";
+import { useToast } from "@/hooks/useToast";
+
+function AnimatedMessageBubble({ children, reduceMotion }: { children: React.ReactNode; reduceMotion: boolean }) {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(8)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      fadeAnim.setValue(1);
+      slideAnim.setValue(0);
+      return;
+    }
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [fadeAnim, slideAnim, reduceMotion]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity: fadeAnim,
+        transform: [{ translateY: slideAnim }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 export default function RoomChatScreen() {
   const router = useRouter();
@@ -29,6 +68,15 @@ export default function RoomChatScreen() {
   const [input, setInput] = useState("");
   const [myUserId, setMyUserId] = useState("");
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const { showErrorToast } = useToast();
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then((enabled) => setReduceMotion(enabled))
+      .catch(() => {});
+  }, []);
 
   const listRef = useRef<FlatList<RoomMessage>>(null);
   const insets = useSafeAreaInsets();
@@ -69,9 +117,9 @@ export default function RoomChatScreen() {
       setMessages((data as RoomMessage[]) ?? []);
     } catch (err: any) {
       if (__DEV__) console.error("Failed to load room messages", err);
-      Alert.alert("Failed to load chat", "Please try again.");
+      showErrorToast(err, "Failed to load chat. Please try again.");
     }
-  }, [id]);
+  }, [id, showErrorToast]);
 
   useEffect(() => {
     loadMessages();
@@ -108,13 +156,14 @@ export default function RoomChatScreen() {
   const onSend = async () => {
     if (!id || !input.trim()) return;
     const content = input.trim();
+    lightImpact(); // Safe Send Button Feedback haptic trigger
     setInput("");
     try {
       const { error } = await sendRoomMessage(id, content);
       if (error) throw error;
     } catch (err: any) {
       if (__DEV__) console.error("Failed to send message", err);
-      Alert.alert("Message not sent", "Please try again.");
+      showErrorToast(err, "Message not sent. Please try again.");
     }
   };
 
@@ -145,9 +194,11 @@ export default function RoomChatScreen() {
           renderItem={({ item }) => {
             const mine = item.sender_id === myUserId;
             return (
-              <View style={[styles.bubble, isWide && styles.bubbleWide, mine ? styles.mine : styles.theirs]}>
-                <Text style={[styles.messageText, mine && styles.mineText]}>{item.content}</Text>
-              </View>
+              <AnimatedMessageBubble reduceMotion={reduceMotion}>
+                <View style={[styles.bubble, isWide && styles.bubbleWide, mine ? styles.mine : styles.theirs]}>
+                  <Text style={[styles.messageText, mine && styles.mineText]}>{item.content}</Text>
+                </View>
+              </AnimatedMessageBubble>
             );
           }}
         />

@@ -1,19 +1,11 @@
-/**
- * components/RecommendedPlayerCard.tsx — Player recommendation card
- *
- * Displays a player's profile with compatibility score, reason chips,
- * and context-aware action buttons:
- * - With match_id: "Invite to Match" + "View Profile"
- * - Without match_id: "Message" + "View Profile"
- */
-
 import React from "react";
-import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { RecommendedPlayer } from "@/types/matchmaking";
 import CompatibilityBadge from "./CompatibilityBadge";
 import MatchReasonChips from "./MatchReasonChips";
-import { useTheme, Colors } from "@/constants/theme";
+import { useTheme } from "@/constants/theme";
+import CardWrapper from "./ui/CardWrapper";
 
 interface RecommendedPlayerCardProps {
   recommendation: RecommendedPlayer;
@@ -40,13 +32,12 @@ export default function RecommendedPlayerCard({
   isInviting = false,
   invitePending = false,
 }: RecommendedPlayerCardProps) {
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme, typography, isDark } = useTheme();
   const { player, compatibilityScore, scoreBreakdown, reasons, warnings, distanceKm } =
     recommendation;
 
   return (
-    <View style={styles.card}>
+    <CardWrapper style={styles.card}>
       {/* Top row: avatar + info + score */}
       <View style={styles.cardTop}>
         <Image
@@ -56,19 +47,19 @@ export default function RecommendedPlayerCard({
           style={styles.avatar}
         />
         <View style={styles.cardInfo}>
-          <Text style={styles.playerName}>
+          <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700' }]}>
             {player.full_name || "Unknown Player"}
           </Text>
           <View style={styles.metaRow}>
             <Ionicons name="location-outline" size={13} color={theme.mutedText} />
-            <Text style={styles.metaText}>
+            <Text style={[typography.caption, { color: theme.mutedText }]}>
               {player.city || "Unknown city"}
               {distanceKm != null ? ` · ${distanceKm} km` : ""}
             </Text>
           </View>
           <View style={styles.metaRow}>
             <Ionicons name="star" size={13} color="#F59E0B" />
-            <Text style={styles.metaText}>
+            <Text style={[typography.caption, { color: theme.mutedText }]}>
               {(player.rating ?? 0).toFixed(1)} ·{" "}
               {player.total_matches ?? 0} matches
             </Text>
@@ -80,13 +71,13 @@ export default function RecommendedPlayerCard({
 
       {/* Sport & Skill tags */}
       <View style={styles.tagRow}>
-        <View style={styles.sportTag}>
-          <Text style={styles.sportTagText}>
+        <View style={[styles.sportTag, { backgroundColor: theme.softGreen }]}>
+          <Text style={[typography.chip, { color: theme.primary, fontWeight: '700' }]}>
             {player.favorite_sport || "General"}
           </Text>
         </View>
-        <View style={styles.levelTag}>
-          <Text style={styles.levelTagText}>
+        <View style={[styles.levelTag, { backgroundColor: theme.chip }]}>
+          <Text style={[typography.chip, { color: theme.mutedText, fontWeight: '700' }]}>
             {player.skill_level || "Intermediate"}
           </Text>
         </View>
@@ -96,7 +87,7 @@ export default function RecommendedPlayerCard({
       <MatchReasonChips reasons={reasons} warnings={warnings} />
 
       {/* Score breakdown (compact) */}
-      <View style={styles.breakdownRow}>
+      <View style={[styles.breakdownRow, { backgroundColor: theme.background }]}>
         <BreakdownPill label="Sport" value={scoreBreakdown.sportScore} max={40} />
         <BreakdownPill label="Skill" value={scoreBreakdown.skillScore} max={25} />
         <BreakdownPill label="Dist" value={scoreBreakdown.distanceScore} max={15} />
@@ -111,7 +102,8 @@ export default function RecommendedPlayerCard({
           <TouchableOpacity
             style={[
               styles.inviteBtn,
-              (isInviting || invitePending || player.allow_invites === false) && styles.inviteBtnDisabled,
+              { backgroundColor: theme.primary },
+              (isInviting || invitePending || player.allow_invites === false) && [styles.inviteBtnDisabled, { backgroundColor: theme.border }],
             ]}
             onPress={() => onInvite?.(player.id)}
             disabled={isInviting || invitePending || player.allow_invites === false}
@@ -138,7 +130,7 @@ export default function RecommendedPlayerCard({
         ) : (
           // No match context: show Message
           <TouchableOpacity
-            style={styles.messageBtn}
+            style={[styles.messageBtn, { backgroundColor: theme.primary }]}
             onPress={() => onMessage?.(player.id)}
           >
             <Ionicons name="chatbubble-outline" size={16} color="#FFFFFF" />
@@ -147,14 +139,14 @@ export default function RecommendedPlayerCard({
         )}
 
         <TouchableOpacity
-          style={styles.profileBtn}
+          style={[styles.profileBtn, { backgroundColor: isDark ? 'rgba(22,163,74,0.1)' : theme.softGreen }]}
           onPress={() => onViewProfile?.(player.id)}
         >
           <Ionicons name="person-outline" size={16} color={theme.primary} />
-          <Text style={styles.profileBtnText}>View Profile</Text>
+          <Text style={[styles.profileBtnText, { color: theme.primary }]}>View Profile</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </CardWrapper>
   );
 }
 
@@ -169,8 +161,7 @@ function BreakdownPill({
   value: number;
   max: number;
 }) {
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme } = useTheme();
   const ratio = max > 0 ? value / max : 0;
   const color = ratio >= 0.7 ? theme.primary : ratio >= 0.4 ? theme.warning : theme.placeholder;
 
@@ -186,15 +177,10 @@ function BreakdownPill({
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.card,
     marginHorizontal: 16,
     marginBottom: 12,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
   },
   cardTop: {
     flexDirection: "row",
@@ -209,20 +195,11 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     flex: 1,
     marginLeft: 12,
   },
-  playerName: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: theme.text,
-  },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
     marginTop: 3,
     gap: 4,
-  },
-  metaText: {
-    fontSize: 12,
-    color: theme.mutedText,
   },
 
   // Tags
@@ -233,33 +210,20 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     gap: 6,
   },
   sportTag: {
-    backgroundColor: theme.softGreen,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
-  },
-  sportTagText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: theme.primary,
   },
   levelTag: {
-    backgroundColor: theme.chip,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
-  },
-  levelTagText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: theme.mutedText,
   },
 
   // Score breakdown
   breakdownRow: {
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: theme.background,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 4,
@@ -269,12 +233,12 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     alignItems: "center",
   },
   pillValue: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
   },
   pillLabel: {
     fontSize: 9,
-    color: theme.placeholder,
+    color: "#64748B",
     fontWeight: "600",
     marginTop: 1,
   },
@@ -290,14 +254,12 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.primary,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 10,
     gap: 6,
   },
   inviteBtnDisabled: {
-    backgroundColor: theme.border,
-    opacity: 0.6,
+    opacity: 0.5,
   },
   inviteBtnText: {
     color: "#FFFFFF",
@@ -309,8 +271,7 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.primary,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 10,
     gap: 6,
   },
@@ -324,13 +285,11 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.softGreen,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 10,
     gap: 6,
   },
   profileBtnText: {
-    color: theme.primary,
     fontSize: 13,
     fontWeight: "700",
   },

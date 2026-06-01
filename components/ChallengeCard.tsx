@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Challenge } from "@/services/challenges";
 import { useTheme } from "@/constants/theme";
+import CardWrapper from "./ui/CardWrapper";
 
 interface ChallengeCardProps {
   challenge: Challenge;
@@ -11,8 +12,7 @@ interface ChallengeCardProps {
 }
 
 export default function ChallengeCard({ challenge, onPress, participantStatus }: ChallengeCardProps) {
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme, spacing, typography, isDark } = useTheme();
 
   const getDifficultyColor = (diff: string) => {
     switch (diff) {
@@ -45,67 +45,53 @@ export default function ChallengeCard({ challenge, onPress, participantStatus }:
   const badge = getStatusBadge();
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.7}
-      onPress={onPress}
-    >
+    <CardWrapper onPress={onPress} style={styles.card}>
       <View style={styles.header}>
-        <View style={styles.sportBadge}>
+        <View style={[styles.sportBadge, { backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#F0FDF4" }]}>
           <Ionicons name="trophy-outline" size={12} color={theme.primary} />
-          <Text style={styles.sportText}>{challenge.sport}</Text>
+          <Text style={[typography.chip, { color: theme.primary, fontWeight: "700" }]}>{challenge.sport}</Text>
         </View>
         
         {badge && (
           <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-            <Text style={[styles.statusText, { color: badge.color }]}>{badge.text}</Text>
+            <Text style={[typography.chip, { color: badge.color, fontWeight: "700" }]}>{badge.text}</Text>
           </View>
         )}
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={[typography.headingMD, { color: theme.text, fontWeight: "800", marginBottom: spacing.md, lineHeight: 24 }]} numberOfLines={2}>
         {challenge.title}
       </Text>
 
       <View style={styles.footer}>
         <View style={styles.infoRow}>
           <Ionicons name="flame" size={14} color={difficultyColor} />
-          <Text style={[styles.infoText, { color: difficultyColor, textTransform: "capitalize" }]}>
+          <Text style={[typography.bodyMD, { color: difficultyColor, fontWeight: "700", textTransform: "capitalize" }]}>
             {challenge.difficulty}
           </Text>
         </View>
 
         <View style={styles.infoRow}>
           <Ionicons name="star" size={14} color={isDark ? theme.warning : "#D97706"} />
-          <Text style={styles.infoText}>
+          <Text style={[typography.bodyMD, { color: theme.text, fontWeight: "700" }]}>
             {challenge.reward_points} pts
           </Text>
         </View>
 
         <View style={styles.infoRow}>
           <Ionicons name="time-outline" size={14} color={theme.mutedText} />
-          <Text style={styles.infoText}>
+          <Text style={[typography.bodyMD, { color: theme.mutedText, fontWeight: "600" }]}>
             {new Date(challenge.end_date).toLocaleDateString()}
           </Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </CardWrapper>
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.card,
-    borderRadius: 16,
-    padding: 16,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    shadowColor: theme.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   header: {
     flexDirection: "row",
@@ -116,32 +102,15 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   sportBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#F0FDF4",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     gap: 4,
   },
-  sportText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: theme.primary,
-  },
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: theme.text,
-    marginBottom: 12,
-    lineHeight: 22,
   },
   footer: {
     flexDirection: "row",
@@ -152,10 +121,5 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-  },
-  infoText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.mutedText,
   },
 });

@@ -1,4 +1,5 @@
 import { createNotification } from "@/services/notifications";
+import { joinMatchAtomic } from "./matches";
 import { supabase } from "@/utils/supabase";
 import type { Invite } from "@/types/matchmaking";
 
@@ -219,84 +220,63 @@ export async function updateInviteStatus(
   inviteId: string,
   status: "accepted" | "rejected"
 ): Promise<void> {
+  const { data: invite, error: inviteLookupError } = await supabase
+    .from("match_invites")
+    .select("match_id, invited_user_id, invited_by")
+    .eq("id", inviteId)
+    .single();
+
+  if (inviteLookupError || !invite?.match_id || !invite?.invited_user_id) {
+    throw new Error(inviteLookupError?.message || "Invite not found");
+  }
+
   if (status === "accepted") {
-    const { data: tempInvite, error: inviteLookupError } = await supabase
-      .from("match_invites")
-      .select("match_id")
-      .eq("id", inviteId)
-      .single();
-
-    if (inviteLookupError || !tempInvite?.match_id) {
-      throw new Error(inviteLookupError?.message || "Invite not found");
-    }
-
     const { data: match, error: matchError } = await supabase
       .from("matches")
       .select("status, scheduled_at, current_players, max_players")
-      .eq("id", tempInvite.match_id)
+      .eq("id", invite.match_id)
       .single();
 
     if (matchError || !match) {
       throw new Error(matchError?.message || "Match not found");
     }
 
-    const { syncMatchPlayerCount } = require("./matches");
-    const syncRes = await syncMatchPlayerCount(tempInvite.match_id);
-    const effectiveStatus = syncRes?.status ?? match.status;
-    const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
-    const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
     const isExpired =
       new Date(match.scheduled_at).getTime() < Date.now() &&
-      effectiveStatus !== "live" &&
-      effectiveStatus !== "completed" &&
-      effectiveStatus !== "cancelled";
+      match.status !== "live" &&
+      match.status !== "completed" &&
+      match.status !== "cancelled";
 
     if (isExpired) {
       throw new Error("This match is no longer open for joining.");
     }
-    if (currentCount >= maxPlayers) {
-      throw new Error("This match is full");
-    }
-    if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
-      throw new Error("This match is no longer open for joining.");
+
+    const { data: joinResult, error: joinError } = await joinMatchAtomic(
+      invite.match_id,
+      invite.invited_user_id
+    );
+
+    if (joinError || !joinResult?.success) {
+      throw joinError ?? new Error(joinResult?.message || "Failed to join match");
     }
   }
 
-  const { data: invite, error: updateError } = await supabase
+  const { data: updatedInvite, error: updateError } = await supabase
     .from("match_invites")
     .update({ status })
     .eq("id", inviteId)
     .select()
     .single();
 
-  if (updateError || !invite) {
+  if (updateError || !updatedInvite) {
     throw new Error(updateError?.message || "Failed to update invite");
   }
 
-  if (status === "accepted" && invite.match_id) {
-    const { error: participantError } = await supabase
-      .from("match_participants")
-      .upsert({
-        match_id: invite.match_id,
-        user_id: invite.invited_user_id,
-        role: "player",
-        status: "accepted",
-      });
-
-    if (participantError) {
-      await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
-      throw new Error(
-        participantError.message || "Failed to add player to match"
-      );
-    }
-
-    const { syncMatchPlayerCount } = require("./matches");
-    await syncMatchPlayerCount(invite.match_id);
-
+  if (status === "accepted") {
     const { data: room } = await supabase
       .from("chat_rooms")
       .select("id")
-      .eq("match_id", invite.match_id)
+      .eq("match_id", updatedInvite.match_id)
       .eq("type", "group")
       .limit(1)
       .maybeSingle();
@@ -304,7 +284,7 @@ export async function updateInviteStatus(
     if (room?.id) {
       await supabase.from("chat_room_members").upsert({
         room_id: room.id,
-        user_id: invite.invited_user_id,
+        user_id: updatedInvite.invited_user_id,
       });
     }
   }

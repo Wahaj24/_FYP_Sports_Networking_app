@@ -28,7 +28,9 @@ export default function MyChallengesScreen() {
       const data = await getMyParticipations();
       setParticipations(data);
     } catch (error) {
-      console.error("Failed to load my challenges:", error);
+      if (__DEV__) {
+        console.error("Failed to load my challenges:", error);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);

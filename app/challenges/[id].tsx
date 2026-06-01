@@ -6,7 +6,6 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
-  Alert,
   TextInput,
   KeyboardAvoidingView,
   Platform,
@@ -25,12 +24,14 @@ import {
 } from "@/services/challenges";
 import { supabase } from "@/utils/supabase";
 import { useTheme } from "@/constants/theme";
+import { useToast } from "@/hooks/useToast";
 
 export default function ChallengeDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast, showErrorToast } = useToast();
 
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [participants, setParticipants] = useState<ChallengeParticipant[]>([]);
@@ -65,7 +66,9 @@ export default function ChallengeDetailsScreen() {
       }
 
     } catch (error) {
-      console.error("Failed to load challenge details:", error);
+      if (__DEV__) {
+        console.error("Failed to load challenge details:", error);
+      }
     } finally {
       setLoading(false);
     }
@@ -85,17 +88,17 @@ export default function ChallengeDetailsScreen() {
     setActionLoading(false);
 
     if (success) {
-      Alert.alert("Success", "You have joined the challenge!");
+      showToast({ type: "success", message: "You have joined the challenge!" });
       loadData();
     } else {
-      Alert.alert("Error", error || "Could not join challenge");
+      showErrorToast(error, "Could not join challenge");
     }
   };
 
   const handleSubmitResult = async () => {
     if (!myParticipation || !challenge) return;
     if (!resultInput.trim()) {
-      Alert.alert("Required", "Please enter your final result");
+      showToast({ type: "warning", message: "Please enter your final result" });
       return;
     }
 
@@ -111,10 +114,10 @@ export default function ChallengeDetailsScreen() {
     setActionLoading(false);
 
     if (success) {
-      Alert.alert("Success", "Result submitted successfully!");
+      showToast({ type: "success", message: "Result submitted successfully!" });
       loadData();
     } else {
-      Alert.alert("Error", error || "Could not submit result");
+      showErrorToast(error, "Could not submit result");
     }
   };
 
@@ -129,10 +132,10 @@ export default function ChallengeDetailsScreen() {
      setActionLoading(false);
 
      if (success) {
-      Alert.alert("Success", "Challenge marked as completed!");
+      showToast({ type: "success", message: "Challenge marked as completed!" });
       loadData();
     } else {
-      Alert.alert("Error", error || "Could not complete challenge");
+      showErrorToast(error, "Could not complete challenge");
     }
   };
 

@@ -1,4 +1,4 @@
-import { getAllAvailableSports, getAllVenueCities, getVenues, Venue } from '@/services/venues';
+import { getAllAvailableSports, getVenues, Venue } from '@/services/venues';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -30,9 +30,12 @@ const SPORT_ICONS: Record<string, string> = {
 };
 
 function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
-  const photo = item.photos && item.photos.length > 0 ? item.photos[0] : null;
+  const initialPhoto = item.photos && item.photos.length > 0
+    ? item.photos[0]
+    : ((item as any).image_url || null);
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const [photo, setPhoto] = useState<string | null>(initialPhoto);
 
   return (
     <TouchableOpacity style={styles.card} activeOpacity={0.82} onPress={onPress}>
@@ -44,6 +47,7 @@ function VenueCard({ item, onPress }: { item: Venue; onPress: () => void }) {
             style={styles.venuePhoto}
             contentFit="cover"
             transition={200}
+            onError={() => setPhoto(null)}
           />
         ) : (
           <View style={styles.photoPlaceholder}>
@@ -115,9 +119,7 @@ export default function VenuesScreen() {
   const styles = getStyles(theme, isDark);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [sports, setSports] = useState<string[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
   const [selectedSport, setSelectedSport] = useState<string | null>(null);
-  const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -127,7 +129,6 @@ export default function VenuesScreen() {
   const filteredVenues = useMemo(() => {
     let list = venues;
     if (selectedSport) list = list.filter((v) => v.sports?.includes(selectedSport));
-    if (selectedCity) list = list.filter((v) => v.city === selectedCity);
     if (searchText.trim()) {
       const s = searchText.toLowerCase();
       list = list.filter(
@@ -137,7 +138,7 @@ export default function VenuesScreen() {
       );
     }
     return list;
-  }, [venues, selectedSport, selectedCity, searchText]);
+  }, [venues, selectedSport, searchText]);
 
   const loadData = async () => {
     try {
@@ -147,19 +148,19 @@ export default function VenuesScreen() {
       setLoading(false);
 
       // Load filter categories in the background
-      Promise.all([
-        getAllAvailableSports(),
-        getAllVenueCities(),
-      ])
-        .then(([sportsData, citiesData]) => {
+      getAllAvailableSports()
+        .then((sportsData) => {
           setSports(sportsData);
-          setCities(citiesData);
         })
         .catch((err) => {
-          console.error('Failed to load filters in background:', err);
+          if (__DEV__) {
+            console.error('Failed to load filters in background:', err);
+          }
         });
     } catch (e) {
-      console.error('Failed to load venues:', e);
+      if (__DEV__) {
+        console.error('Failed to load venues:', e);
+      }
       setLoading(false);
     }
   };

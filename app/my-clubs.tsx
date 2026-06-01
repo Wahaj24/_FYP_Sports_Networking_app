@@ -1,168 +1,266 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/utils/supabase';
-import { getMyClubs } from '@/services/clubs';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/constants/theme';
+import { useToast } from '@/hooks/useToast';
+import { supabase } from '@/utils/supabase';
+import AppContainer from '@/components/ui/AppContainer';
+import SectionHeader from '@/components/ui/SectionHeader';
+import EmptyState from '@/components/ui/EmptyState';
+import LoadingState from '@/components/ui/LoadingState';
+import SecondaryButton from '@/components/ui/SecondaryButton';
+import ClubEventCard from '@/components/ClubEventCard';
+import { ClubCard } from '@/components/ClubCard';
+import { getMyClubs, getMyClubEvents } from '@/services/clubs';
+import { ClubEventParticipant, ClubMembershipRecord } from '@/types/clubs';
 
 export default function MyClubsScreen() {
   const router = useRouter();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
-  const [memberships, setMemberships] = useState<any[]>([]);
+  const { theme, typography, spacing } = useTheme();
+  const { showErrorToast } = useToast();
+
+  const [memberships, setMemberships] = useState<ClubMembershipRecord[]>([]);
+  const [eventEntries, setEventEntries] = useState<ClubEventParticipant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      setMemberships([]);
+      setEventEntries([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
+    const [clubsResult, eventsResult] = await Promise.all([
+      getMyClubs(user.id),
+      getMyClubEvents(user.id),
+    ]);
+
+    if (clubsResult.error) {
+      showErrorToast(clubsResult.error, 'Could not load your clubs.');
+    }
+    if (eventsResult.error) {
+      showErrorToast(eventsResult.error, 'Could not load your club events.');
+    }
+
+    setMemberships(clubsResult.data ?? []);
+    setEventEntries(eventsResult.data ?? []);
+    setLoading(false);
+    setRefreshing(false);
+  }, [showErrorToast]);
 
   useEffect(() => {
-    fetchMyClubs();
-  }, []);
+    void loadData();
+  }, [loadData]);
 
-  const fetchMyClubs = async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data, error } = await getMyClubs(user.id);
-      if (!error) {
-        setMemberships(data || []);
-      }
-    }
-    setLoading(false);
-  };
+  const approvedClubs = useMemo(
+    () => memberships.filter((membership) => membership.status === 'approved'),
+    [memberships]
+  );
+  const pendingClubs = useMemo(
+    () => memberships.filter((membership) => membership.status === 'pending' || membership.status === 'rejected'),
+    [memberships]
+  );
 
-  const renderItem = ({ item }: { item: any }) => {
-    return (
-      <TouchableOpacity 
-        style={styles.card} 
-        onPress={() => router.push(`/clubs/${item.club.id}` as any)}
-      >
-        <View style={styles.cardHeader}>
-          <Text style={styles.name}>{item.club.name}</Text>
-          <View style={[styles.statusBadge, item.status === 'approved' ? styles.statusApproved : styles.statusPending]}>
-            <Text style={[styles.statusText, item.status === 'approved' ? styles.textApproved : styles.textPending]}>
-              {item.status.toUpperCase()}
-            </Text>
-          </View>
-        </View>
-        <Text style={styles.meta}>Role: {item.role.toUpperCase()}</Text>
-      </TouchableOpacity>
-    );
-  };
+  if (loading) {
+    return <LoadingState />;
+  }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <Text style={styles.title}>My Clubs</Text>
-        <View style={{ width: 24 }} />
-      </View>
+    <AppContainer
+      scrollable={false}
+      headerComponent={
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.headerButton, { borderColor: theme.border, backgroundColor: theme.card }]}>
+            <Ionicons name="arrow-back" size={22} color={theme.text} />
+          </TouchableOpacity>
+        </View>
+      }
+    >
+      <ScrollView
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadData(true)} tintColor={theme.primary} />}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, paddingTop: 28 }}
+      >
+        <SectionHeader title="My Clubs" subtitle="Track your memberships, requests, and joined club events" />
 
-      {loading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
-      ) : (
-        <FlatList
-          data={memberships}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
-          renderItem={renderItem}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="business-outline" size={48} color={theme.border} />
-              <Text style={styles.emptyText}>You haven't joined any clubs yet.</Text>
+        {approvedClubs.length === 0 && pendingClubs.length === 0 && eventEntries.length === 0 ? (
+          <EmptyState
+            iconName="business-outline"
+            title="No clubs yet"
+            description="You have not joined any clubs or upcoming club events yet."
+            actionLabel="Browse Clubs"
+            onActionPress={() => router.push('/clubs' as any)}
+            style={{ marginTop: 32 }}
+          />
+        ) : (
+          <>
+            <View style={[styles.summaryCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <View style={styles.summaryItem}>
+                <Text style={[typography.headingLG, { color: theme.text }]}>{approvedClubs.length}</Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Joined Clubs</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={[typography.headingLG, { color: theme.text }]}>{pendingClubs.length}</Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Pending Requests</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={[typography.headingLG, { color: theme.text }]}>{eventEntries.length}</Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Joined Events</Text>
+              </View>
             </View>
-          }
-        />
-      )}
-    </View>
+
+            <SectionHeader title="Joined Clubs" subtitle="Your approved memberships" style={{ marginTop: spacing.lg }} />
+            {approvedClubs.length > 0 ? (
+              approvedClubs.map((membership) =>
+                membership.club ? (
+                  <ClubCard
+                    key={membership.id}
+                    club={membership.club}
+                    onPress={() => router.push(`/clubs/${membership.club?.id}` as any)}
+                    joinLabel="Member"
+                    joinDisabled
+                  />
+                ) : null
+              )
+            ) : (
+              <EmptyState
+                iconName="people-outline"
+                title="No joined clubs yet"
+                description="Approved memberships will appear here as soon as clubs accept your request."
+                style={{ paddingHorizontal: 0, paddingVertical: 20 }}
+              />
+            )}
+
+            <SectionHeader title="Requests" subtitle="Pending or recently rejected applications" style={{ marginTop: spacing.lg }} />
+            {pendingClubs.length > 0 ? (
+              pendingClubs.map((membership) =>
+                membership.club ? (
+                  <View key={membership.id} style={[styles.requestCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                    <Text style={[typography.headingMD, { color: theme.text, fontWeight: '700' }]}>{membership.club.name}</Text>
+                    <Text style={[typography.bodyMD, { color: theme.mutedText, marginTop: 8, lineHeight: 20 }]}>
+                      {membership.status === 'pending'
+                        ? 'Your request is being reviewed by the club admins.'
+                        : 'This request was declined. You can open the club to try again if they are accepting new members.'}
+                    </Text>
+                    <View style={styles.requestActions}>
+                      <SecondaryButton
+                        title="Open Club"
+                        onPress={() => router.push(`/clubs/${membership.club?.id}` as any)}
+                        variant="soft"
+                        style={{ flex: 1 }}
+                      />
+                      <View style={[styles.statusPill, { backgroundColor: membership.status === 'pending' ? theme.softGreen : theme.input }]}>
+                        <Text style={[typography.chip, { color: membership.status === 'pending' ? theme.primary : theme.mutedText }]}>
+                          {membership.status}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                ) : null
+              )
+            ) : (
+              <EmptyState
+                iconName="mail-outline"
+                title="No requests in progress"
+                description="Club join requests will show here when you apply."
+                style={{ paddingHorizontal: 0, paddingVertical: 20 }}
+              />
+            )}
+
+            <SectionHeader title="Club Events" subtitle="Events you have joined or saved in demo mode" style={{ marginTop: spacing.lg }} />
+            {eventEntries.length > 0 ? (
+              eventEntries.map((entry) =>
+                entry.event ? (
+                  <ClubEventCard
+                    key={entry.id}
+                    event={entry.event}
+                    onPress={() => router.push(`/club-events/${entry.event_id}` as any)}
+                    actionLabel="View Event"
+                    onActionPress={() => router.push(`/club-events/${entry.event_id}` as any)}
+                  />
+                ) : null
+              )
+            ) : (
+              <EmptyState
+                iconName="calendar-outline"
+                title="No joined events yet"
+                description="When you join club events, they will appear here for quick access."
+                style={{ paddingHorizontal: 0, paddingVertical: 20 }}
+              />
+            )}
+          </>
+        )}
+      </ScrollView>
+    </AppContainer>
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
-  },
+const styles = StyleSheet.create({
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    backgroundColor: theme.card,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
+    paddingTop: 12,
+    zIndex: 10,
   },
-  backButton: {
-    padding: 4,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: theme.text,
-  },
-  listContainer: {
-    padding: 20,
-  },
-  loader: {
-    marginTop: 40,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    marginTop: 80,
-  },
-  emptyText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: theme.mutedText,
-  },
-  card: {
-    backgroundColor: theme.card,
-    borderRadius: 16,
-    padding: 16,
+  headerButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
-    borderColor: theme.border,
-    marginBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cardHeader: {
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 18,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginTop: 16,
+  },
+  summaryItem: {
+    flex: 1,
     alignItems: 'center',
-    marginBottom: 8,
   },
-  name: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: theme.text,
+  requestCard: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 14,
   },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+  requestActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 14,
+    gap: 10,
   },
-  statusApproved: {
-    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#ECFDF5',
-  },
-  statusPending: {
-    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.15)' : '#FFFBEB',
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  textApproved: {
-    color: isDark ? theme.success : '#16A34A',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  textPending: {
-    color: isDark ? theme.warning : '#D97706',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  meta: {
-    fontSize: 14,
-    color: theme.mutedText,
+  statusPill: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
 });

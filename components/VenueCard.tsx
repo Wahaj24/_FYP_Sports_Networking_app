@@ -1,13 +1,17 @@
-import { Image, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import React, { useState } from "react";
+import { Image, Text, View, StyleSheet } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Venue } from "@/services/venues";
+import { useTheme } from "@/constants/theme";
+import CardWrapper from "./ui/CardWrapper";
 
 type Props = {
   venue: any;
   onPress: () => void;
 };
 
-function getAvailabilityText(venue: Venue) {
+const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1541888946425-d81bb19240f9?auto=format&fit=crop&w=800&q=80";
+
+function getAvailabilityText(venue: any) {
   if (venue.open_time && venue.close_time) {
     return `Open ${venue.open_time} - ${venue.close_time}`;
   }
@@ -16,94 +20,119 @@ function getAvailabilityText(venue: Venue) {
   }
   return "Hours unavailable";
 }
-
 export default function VenueCard({ venue, onPress }: Props) {
+  const { theme, isDark, spacing, typography, shadows } = useTheme();
+
+  // Safely extract sports supported
   const sports = venue.sports_supported?.length ? venue.sports_supported : venue.sports || [];
+  
+  // Indoor / Outdoor badge
   const facilityBadge = venue.facilities?.includes("indoor")
     ? "Indoor"
     : venue.facilities?.includes("outdoor")
     ? "Outdoor"
     : undefined;
 
+  // Resolve image url safely
+  const initialImageUrl = venue.image_url || 
+                          (Array.isArray(venue.photos) && venue.photos.length ? venue.photos[0] : null) ||
+                          (venue.venue_images && venue.venue_images.length
+                            ? venue.venue_images[0]?.image_url || venue.venue_images[0]
+                            : null) || 
+                          venue.image || 
+                          DEFAULT_IMAGE;
+
+  // Image load error fallback handler
+  const [imageUri, setImageUri] = useState(initialImageUrl);
+
+  React.useEffect(() => {
+    setImageUri(initialImageUrl);
+  }, [initialImageUrl]);
+
+  const handleImageError = () => {
+    if (imageUri !== DEFAULT_IMAGE) {
+      setImageUri(DEFAULT_IMAGE);
+    }
+  };
+
   return (
-    <TouchableOpacity style={styles.card} activeOpacity={0.8} onPress={onPress}>
+    <CardWrapper onPress={onPress} style={styles.card}>
+      {/* Top Image Section */}
       <View style={styles.imageWrapper}>
         <Image
-          source={{ uri: venue.image_url || "https://images.unsplash.com/photo-1541888946425-d81bb19240f9?auto=format&fit=crop&w=800&q=80" }}
+          source={{ uri: imageUri }}
           style={styles.image}
+          onError={handleImageError}
         />
+        
+        {/* Absolute Rating Pill */}
+        {venue.rating !== undefined && venue.rating !== null ? (
+          <View style={[styles.ratingPill, shadows.soft]}>
+            <Ionicons name="star" size={12} color="#FACC15" />
+            <Text style={[typography.chip, styles.ratingText]}>{venue.rating.toFixed(1)}</Text>
+          </View>
+        ) : null}
       </View>
 
+      {/* Content Section */}
       <View style={styles.content}>
         <View style={styles.headline}>
-          <Text style={styles.title} numberOfLines={2}>
+          <Text style={[typography.headingMD, { color: theme.text, fontWeight: '800', flex: 1 }]} numberOfLines={1}>
             {venue.name}
           </Text>
-          {venue.rating !== undefined && venue.rating !== null ? (
-            <View style={styles.ratingPill}>
-              <Ionicons name="star" size={12} color="#FACC15" />
-              <Text style={styles.ratingText}>{venue.rating.toFixed(1)}</Text>
-            </View>
-          ) : null}
         </View>
 
-        <Text style={styles.location} numberOfLines={1}>
-          {venue.location || venue.address || "Location unavailable"}
+        <Text style={[typography.bodyMD, { color: theme.mutedText, marginTop: spacing.xs }]} numberOfLines={1}>
+          <Ionicons name="location-outline" size={13} color={theme.mutedText} /> {venue.location || venue.address || "Location unavailable"}
         </Text>
 
         <View style={styles.metaRow}>
-          <Text style={styles.priceText}>
+          <Text style={[typography.bodyMD, { color: theme.primary, fontWeight: '700' }]}>
             {venue.price_per_hour !== undefined && venue.price_per_hour !== null
               ? `Rs ${venue.price_per_hour}/hr`
               : "Price missing"}
           </Text>
-          <Text style={styles.availabilityText}>{getAvailabilityText(venue)}</Text>
+          <Text style={[typography.caption, { color: theme.mutedText }]}>{getAvailabilityText(venue)}</Text>
         </View>
 
+        {/* Sports & Facilities Badges */}
         <View style={styles.badgeRow}>
-          {sports.slice(0, 3).map((sport: any) => (
-            <View key={sport} style={styles.badge}>
-              <Text style={styles.badgeText}>{sport}</Text>
+          {sports.slice(0, 2).map((sport: any) => (
+            <View key={sport} style={[styles.badge, { backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : 'rgba(22, 163, 74, 0.05)' }]}>
+              <Text style={[typography.chip, { color: theme.primary, fontSize: 10 }]}>{sport}</Text>
             </View>
           ))}
-          {sports.length > 3 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>+{sports.length - 3}</Text>
+          {sports.length > 2 ? (
+            <View style={[styles.badge, { backgroundColor: theme.chip }]}>
+              <Text style={[typography.chip, { color: theme.mutedText, fontSize: 10 }]}>+{sports.length - 2}</Text>
             </View>
           ) : null}
           {facilityBadge ? (
-            <View style={[styles.badge, styles.facilityBadge]}>
-              <MaterialCommunityIcons name={facilityBadge === "Indoor" ? "door-closed" : "weather-sunny"} size={12} color="#166534" />
-              <Text style={[styles.badgeText, styles.facilityText]}>{facilityBadge}</Text>
+            <View style={[styles.badge, styles.facilityBadge, { backgroundColor: isDark ? 'rgba(14, 165, 233, 0.15)' : 'rgba(14, 165, 233, 0.05)' }]}>
+              <MaterialCommunityIcons name={facilityBadge === "Indoor" ? "door-closed" : "weather-sunny"} size={11} color={theme.secondary} />
+              <Text style={[typography.chip, styles.facilityText, { color: theme.secondary, fontSize: 10 }]}>{facilityBadge}</Text>
             </View>
           ) : null}
         </View>
 
         <View style={styles.detailButtonRow}>
-          <Text style={styles.viewDetails}>View Details</Text>
+          <Text style={[typography.bodyMD, { color: theme.primary, fontWeight: '700' }]}>View Details</Text>
+          <Ionicons name="chevron-forward" size={14} color={theme.primary} />
         </View>
       </View>
-    </TouchableOpacity>
+    </CardWrapper>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    padding: 0,
     marginBottom: 14,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
   },
   imageWrapper: {
     width: "100%",
-    height: 170,
+    height: 160,
+    position: "relative",
     backgroundColor: "#F8FAFC",
   },
   image: {
@@ -111,88 +140,59 @@ const styles = StyleSheet.create({
     height: "100%",
     resizeMode: "cover",
   },
+  ratingPill: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+  },
+  ratingText: {
+    marginLeft: 4,
+    color: "#92400E",
+    fontWeight: "700",
+  },
   content: {
     padding: 14,
   },
   headline: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  title: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-  ratingPill: {
-    flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: "#FEF3C7",
-  },
-  ratingText: {
-    marginLeft: 4,
-    color: "#92400E",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  location: {
-    marginTop: 10,
-    color: "#475569",
-    fontSize: 13,
   },
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 10,
-  },
-  priceText: {
-    color: "#16A34A",
-    fontWeight: "700",
-    fontSize: 13,
-  },
-  availabilityText: {
-    color: "#64748B",
-    fontSize: 12,
+    alignItems: "center",
+    marginTop: 8,
   },
   badgeRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 12,
+    gap: 6,
+    marginTop: 10,
   },
   badge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#DCFCE7",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    marginRight: 6,
-    marginBottom: 6,
-  },
-  badgeText: {
-    color: "#166534",
-    fontSize: 11,
-    fontWeight: "700",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   facilityBadge: {
-    backgroundColor: "#ECFDF5",
+    marginLeft: 'auto',
   },
   facilityText: {
-    marginLeft: 4,
+    marginLeft: 3,
   },
   detailButtonRow: {
     marginTop: 12,
-    alignItems: "flex-start",
-  },
-  viewDetails: {
-    color: "#16A34A",
-    fontWeight: "700",
-    fontSize: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
   },
 });

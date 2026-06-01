@@ -1,4 +1,5 @@
 import express from "express";
+import { createServiceClient } from "../supabase.js";
 import {
   asyncHandler,
   requireFields,
@@ -17,6 +18,46 @@ async function getMatchById(supabase, matchId) {
     )
     .eq("id", matchId)
     .single();
+}
+
+async function updateMatchRequestCancellation(supabase, matchId, requesterId, nextCancelCount) {
+  let result = await supabase
+    .from("match_requests")
+    .update({
+      status: "cancelled",
+      cancelled_at: new Date().toISOString(),
+      cancel_count: nextCancelCount,
+    })
+    .eq("match_id", matchId)
+    .eq("requester_id", requesterId)
+    .eq("status", "pending");
+
+  const errorMessage = String(result.error?.message ?? "").toLowerCase();
+  if (
+    result.error &&
+    ["updated_at", "cancelled_at", "cancel_count"].some((column) =>
+      errorMessage.includes(column)
+    )
+  ) {
+    result = await supabase
+      .from("match_requests")
+      .update({ status: "cancelled" })
+      .eq("match_id", matchId)
+      .eq("requester_id", requesterId)
+      .eq("status", "pending");
+  }
+
+  return result;
+}
+
+async function getUserMatchRequestRows(supabase, matchId, requesterId) {
+  return supabase
+    .from("match_requests")
+    .select("*")
+    .eq("match_id", matchId)
+    .eq("requester_id", requesterId)
+    .order("created_at", { ascending: false })
+    .limit(25);
 }
 
 router.post(
@@ -157,7 +198,7 @@ router.post(
       return sendError(res, 404, "Match not found", matchError);
     }
 
-    if (match.status !== "open") {
+    if (!["open", "upcoming"].includes(match.status)) {
       return sendError(res, 400, "This match is not open for joining");
     }
 
@@ -169,11 +210,63 @@ router.post(
       return sendError(res, 400, "This match is full");
     }
 
-    const { data, error } = await req.supabase.from("match_requests").insert({
+    const { data: existingParticipant } = await req.supabase
+      .from("match_participants")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("user_id", req.user.id)
+      .eq("status", "accepted")
+      .maybeSingle();
+
+    if (existingParticipant) {
+      return sendError(res, 400, "You already joined this match");
+    }
+
+    const { data: latestRequest, error: latestRequestError } = await req.supabase
+      .from("match_requests")
+      .select("*")
+      .eq("match_id", matchId)
+      .eq("requester_id", req.user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestRequestError) {
+      return sendError(res, 500, "Failed to check existing join requests", latestRequestError);
+    }
+
+    if (latestRequest?.status === "pending") {
+      return sendError(res, 400, "Your request is already pending");
+    }
+
+    if (latestRequest?.status === "accepted") {
+      return sendError(res, 400, "You already joined this match");
+    }
+
+    if ((latestRequest?.cancel_count || 0) >= 2) {
+      return sendError(res, 400, "You can no longer request this match after multiple cancellations");
+    }
+
+    const requestPayload = {
       match_id: matchId,
       requester_id: req.user.id,
       status: "pending",
-    });
+    };
+
+    const requestQuery = latestRequest
+      ? req.supabase
+          .from("match_requests")
+          .update(requestPayload)
+          .eq("id", latestRequest.id)
+          .select()
+          .single()
+      : req.supabase
+          .from("match_requests")
+          .insert(requestPayload)
+          .select()
+          .single();
+
+    const { data, error } = await requestQuery;
 
     if (error) {
       return sendError(res, 500, "Failed to create join request", error);
@@ -201,6 +294,83 @@ router.get(
 );
 
 router.post(
+  "/:id/requests/cancel",
+  asyncHandler(async (req, res) => {
+    const matchId = req.params.id;
+    const serviceClient = createServiceClient() ?? req.supabase;
+
+    const { data: rpcData, error: rpcError } = await serviceClient.rpc(
+      "cancel_match_request_atomic",
+      {
+        match_id_input: matchId,
+        user_id_input: req.user.id,
+      }
+    );
+
+    if (!rpcError) {
+      if (rpcData?.success) {
+        return sendData(res, rpcData);
+      }
+      if (rpcData?.error === "not_active") {
+        return sendError(res, 400, "This request is no longer active.");
+      }
+    }
+
+    const { data: requestRows, error: requestRowsError } = await getUserMatchRequestRows(
+      serviceClient,
+      matchId,
+      req.user.id
+    );
+
+    if (requestRowsError) {
+      return sendError(res, 500, "Failed to load join request", requestRowsError);
+    }
+
+    const rows = requestRows || [];
+    const activePending = rows.find((row) => row.status === "pending");
+    if (!activePending) {
+      return sendError(res, 400, "This request is no longer active");
+    }
+
+    const explicitCancelCount = rows.reduce((maxCount, row) => {
+      const value = Number(row.cancel_count || 0);
+      return Number.isFinite(value) ? Math.max(maxCount, value) : maxCount;
+    }, 0);
+    const fallbackCancelledCount = rows.filter((row) => row.status === "cancelled").length;
+    const nextCancelCount =
+      (explicitCancelCount > 0 ? explicitCancelCount : fallbackCancelledCount) + 1;
+
+    const { data, error } = await updateMatchRequestCancellation(
+      serviceClient,
+      matchId,
+      req.user.id,
+      nextCancelCount
+    );
+
+    if (error) {
+      return sendError(res, 500, "Failed to cancel join request", error);
+    }
+
+    const { data: latestRows, error: latestRowsError } = await getUserMatchRequestRows(
+      serviceClient,
+      matchId,
+      req.user.id
+    );
+
+    if (latestRowsError) {
+      return sendError(res, 500, "Failed to verify join request cancellation", latestRowsError);
+    }
+
+    const stillPending = (latestRows || []).some((row) => row.status === "pending");
+    if (stillPending) {
+      return sendError(res, 400, "Could not cancel this request right now. Please try again.");
+    }
+
+    return sendData(res, latestRows || []);
+  })
+);
+
+router.post(
   "/:id/requests/:requestId/respond",
   asyncHandler(async (req, res) => {
     const missing = requireFields(req.body, ["status"]);
@@ -215,44 +385,62 @@ router.post(
 
     const { data: request, error: requestError } = await req.supabase
       .from("match_requests")
-      .update({ status })
+      .select("id, requester_id, status")
       .eq("id", req.params.requestId)
-      .select()
       .single();
 
     if (requestError || !request) {
       return sendError(res, 404, "Request not found", requestError);
     }
 
+    if (request.status !== "pending") {
+      return sendError(res, 400, "This request is no longer active");
+    }
+
     if (status === "accepted") {
-      const { error: participantError } = await req.supabase
+      const { data: existingParticipant } = await req.supabase
         .from("match_participants")
-        .upsert({
-          match_id: req.params.id,
-          user_id: request.requester_id,
-          role: "player",
-          status: "accepted",
-        });
+        .select("id")
+        .eq("match_id", req.params.id)
+        .eq("user_id", request.requester_id)
+        .eq("status", "accepted")
+        .maybeSingle();
 
-      if (participantError) {
-        return sendError(res, 500, "Failed to add participant", participantError);
-      }
-
-      const { data: match } = await getMatchById(req.supabase, req.params.id);
-      if (match) {
-        const nextCount = Math.min(
-          match.max_players,
-          (match.current_players || 0) + 1
-        );
-        const nextStatus = nextCount >= match.max_players ? "full" : "open";
-        await req.supabase
-          .from("matches")
-          .update({ current_players: nextCount, status: nextStatus })
-          .eq("id", req.params.id);
+      if (existingParticipant) {
+        return sendError(res, 400, "This player already joined the match");
       }
     }
 
-    return sendData(res, request);
+    if (status === "accepted") {
+      const { data: joinResult, error: joinError } = await req.supabase
+        .rpc("join_match_atomic", {
+          match_id_input: req.params.id,
+          user_id_input: request.requester_id,
+        })
+        .single();
+
+      if (joinError || !joinResult?.success) {
+        return sendError(
+          res,
+          400,
+          joinError?.message || joinResult?.message || "Failed to accept join request"
+        );
+      }
+    }
+
+    const { data: updatedRequest, error: updateError } = await req.supabase
+      .from("match_requests")
+      .update({ status })
+      .eq("id", req.params.requestId)
+      .eq("status", "pending")
+      .select()
+      .single();
+
+    if (updateError || !updatedRequest) {
+      return sendError(res, 404, "Request not found", updateError);
+    }
+
+    return sendData(res, updatedRequest);
   })
 );
 
@@ -390,30 +578,19 @@ router.post(
     }
 
     if (status === "accepted") {
-      const { error: participantError } = await req.supabase
-        .from("match_participants")
-        .upsert({
-          match_id: req.params.id,
-          user_id: invite.invited_user_id,
-          role: "player",
-          status: "accepted",
-        });
+      const { data: joinResult, error: joinError } = await req.supabase
+        .rpc("join_match_atomic", {
+          match_id_input: req.params.id,
+          user_id_input: invite.invited_user_id,
+        })
+        .single();
 
-      if (participantError) {
-        return sendError(res, 500, "Failed to add participant", participantError);
-      }
-
-      const { data: match } = await getMatchById(req.supabase, req.params.id);
-      if (match) {
-        const nextCount = Math.min(
-          match.max_players,
-          (match.current_players || 0) + 1
+      if (joinError || !joinResult?.success) {
+        return sendError(
+          res,
+          400,
+          joinError?.message || joinResult?.message || "Failed to accept invite"
         );
-        const nextStatus = nextCount >= match.max_players ? "full" : "open";
-        await req.supabase
-          .from("matches")
-          .update({ current_players: nextCount, status: nextStatus })
-          .eq("id", req.params.id);
       }
     }
 

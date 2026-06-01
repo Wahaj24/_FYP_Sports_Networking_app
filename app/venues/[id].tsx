@@ -13,15 +13,19 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  FlatList,
   Linking,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useTheme } from '@/constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { VenueDetailsSkeleton } from '@/components/ui/LoadingState';
+import { useToast } from '@/hooks/useToast';
 
 // ────────────────────────────
 // Helpers
@@ -121,8 +125,9 @@ function SlotCard({ slot, pricePerHour, onBook }: SlotCardProps) {
 
 export default function VenueDetail() {
   const router = useRouter();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme, isDark, gradients } = useTheme();
+  const styles = getStyles(theme, isDark, gradients);
+  const { showToast } = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slots, setSlots] = useState<VenueSlot[]>([]);
@@ -130,6 +135,8 @@ export default function VenueDetail() {
   const [loadingVenue, setLoadingVenue] = useState(true);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+  const { width } = useWindowDimensions();
   const days = getNext7Days();
   const unsubRef = useRef<(() => void) | null>(null);
 
@@ -140,12 +147,16 @@ export default function VenueDetail() {
     getVenueById(id)
       .then((v) => {
         if (!v) {
-          console.error("[VenueDetail] Venue not found:", id);
+          if (__DEV__) {
+            console.error("[VenueDetail] Venue not found:", id);
+          }
         }
         setVenue(v);
       })
       .catch(err => {
-        console.error("[VenueDetail] Failed to load venue:", err);
+        if (__DEV__) {
+          console.error("[VenueDetail] Failed to load venue:", err);
+        }
       })
       .finally(() => {
         setLoadingVenue(false);
@@ -179,7 +190,9 @@ export default function VenueDetail() {
         setSlots(filtered);
       })
       .catch(err => {
-        console.error("[VenueDetail] Failed to load slots:", err);
+        if (__DEV__) {
+          console.error("[VenueDetail] Failed to load slots:", err);
+        }
         setSlots([]);
       })
       .finally(() => {
@@ -212,16 +225,16 @@ export default function VenueDetail() {
     const slotTimeStr = slot.start_time; // e.g. "12:00:00"
     const slotDateTime = new Date(`${slotDateStr}T${slotTimeStr}`);
     if (slotDateTime.getTime() < Date.now()) {
-      Alert.alert('Slot Expired', 'This time slot has already passed.');
+      showToast({ message: 'This time slot has already passed.', type: 'warning' });
       return;
     }
 
     const resolvedSlot = await resolveVenueSlotForAction(slot);
     if (!resolvedSlot) {
-      Alert.alert(
-        'Slots Not Published Yet',
-        'This venue schedule is visible, but the backend slot records are not ready yet. Ask the venue to publish availability or run the venue slot migration.'
-      );
+      showToast({ 
+        message: 'This venue slot is not published yet.', 
+        type: 'warning' 
+      });
       return;
     }
 
@@ -249,7 +262,7 @@ export default function VenueDetail() {
       ].filter(p => p && p.trim() !== '');
 
       if (parts.length < 2) {
-        Alert.alert("Location Error", "Location details are not fully available for this venue.");
+        showToast({ message: 'Location details are not fully available for this venue.', type: 'warning' });
         return;
       }
       query = encodeURIComponent(parts.join(' '));
@@ -257,14 +270,16 @@ export default function VenueDetail() {
 
     const url = `https://www.google.com/maps/search/?api=1&query=${query}`;
     Linking.openURL(url).catch((err) => {
-      console.error("[VenueDetail] Could not open Maps:", err);
-      Alert.alert("Error", "Could not open Google Maps.");
+      if (__DEV__) {
+        console.error("[VenueDetail] Could not open Maps:", err);
+      }
+      showToast({ message: 'Could not open Google Maps.', type: 'error' });
     });
   };
 
   if (loadingVenue || !venue) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen, { backgroundColor: theme.background }]}>
         <View style={styles.loadingHeader}>
           <TouchableOpacity style={styles.loadingBackBtn} onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={22} color={isDark ? theme.background : "#FFFFFF"} />
@@ -272,36 +287,78 @@ export default function VenueDetail() {
           <Text style={styles.loadingHeaderTitle}>Venue Details</Text>
           <View style={{ width: 22 }} />
         </View>
-        <View style={styles.loadingScreen}>
-          <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={styles.loadingText}>Loading venue...</Text>
-        </View>
+        <VenueDetailsSkeleton />
       </View>
     );
   }
 
   const photos = venue.photos?.filter(Boolean) || [];
   const price = Number(venue.price_per_hour) || 0;
-
   const availableCount = slots.filter((s) => s.status === 'available').length;
+
+  const getVenueFallbackImage = (sports: string[] = []): string => {
+    const s = sports.join(" ").toLowerCase();
+    if (s.includes("foot") || s.includes("soccer")) {
+      return "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=800&q=80"; // Soccer field
+    }
+    if (s.includes("cricket")) {
+      return "https://images.unsplash.com/photo-1531415080290-b9b682e547ac?auto=format&fit=crop&w=800&q=80"; // Cricket ground
+    }
+    if (s.includes("badminton")) {
+      return "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=800&q=80"; // Badminton court
+    }
+    if (s.includes("tennis")) {
+      return "https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?auto=format&fit=crop&w=800&q=80"; // Tennis court
+    }
+    if (s.includes("basket")) {
+      return "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=800&q=80"; // Basketball court
+    }
+    return "https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=800&q=80";
+  };
+
+  const galleryPhotos = photos.length > 0 ? photos : [getVenueFallbackImage(venue.sports)];
 
   return (
     <View style={styles.screen}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Photo Header */}
         <View style={styles.photoContainer}>
-          {photos.length > 0 ? (
-            <Image
-              source={{ uri: photos[photoIndex] }}
-              style={styles.photo}
-              contentFit="cover"
-              transition={300}
-            />
-          ) : (
-            <View style={styles.photoPlaceholder}>
-              <Ionicons name="business-outline" size={48} color={theme.mutedText} />
-            </View>
-          )}
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={(e) => {
+              const index = Math.round(e.nativeEvent.contentOffset.x / width);
+              setPhotoIndex(index);
+            }}
+          >
+            {galleryPhotos.map((item, index) => {
+              const isFailed = failedImages[index];
+              if (isFailed) {
+                return (
+                  <LinearGradient
+                    key={index}
+                    colors={gradients.primary as any}
+                    style={[styles.photo, { width }]}
+                  />
+                );
+              }
+              return (
+                <Image
+                  key={index}
+                  source={{ uri: item }}
+                  style={[styles.photo, { width }]}
+                  contentFit="cover"
+                  transition={300}
+                  onError={() => {
+                    setFailedImages(prev => ({ ...prev, [index]: true }));
+                  }}
+                />
+              );
+            })}
+          </ScrollView>
 
           {/* Back button */}
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
@@ -309,30 +366,25 @@ export default function VenueDetail() {
           </TouchableOpacity>
 
           {/* Photo counter */}
-          {photos.length > 1 && (
+          {galleryPhotos.length > 1 && (
             <View style={styles.photoCounter}>
-              <Text style={styles.photoCounterText}>{photoIndex + 1}/{photos.length}</Text>
+              <Text style={styles.photoCounterText}>{photoIndex + 1} / {galleryPhotos.length}</Text>
             </View>
           )}
 
-          {/* Thumbnail row */}
-          {photos.length > 1 && (
-            <ScrollView
-              horizontal
-              style={styles.thumbRow}
-              contentContainerStyle={styles.thumbContent}
-              showsHorizontalScrollIndicator={false}
-            >
-              {photos.map((p, i) => (
-                <TouchableOpacity key={i} onPress={() => setPhotoIndex(i)}>
-                  <Image
-                    source={{ uri: p }}
-                    style={[styles.thumb, i === photoIndex && styles.thumbActive]}
-                    contentFit="cover"
-                  />
-                </TouchableOpacity>
+          {/* Dot indicator row */}
+          {galleryPhotos.length > 1 && (
+            <View style={styles.dotIndicatorRow}>
+              {galleryPhotos.map((_, i) => (
+                <View 
+                  key={i} 
+                  style={[
+                    styles.dotIndicator, 
+                    i === photoIndex ? styles.dotIndicatorActive : null
+                  ]} 
+                />
               ))}
-            </ScrollView>
+            </View>
           )}
         </View>
 
@@ -404,13 +456,32 @@ export default function VenueDetail() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateRow}>
             {days.map((d, i) => {
               const isSelected = formatDate(d) === formatDate(selectedDate);
+              if (isSelected) {
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={() => setSelectedDate(d)}
+                  >
+                    <LinearGradient
+                      colors={gradients.primary as any}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.dateChipSelectedGradient}
+                    >
+                      <Text style={styles.dateChipTextSelected}>
+                        {i === 0 ? 'Today' : formatDisplayDate(d)}
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                );
+              }
               return (
                 <TouchableOpacity
                   key={i}
-                  style={[styles.dateChip, isSelected && styles.dateChipSelected]}
+                  style={styles.dateChip}
                   onPress={() => setSelectedDate(d)}
                 >
-                  <Text style={[styles.dateChipText, isSelected && styles.dateChipTextSelected]}>
+                  <Text style={styles.dateChipText}>
                     {i === 0 ? 'Today' : formatDisplayDate(d)}
                   </Text>
                 </TouchableOpacity>
@@ -479,7 +550,7 @@ export default function VenueDetail() {
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
+const getStyles = (theme: any, isDark: boolean, gradients?: any) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
   loadingHeader: {
     backgroundColor: theme.primary,
@@ -503,18 +574,20 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
 
   // Photo header
   photoContainer: { position: 'relative', height: 240, backgroundColor: theme.softGreen },
-  photo: { width: '100%', height: '100%' },
+  photo: { height: 240 },
   photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   photoPlaceholderIcon: { fontSize: 64 },
   backBtn: {
     position: 'absolute', top: 48, left: 16,
     backgroundColor: 'rgba(0,0,0,0.45)',
     borderRadius: 20, padding: 8,
+    zIndex: 10,
   },
   photoCounter: {
-    position: 'absolute', top: 16, right: 16,
+    position: 'absolute', top: 48, right: 16,
     backgroundColor: 'rgba(0,0,0,0.5)',
     paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    zIndex: 10,
   },
   photoCounterText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
   thumbRow: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 56 },
@@ -522,11 +595,38 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   thumb: { width: 48, height: 40, borderRadius: 6, borderWidth: 2, borderColor: 'transparent' },
   thumbActive: { borderColor: theme.primary },
 
+  dotIndicatorRow: {
+    position: 'absolute',
+    bottom: 12,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 10,
+  },
+  dotIndicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  dotIndicatorActive: {
+    backgroundColor: '#FFFFFF',
+    width: 14,
+    borderRadius: 3,
+  },
+
   // Info card
   infoCard: {
-    backgroundColor: theme.card, margin: 16, borderRadius: 16,
-    padding: 16, borderWidth: 1, borderColor: theme.border,
-    elevation: 1,
+    backgroundColor: theme.card, margin: 16, borderRadius: 20,
+    padding: 18, borderWidth: 1, borderColor: theme.border,
+    shadowColor: isDark ? "#000000" : "#1F2937",
+    shadowOpacity: isDark ? 0.12 : 0.03,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   venueName: { fontSize: 20, fontWeight: '800', color: theme.text, marginBottom: 10 },
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginBottom: 6 },
@@ -574,8 +674,13 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border,
   },
   dateChipSelected: { backgroundColor: theme.primary, borderColor: theme.primary },
+  dateChipSelectedGradient: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
   dateChipText: { fontSize: 13, color: theme.mutedText, fontWeight: '600' },
-  dateChipTextSelected: { color: isDark ? theme.background : '#FFFFFF' },
+  dateChipTextSelected: { color: '#FFFFFF', fontWeight: '700' },
 
   // Slot grid
   slotHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },

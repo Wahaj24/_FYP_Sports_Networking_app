@@ -148,7 +148,7 @@ export default function SettingsScreen() {
               />
               <SettingsRow 
                 icon="information-circle-outline" iconBg={isDark ? "rgba(100,116,139,0.15)" : "#F1F5F9"} iconColor={theme.mutedText}
-                title="About Sports Matchmaking & Networking Platform" value="v1.0.0"
+                title="About PlayPal" value="v1.0.0"
                 onPress={() => router.push({ pathname: "/legal", params: { type: "about" } } as any)}
                 isLast
               />
@@ -220,7 +220,7 @@ export default function SettingsScreen() {
               />
               <SettingsRow 
                 icon="information-circle-outline" iconBg={isDark ? "rgba(100,116,139,0.15)" : "#F1F5F9"} iconColor={theme.mutedText}
-                title="About Sports Matchmaking & Networking Platform" value="v1.0.0"
+                title="About PlayPal" value="v1.0.0"
                 onPress={() => router.push({ pathname: "/legal", params: { type: "about" } } as any)}
                 isLast
               />
@@ -236,7 +236,7 @@ export default function SettingsScreen() {
             onPress={() => {
               Alert.alert(
                 "Select Theme",
-                "Choose how Sports Matchmaking & Networking Platform looks on your device.",
+                "Choose how PlayPal looks on your device.",
                 [
                   { text: "Light Mode", onPress: () => setThemeMode("light") },
                   { text: "Dark Mode", onPress: () => setThemeMode("dark") },

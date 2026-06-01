@@ -33,7 +33,6 @@ This guide explains how to set up Google and Facebook OAuth authentication for S
 6. Add Authorized Redirect URIs:
    ```
    https://[YOUR-PROJECT-REF].supabase.co/auth/v1/callback
-   https://localhost:3000/auth/v1/callback (for local testing)
    ```
 7. Copy the **Client ID** and **Client Secret**
 
@@ -66,7 +65,6 @@ This guide explains how to set up Google and Facebook OAuth authentication for S
 2. Set **Valid OAuth Redirect URIs**:
    ```
    https://[YOUR-PROJECT-REF].supabase.co/auth/v1/callback
-   https://localhost:3000/auth/v1/callback (for local testing)
    ```
 3. Save changes
 
@@ -103,6 +101,20 @@ WebBrowser.maybeCompleteAuthSession();
 
 This is called at app startup in `frontend/services/auth.ts`.
 
+For Supabase mobile redirects, add these under **Authentication -> URL Configuration -> Redirect URLs**:
+
+```text
+playpal://auth/callback
+```
+
+If you are testing in Expo Go during development, also add your Expo deep link pattern, for example:
+
+```text
+exp://192.168.x.x:8081/--/auth/callback
+```
+
+You can use a wildcard pattern in Supabase Redirect URLs if your local Expo host changes frequently.
+
 ---
 
 ## Testing OAuth Locally
@@ -131,8 +143,10 @@ When you tap Google or Facebook buttons:
 ## Troubleshooting
 
 ### "Invalid Redirect URI"
-- Check that redirect URL in Supabase matches Google/Facebook settings
-- Format should be: `https://[YOUR-PROJECT-REF].supabase.co/auth/v1/callback`
+- In Google Cloud, the authorized redirect URI should be only:
+  `https://[YOUR-PROJECT-REF].supabase.co/auth/v1/callback`
+- In Supabase URL Configuration, the app redirect should be your mobile deep link such as:
+  `playpal://auth/callback`
 
 ### "OAuth failed, User refused"
 - User cancelled OAuth flow
@@ -145,7 +159,9 @@ When you tap Google or Facebook buttons:
 
 ### "Deep link not working"
 - Ensure `EXPO_PUBLIC_SUPABASE_URL` is correct
-- Check deep link config in `app.json` routes
+- Check deep link config in `app.json`
+- Make sure Supabase Redirect URLs include the exact mobile callback used by the app
+- If you see `localhost:3000` after choosing a Google account, your Supabase `Site URL` or Redirect URLs are still pointing to a local web URL instead of the app callback
 
 ---
 

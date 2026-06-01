@@ -4,15 +4,17 @@ import { getUserSettings, updateUserSettings, UserSettings } from "@/services/se
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
+import { useToast } from "@/hooks/useToast";
 
 export default function NotificationSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast } = useToast();
   
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,14 +23,14 @@ export default function NotificationSettingsScreen() {
     async function load() {
       const { data, error } = await getUserSettings();
       if (error) {
-        Alert.alert("Notifications", "Could not load your settings. Please try again.");
+        showToast({ type: "error", message: "Could not load your settings. Please try again." });
       } else if (data) {
         setSettings(data);
       }
       setLoading(false);
     }
     load();
-  }, []);
+  }, [showToast]);
 
   const handleToggle = async (key: keyof UserSettings, value: boolean) => {
     if (!settings) return;
@@ -38,7 +40,7 @@ export default function NotificationSettingsScreen() {
 
     const { success } = await updateUserSettings({ [key]: value });
     if (!success) {
-      Alert.alert("Notifications", "This setting could not be saved. Please try again.");
+      showToast({ type: "error", message: "This setting could not be saved. Please try again." });
       // Revert on failure
       setSettings((prev) => prev ? { ...prev, [key]: !value } : prev);
     }
@@ -161,4 +163,3 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     lineHeight: 18,
   },
 });
-

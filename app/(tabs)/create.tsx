@@ -16,7 +16,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -25,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useToast } from "@/hooks/useToast";
 
 const SPORTS = [
   { name: "Football", icon: "soccer" },
@@ -54,6 +54,7 @@ export default function CreateMatchScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast, showErrorToast } = useToast();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -90,10 +91,10 @@ export default function CreateMatchScreen() {
       .then((data) => setVenues(data || []))
       .catch((err) => {
         if (__DEV__) console.error("Failed to load venues", err);
-        Alert.alert("Error", "Failed to load venues for " + selectedSport);
+        showToast({ type: "error", message: `Failed to load venues for ${selectedSport}` });
       })
       .finally(() => setVenuesLoading(false));
-  }, [selectedSport]);
+  }, [selectedSport, showToast]);
 
   const loadSlots = async () => {
     if (!selectedVenue || !selectedDate) return;
@@ -125,12 +126,12 @@ export default function CreateMatchScreen() {
         );
         if (!stillAvailable && !bookingInProgress.current) {
           setSlot(null);
-          Alert.alert("Slot Taken", "The slot you selected was booked by someone else.");
+          showToast({ type: "warning", message: "The slot you selected was booked by someone else." });
         }
       }
     } catch (err: any) {
       if (__DEV__) console.error("Failed to load slots", err);
-      Alert.alert("Error", "Could not load slots for selected date.");
+      showToast({ type: "error", message: "Could not load slots for selected date." });
     } finally {
       setSlotsLoading(false);
     }
@@ -150,6 +151,7 @@ export default function CreateMatchScreen() {
     return () => {
       realtimeUnsub.current?.();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedVenue, selectedDate]);
 
   const onDateChange = (event: any, date?: Date) => {
@@ -189,7 +191,7 @@ export default function CreateMatchScreen() {
   const onCreateMatch = async () => {
     const err = validate();
     if (err) {
-      Alert.alert("Validation Error", err);
+      showToast({ type: "warning", message: err });
       return;
     }
 
@@ -197,7 +199,7 @@ export default function CreateMatchScreen() {
     bookingInProgress.current = true;
 
     try {
-      const { success, match_id, error } = await createMatchWithVenueSlot({
+      const { success, error } = await createMatchWithVenueSlot({
         title: title.trim(),
         description: description.trim() || undefined,
         sport: selectedSport!,
@@ -210,38 +212,26 @@ export default function CreateMatchScreen() {
         throw error || new Error("Failed to create match.");
       }
 
-      Alert.alert(
-        "✅ Match Created!",
-        `"${title}" has been successfully created. Your venue slot is booked.`,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              // Reset local state
-              setTitle("");
-              setDescription("");
-              setSport(null);
-              setLevel(null);
-              setMaxPlayers("");
-              setVenue(null);
-              setDate(null);
-              setSlots([]);
-              setSlot(null);
-              // Redirect
-              router.push("/(tabs)/home");
-            },
-          },
-        ]
-      );
+      showToast({ type: "success", message: "Match created and venue slot booked." });
+      setTitle("");
+      setDescription("");
+      setSport(null);
+      setLevel(null);
+      setMaxPlayers("");
+      setVenue(null);
+      setDate(null);
+      setSlots([]);
+      setSlot(null);
+      router.push("/(tabs)/home");
     } catch (err: any) {
       if (__DEV__) console.error("Match creation failed", err);
       // Call services level solver helper to see if it was taken
       const isTaken = await resolveVenueSlotForAction(selectedSlot!);
       if (isTaken) {
-        Alert.alert("Slot Taken", "This slot was just booked by another player. Please choose another slot.");
+        showToast({ type: "warning", message: "This slot was just booked by another player. Please choose another slot." });
         loadSlots();
       } else {
-        Alert.alert("Error", err?.message || "Could not publish match. Please try again.");
+        showErrorToast(err, "Could not publish match. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -523,7 +513,9 @@ function EmptyState({ icon, text }: { icon: any; text: string }) {
   const styles = getStyles(theme, isDark);
   return (
     <View style={styles.emptyState}>
-      <Ionicons name={icon} size={28} color={theme.mutedText} />
+      <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(22, 163, 74, 0.05)' }]}>
+        <Ionicons name={icon} size={24} color={theme.primary} />
+      </View>
       <Text style={styles.emptyText}>{text}</Text>
     </View>
   );
@@ -702,6 +694,7 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
 
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14 },
   loadingText: { color: theme.mutedText, fontSize: 13 },
-  emptyState: { alignItems: "center", paddingVertical: 20, gap: 8 },
-  emptyText: { color: theme.mutedText, fontSize: 13, textAlign: "center" },
+  emptyState: { alignItems: "center", paddingVertical: 20, gap: 4 },
+  emptyIconCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  emptyText: { color: theme.mutedText, fontSize: 13, textAlign: "center", fontWeight: "500" },
 });

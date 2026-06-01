@@ -1,12 +1,13 @@
 import { supabase } from '@/utils/supabase';
 import { todayYMD } from '@/utils/dates';
 import type { Venue, VenueBooking, VenueSlot } from './venues';
+import { attachVenueImagesToVenueRows } from './venues';
 
 // ================================================================
 // VENDOR VENUE QUERIES
 // ================================================================
 
-/** Get all venues owned by the currently logged-in vendor */
+/** Get all venues owned by the currently logged-in vendor (excludes soft-deleted) */
 export async function getMyVenues(): Promise<Venue[]> {
   const {
     data: { user },
@@ -19,13 +20,15 @@ export async function getMyVenues(): Promise<Venue[]> {
     .from('venues')
     .select('*')
     .eq('vendor_id', user.id)
+    .is('deleted_at', null)
     .order('name', { ascending: true });
 
   if (error) {
     console.error('Error fetching vendor venues:', error);
     return [];
   }
-  return data || [];
+
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 export type VenueInput = {
@@ -84,6 +87,29 @@ export async function updateVenue(
   return { data, error: null };
 }
 
+/**
+ * Soft-delete a venue by setting deleted_at = now().
+ * Does NOT hard-delete — preserves existing bookings.
+ */
+export async function deleteVenue(
+  venueId: string
+): Promise<{ success: boolean; error: string | null }> {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { success: false, error: 'Not authenticated' };
+
+  const { error } = await supabase
+    .from('venues')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', venueId)
+    .eq('vendor_id', user.id); // safety: only own venues
+
+  if (error) {
+    console.error('[deleteVenue] error:', error);
+    return { success: false, error: error.message };
+  }
+  return { success: true, error: null };
+}
+
 /** Get vendor dashboard stats */
 export async function getVendorStats(vendorId: string): Promise<{
   totalVenues: number;
@@ -97,7 +123,8 @@ export async function getVendorStats(vendorId: string): Promise<{
     supabase
       .from('venues')
       .select('id', { count: 'exact', head: true })
-      .eq('vendor_id', vendorId),
+      .eq('vendor_id', vendorId)
+      .is('deleted_at', null),
 
     supabase
       .from('venue_bookings')
@@ -109,6 +136,7 @@ export async function getVendorStats(vendorId: string): Promise<{
             .from('venues')
             .select('id')
             .eq('vendor_id', vendorId)
+            .is('deleted_at', null)
         ).data?.map((v: { id: string }) => v.id) || []
       )
       .gte('starts_at', today)
@@ -125,6 +153,7 @@ export async function getVendorStats(vendorId: string): Promise<{
             .from('venues')
             .select('id')
             .eq('vendor_id', vendorId)
+            .is('deleted_at', null)
         ).data?.map((v: { id: string }) => v.id) || []
       )
       .neq('status', 'cancelled'),

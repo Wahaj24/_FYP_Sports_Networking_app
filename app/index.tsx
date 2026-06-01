@@ -1,26 +1,34 @@
-import { resetPassword, signInWithEmail } from "@/services/auth";
-import { ensureCurrentProfileRecord } from "@/services/profiles";
+import { resetPassword, signInWithEmail, signInWithGoogle } from "@/services/auth";
+import { ensureCurrentProfileRecord, getPostAuthRoute, type AuthProfileRecord } from "@/services/profiles";
 import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    Alert, StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert, StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  KeyboardAvoidingView,
+  ScrollView,
+  Platform,
 } from "react-native";
 import { useTheme, Colors } from "@/constants/theme";
+import { CustomInput } from "@/components/ui/CustomInput";
+import PrimaryButton from "@/components/ui/PrimaryButton";
+import SecondaryButton from "@/components/ui/SecondaryButton";
+import { useToast } from "@/hooks/useToast";
 
 export default function Login() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast } = useToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
 
   useEffect(() => {
@@ -42,8 +50,11 @@ export default function Login() {
     let valid = true;
     const nextErrors: { email?: string; password?: string; form?: string } = {};
 
-    if (!email.trim()) {
-      nextErrors.email = "Email is required.";
+    const identifier = email.trim();
+    let loginEmail = identifier;
+
+    if (!identifier) {
+      nextErrors.email = "Email or Username is required.";
       valid = false;
     }
     if (!password.trim()) {
@@ -57,11 +68,48 @@ export default function Login() {
     }
 
     setIsSubmitting(true);
-    if (__DEV__) {
-      console.log("[Login] Attempting sign in for:", email.trim());
+
+    const mode = identifier.includes("@") ? "email" : "username";
+    console.log(`[LoginDebug] input=${identifier}`);
+    console.log(`[LoginDebug] mode=${mode}`);
+
+    if (mode === "username") {
+      const normalizedUsername = identifier.toLowerCase();
+      console.log(`[LoginDebug] normalizedUsername=${normalizedUsername}`);
+
+      const { data: pData, error: pErr } = await supabase
+        .from("profiles")
+        .select("email")
+        .ilike("username", normalizedUsername)
+        .maybeSingle();
+
+      console.log(`[LoginDebug] profileLookupResult=${JSON.stringify(pData)}, error=${JSON.stringify(pErr)}`);
+
+      if (pErr) {
+        if (__DEV__) {
+          console.error("[Login] Profile username query failed:", pErr);
+        }
+        setIsSubmitting(false);
+        setErrors({ form: "Invalid email/username or password." });
+        return;
+      }
+
+      if (!pData?.email) {
+        if (__DEV__) {
+          console.warn("[Login] Username not found or email is null in profiles:", identifier);
+        }
+        setIsSubmitting(false);
+        setErrors({ form: "Invalid email/username or password." });
+        return;
+      }
+
+      loginEmail = pData.email;
     }
-    
-    const { data, error } = await signInWithEmail(email.trim(), password);
+
+    console.log(`[LoginDebug] resolvedEmail=${loginEmail}`);
+
+    const { data, error } = await signInWithEmail(loginEmail, password);
+    console.log(`[LoginDebug] signInResult=success:${!error}`);
     
     if (error) {
       if (__DEV__) {
@@ -76,7 +124,7 @@ export default function Login() {
       
       setErrors({ 
         form: isInvalidCreds 
-          ? "Login failed. Please check your email and password." 
+          ? "Invalid email/username or password." 
           : "Something went wrong. Please try again." 
       });
       return;
@@ -143,129 +191,154 @@ export default function Login() {
     Alert.alert("Reset email sent", "Check your inbox for the password reset link.");
   };
 
+  const onGoogleSignIn = async () => {
+    if (isSubmitting || isGoogleSubmitting) {
+      return;
+    }
+
+    setIsGoogleSubmitting(true);
+    const { error, friendlyMessage } = await signInWithGoogle();
+
+    if (error) {
+      if (__DEV__) {
+        console.error("[Login] Google sign in error:", error);
+      }
+      setIsGoogleSubmitting(false);
+      showToast({
+        type: "error",
+        message: friendlyMessage || "Unable to sign in with Google",
+      });
+      return;
+    }
+
+    const { data: profile, error: profileError } =
+      await ensureCurrentProfileRecord<AuthProfileRecord>();
+
+    setIsGoogleSubmitting(false);
+
+    if (profileError) {
+      if (__DEV__) {
+        console.error("[Login] Google profile ensure error:", profileError);
+      }
+      showToast({
+        type: "error",
+        message: "Unable to sign in with Google",
+      });
+      return;
+    }
+
+    router.replace(getPostAuthRoute(profile));
+  };
+
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Ionicons
-          name="trophy"
-          size={60}
-          color={isDark ? theme.primary : "#10B981"}
-          style={styles.headerIcon}
-        />
-        <Text style={styles.title}>
-          Sports Matchmaking{"\n"}& Networking Platform
-        </Text>
-        <Text style={styles.subtitle}>Your Sports Community</Text>
-      </View>
-
-      {/* Card */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Welcome Back</Text>
-
-        {/* Email */}
-        <View style={[styles.inputWrapper, errors.email ? styles.inputError : null]}>
-          <Ionicons name="mail-outline" size={20} color={theme.placeholder} />
-          <TextInput
-            placeholder="Email"
-            style={styles.input}
-            placeholderTextColor={theme.placeholder}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={(text) => {
-              setEmail(text);
-              if (errors.email || errors.form) setErrors({ ...errors, email: undefined, form: undefined });
-            }}
-          />
-        </View>
-        {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
-
-        {/* Password */}
-        <View style={[styles.inputWrapper, errors.password ? styles.inputError : null]}>
-          <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} />
-          <TextInput
-            placeholder="Password"
-            secureTextEntry
-            style={styles.input}
-            placeholderTextColor={theme.placeholder}
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              if (errors.password || errors.form) setErrors({ ...errors, password: undefined, form: undefined });
-            }}
-          />
-        </View>
-        {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
-
-        {errors.form ? (
-          <View style={styles.formErrorBox}>
-            <Ionicons name="alert-circle" size={16} color={theme.danger} />
-            <Text style={styles.formErrorText}>{errors.form}</Text>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={styles.container}
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContainer}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.innerContainer}>
+          {/* Header */}
+          <View style={styles.header}>
+            <Ionicons
+              name="trophy-outline"
+              size={64}
+              color={theme.primary}
+              style={styles.headerIcon}
+            />
+            <Text style={styles.title}>PlayPal</Text>
+            <Text style={styles.subtitle}>Find Players · Book Venues · Host Matches</Text>
           </View>
-        ) : null}
 
-        {/* Forgot Password */}
-        <TouchableOpacity style={styles.forgot} onPress={onResetPassword}>
-          <Text style={styles.forgotText}>Forgot Password?</Text>
-        </TouchableOpacity>
+          {/* Card */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Welcome Back</Text>
 
-        {/* Sign In */}
-        <TouchableOpacity
-          style={styles.loginBtn}
-          onPress={onSignIn}
-          disabled={isSubmitting}
-        >
-          <Text style={styles.loginText}>
-            {isSubmitting ? "Signing In..." : "Sign In"}
-          </Text>
-        </TouchableOpacity>
+            {/* Email or Username */}
+            <CustomInput
+              placeholder="Email or Username"
+              leftIcon="person-outline"
+              autoCapitalize="none"
+              value={email}
+              error={errors.email}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (errors.email || errors.form) setErrors({ ...errors, email: undefined, form: undefined });
+              }}
+            />
 
-        <View style={styles.divider}>
-          <View style={styles.line} />
-          <Text style={styles.orText}>Or continue with</Text>
-          <View style={styles.line} />
+            {/* Password */}
+            <CustomInput
+              placeholder="Password"
+              leftIcon="lock-closed-outline"
+              secureTextEntry
+              autoComplete="password"
+              textContentType="password"
+              value={password}
+              error={errors.password}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (errors.password || errors.form) setErrors({ ...errors, password: undefined, form: undefined });
+              }}
+            />
+
+            {errors.form ? (
+              <View style={styles.formErrorBox}>
+                <Ionicons name="alert-circle" size={16} color={theme.danger} />
+                <Text style={styles.formErrorText}>{errors.form}</Text>
+              </View>
+            ) : null}
+
+            {/* Forgot Password */}
+            <TouchableOpacity style={styles.forgot} onPress={onResetPassword}>
+              <Text style={styles.forgotText}>Forgot Password?</Text>
+            </TouchableOpacity>
+
+            {/* Sign In */}
+            <PrimaryButton
+              title={isSubmitting ? "Signing In..." : "Sign In"}
+              onPress={onSignIn}
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              style={{ marginTop: 6, marginBottom: 12 }}
+            />
+
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <Text style={styles.orText}>Or continue with</Text>
+              <View style={styles.line} />
+            </View>
+
+            <View style={styles.socialRow}>
+              <SecondaryButton
+                title={isGoogleSubmitting ? "Connecting..." : "Google"}
+                icon="logo-google"
+                iconColor="#EA4335"
+                variant="outline"
+                style={{ width: '100%' }}
+                textStyle={{ marginLeft: 8 }}
+                onPress={onGoogleSignIn}
+                disabled={isGoogleSubmitting || isSubmitting}
+              />
+            </View>
+
+            {/* Footer */}
+            <TouchableOpacity
+              onPress={() => router.push("/signup")}
+              style={{ marginTop: 20 }}
+            >
+              <Text style={styles.footer}>
+                {"Don't have an account? "}
+                <Text style={styles.link}>Sign Up</Text>
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-
-        <View style={styles.socialRow}>
-          <TouchableOpacity 
-            style={[styles.socialBtn, { width: '100%' }]} 
-            onPress={async () => {
-              const { signInWithGoogle } = await import("@/services/auth");
-              const { data, error } = await signInWithGoogle();
-              if (error) {
-                if (__DEV__) {
-                  console.error("Google sign in error:", error);
-                }
-                Alert.alert("Login failed", "Google login is currently unavailable. Please sign in with your email and password.");
-              } else if (data) {
-                const { ensureCurrentProfileRecord } = await import("@/services/profiles");
-                const { data: profile, error: profileError } = await ensureCurrentProfileRecord();
-                if (profileError || !profile) {
-                  Alert.alert("Could not load profile", "Login succeeded but we couldn't fetch/create your profile.");
-                  return;
-                }
-                router.replace("/(tabs)/home");
-              }
-            }}
-          >
-            <Ionicons name="logo-google" size={20} color="#EA4335" />
-            <Text style={styles.socialText}>Google</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Footer */}
-        <TouchableOpacity
-          onPress={() => router.push("/signup")}
-          style={{ marginTop: 20 }}
-        >
-          <Text style={styles.footer}>
-            {"Don't have an account? "}
-            <Text style={styles.link}>Sign Up</Text>
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -273,8 +346,15 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   container: {
     flex: 1,
     backgroundColor: isDark ? theme.background : theme.primary,
-    paddingHorizontal: 20,
+  },
+  scrollContainer: {
+    flexGrow: 1,
     justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 30,
+  },
+  innerContainer: {
+    width: "100%",
   },
 
   header: {
@@ -289,14 +369,17 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   },
   title: {
     color: isDark ? theme.text : "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "700",
+    fontSize: 32,
+    fontWeight: "800",
     textAlign: "center",
     marginBottom: 6,
+    letterSpacing: -0.5,
   },
   subtitle: {
     color: isDark ? theme.mutedText : "#D1FAE5",
     fontSize: 14,
+    fontWeight: "500",
+    textAlign: "center",
   },
 
   card: {

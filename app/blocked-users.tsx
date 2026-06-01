@@ -40,7 +40,9 @@ export default function BlockedUsersScreen() {
       if (error) throw error;
       setBlockedList(data as any[] || []);
     } catch (err: any) {
-      console.error("[BlockedUsers] fetch error:", err);
+      if (__DEV__) {
+        console.error("[BlockedUsers] fetch error:", err);
+      }
       Alert.alert("Error", err.message || "Failed to load blocked users");
     } finally {
       setLoading(false);
@@ -69,7 +71,9 @@ export default function BlockedUsersScreen() {
               // Remove from list
               setBlockedList((prev) => prev.filter((item) => item.blocked_id !== blockedId));
             } catch (err: any) {
-              console.error("[BlockedUsers] unblock error:", err);
+              if (__DEV__) {
+                console.error("[BlockedUsers] unblock error:", err);
+              }
               Alert.alert("Error", err.message || "Failed to unblock user");
             }
           },

@@ -5,7 +5,10 @@ import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { FlatList, Image, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ChatListSkeleton } from "@/components/ui/LoadingState";
+import { useToast } from "@/hooks/useToast";
+import EmptyState from "@/components/ui/EmptyState";
 
 type InboxUser = {
   id: string;
@@ -141,11 +144,14 @@ export default function Chat() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showErrorToast } = useToast();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [users, setUsers] = useState<InboxUser[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [myUserId, setMyUserId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const { width } = useWindowDimensions();
   const isWide = width >= 700;
 
@@ -165,10 +171,20 @@ export default function Chat() {
         setRooms([]);
       }
     } catch (err: any) {
-      console.error("Failed to load chat users/rooms", err);
-      Alert.alert("Messages unavailable", "Could not load chats. Please try again.");
+      if (__DEV__) {
+        console.error("Failed to load chat users/rooms", err);
+      }
+      showErrorToast(err, "Could not load messages.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-  }, [debouncedSearch]);
+  }, [debouncedSearch, showErrorToast]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void loadChat();
+  }, [loadChat]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 250);
@@ -186,6 +202,7 @@ export default function Chat() {
       .channel(`chat-inbox:${myUserId}:${Math.random().toString(36).slice(2, 9)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, loadChat)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, loadChat)
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_clears" }, loadChat)
       .subscribe();
 
     return () => {
@@ -223,6 +240,19 @@ export default function Chat() {
   const recentChatUserIds = new Set(rooms.map((room) => room.other_user_id).filter(Boolean));
   const filteredUsers = users.filter((user) => !recentChatUserIds.has(user.id));
 
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Messages</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+        <ChatListSkeleton />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -235,6 +265,7 @@ export default function Chat() {
         <FlatList
           data={filteredUsers}
           keyExtractor={(item) => item.id}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListHeaderComponent={
             <ChatListHeader
               search={search}
@@ -254,11 +285,11 @@ export default function Chat() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="none"
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Ionicons name="people-outline" size={28} color={theme.placeholder} />
-              <Text style={styles.emptyTitle}>No players found</Text>
-              <Text style={styles.emptyText}>Try another username or clear the search box.</Text>
-            </View>
+            <EmptyState
+              iconName="people-outline"
+              title="No Players Found"
+              description={debouncedSearch.trim() ? "Try searching for a different username or clear the filters." : "Start connecting with other sports enthusiasts nearby!"}
+            />
           }
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -273,7 +304,7 @@ export default function Chat() {
             >
               <View style={styles.avatarWrapper}>
                 <Image
-                  source={{ uri: item.avatar_url || "https://randomuser.me/api/portraits/lego/1.jpg" }}
+                  source={{ uri: item.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80" }}
                   style={styles.avatar}
                 />
                 <View style={styles.onlineDot} />
