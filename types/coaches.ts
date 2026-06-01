@@ -24,6 +24,27 @@ export interface Coach {
   verified: boolean;
   status: CoachStatus;
   created_at: string;
+  profiles?: {
+    full_name: string | null;
+    avatar_url: string | null;
+  } | null;
+  club?: {
+    id?: string;
+    name: string;
+  } | null;
+  main_venue?: {
+    id: string;
+    name: string;
+    city?: string | null;
+    location?: string | null;
+  } | null;
+  venues?: {
+    id: string;
+    name: string;
+    city?: string | null;
+    location?: string | null;
+  }[];
+  is_demo?: boolean;
 }
 
 export interface CoachVenue {
@@ -56,4 +77,18 @@ export interface CoachBooking {
   booking_status: BookingStatus;
   payment_status: PaymentStatus;
   created_at: string;
+  coach?: {
+    id?: string;
+    full_name: string;
+    sport?: string | null;
+    avatar_url?: string | null;
+    city?: string | null;
+  } | null;
+  venue?: {
+    id?: string;
+    name: string;
+    city?: string | null;
+    location?: string | null;
+  } | null;
+  is_demo?: boolean;
 }

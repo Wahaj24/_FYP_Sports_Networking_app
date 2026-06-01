@@ -1,146 +1,329 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, TextInput } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  FlatList,
+  Image,
+  RefreshControl,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { Coach } from '@/types/coaches';
 import { getCoaches } from '@/services/coaches';
-import { CoachCard } from '@/components/CoachCard';
 import { useTheme } from '@/constants/theme';
+import { useToast } from '@/hooks/useToast';
+import AppContainer from '@/components/ui/AppContainer';
+import SearchBar from '@/components/ui/SearchBar';
+import SectionHeader from '@/components/ui/SectionHeader';
+import EmptyState from '@/components/ui/EmptyState';
+import { ShimmerCard } from '@/components/ui/LoadingState';
+import { CoachCard } from '@/components/CoachCard';
+
+const SPORT_FILTERS = ['All', 'Football', 'Cricket', 'Tennis', 'Basketball', 'Badminton'];
+const RATING_FILTERS = [
+  { label: 'All Ratings', value: 0 },
+  { label: '4.5+', value: 4.5 },
+  { label: '4.8+', value: 4.8 },
+];
 
 export default function CoachesListScreen() {
   const router = useRouter();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
-  const [coaches, setCoaches] = useState<any[]>([]);
+  const { theme, typography, spacing, isDark } = useTheme();
+  const { showErrorToast } = useToast();
+
+  const [coaches, setCoaches] = useState<Coach[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
+  const [sportFilter, setSportFilter] = useState('All');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [ratingFilter, setRatingFilter] = useState(0);
+
+  const loadCoaches = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    const { data, error } = await getCoaches({
+      sport: sportFilter === 'All' ? undefined : sportFilter,
+      verifiedOnly,
+      search,
+      minRating: ratingFilter || undefined,
+    });
+
+    if (error) {
+      showErrorToast(error, 'Could not load coaches right now.');
+    }
+
+    setCoaches(data ?? []);
+    setLoading(false);
+    setRefreshing(false);
+  }, [ratingFilter, search, showErrorToast, sportFilter, verifiedOnly]);
 
   useEffect(() => {
-    fetchCoaches();
-  }, [search]);
+    void loadCoaches();
+  }, [loadCoaches]);
 
-  const fetchCoaches = async () => {
-    setLoading(true);
-    const { data, error } = await getCoaches({ search });
-    if (!error) {
-      setCoaches(data);
-    }
-    setLoading(false);
-  };
+  const featuredCoach = coaches[0] ?? null;
+  const remainingCoaches = featuredCoach ? coaches.slice(1) : coaches;
+
+  const renderHeader = () => (
+    <View style={styles.headerContent}>
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => router.back()} style={[styles.iconButton, { borderColor: theme.border, backgroundColor: theme.card }]}>
+          <Ionicons name="arrow-back" size={22} color={theme.text} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push('/my-coach-bookings' as any)}
+          style={[styles.linkButton, { backgroundColor: isDark ? 'rgba(14,165,233,0.18)' : 'rgba(14,165,233,0.12)' }]}
+        >
+          <Text style={[typography.chip, { color: theme.secondary }]}>My Bookings</Text>
+        </TouchableOpacity>
+      </View>
+
+      <SectionHeader
+        title="Find Coaches"
+        subtitle="Train with verified sports mentors"
+        style={{ marginTop: spacing.md }}
+      />
+
+      <SearchBar
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search coach name, sport, or city"
+        style={{ marginBottom: spacing.md }}
+      />
+
+      <FlatList
+        data={SPORT_FILTERS}
+        horizontal
+        keyExtractor={(item) => item}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipsRow}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            onPress={() => setSportFilter(item)}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor: sportFilter === item ? theme.primary : theme.card,
+                borderColor: sportFilter === item ? theme.primary : theme.border,
+              },
+            ]}
+          >
+            <Text style={[typography.chip, { color: sportFilter === item ? '#FFFFFF' : theme.text }]}>{item}</Text>
+          </TouchableOpacity>
+        )}
+      />
+
+      <View style={[styles.toolsRow, { marginBottom: spacing.md }]}>
+        <View style={[styles.switchCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700' }]}>Verified only</Text>
+            <Text style={[typography.caption, { color: theme.mutedText, marginTop: 3 }]}>Show trusted coaching profiles first</Text>
+          </View>
+          <Switch value={verifiedOnly} onValueChange={setVerifiedOnly} trackColor={{ true: theme.primary, false: theme.border }} />
+        </View>
+      </View>
+
+      <FlatList
+        data={RATING_FILTERS}
+        horizontal
+        keyExtractor={(item) => item.label}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipsRow}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            onPress={() => setRatingFilter(item.value)}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor: ratingFilter === item.value ? theme.secondary : theme.card,
+                borderColor: ratingFilter === item.value ? theme.secondary : theme.border,
+              },
+            ]}
+          >
+            <Text style={[typography.chip, { color: ratingFilter === item.value ? '#FFFFFF' : theme.text }]}>{item.label}</Text>
+          </TouchableOpacity>
+        )}
+      />
+
+      {featuredCoach ? (
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => router.push(`/coaches/${featuredCoach.id}` as any)}
+          style={[styles.featuredCard, { borderColor: theme.border }]}
+        >
+          <Image
+            source={{ uri: featuredCoach.avatar_url || featuredCoach.profiles?.avatar_url || 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80' }}
+            style={styles.featuredImage}
+          />
+          <View style={styles.featuredOverlay} />
+          <View style={styles.featuredContent}>
+            <View style={styles.featuredBadge}>
+              <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+              <Text style={[typography.chip, { color: '#FFFFFF', marginLeft: 6 }]}>Featured Coach</Text>
+            </View>
+            <Text style={[typography.headingLG, styles.featuredTitle]}>
+              {featuredCoach.profiles?.full_name || featuredCoach.full_name}
+            </Text>
+            <Text style={[typography.bodyMD, styles.featuredSubtitle]}>
+              {featuredCoach.sport} · {featuredCoach.experience_years} years · Rs. {featuredCoach.price_per_session}/session
+            </Text>
+            <Text style={[typography.caption, styles.featuredMeta]}>
+              {featuredCoach.main_venue?.name || featuredCoach.club?.name || featuredCoach.city}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ) : null}
+
+      <SectionHeader
+        title="Available Coaches"
+        subtitle="Book one-on-one sessions or explore mentor profiles"
+        style={{ marginTop: spacing.lg }}
+      />
+    </View>
+  );
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Find a Coach</Text>
-        <TouchableOpacity onPress={() => router.push('/my-coach-bookings' as any)} style={styles.myBookingsButton}>
-          <Text style={styles.myBookingsText}>Bookings</Text>
-        </TouchableOpacity>
+    <AppContainer scrollable={false} contentContainerStyle={{ paddingHorizontal: 0 }}>
+      <View style={{ flex: 1 }}>
+        {loading ? (
+          <View style={styles.loadingWrap}>
+            {Array.from({ length: 4 }).map((_, index) => (
+              <ShimmerCard key={index} style={{ marginHorizontal: 20, marginBottom: 12 }} />
+            ))}
+          </View>
+        ) : (
+          <FlatList
+            data={remainingCoaches}
+            keyExtractor={(item) => item.id}
+            ListHeaderComponent={renderHeader}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadCoaches(true)} tintColor={theme.primary} />}
+            renderItem={({ item }) => (
+              <View style={{ paddingHorizontal: 20 }}>
+                <CoachCard
+                  coach={item}
+                  onPress={() => router.push(`/coaches/${item.id}` as any)}
+                  onBookPress={() => router.push(`/coach-booking/${item.id}` as any)}
+                />
+              </View>
+            )}
+            ListEmptyComponent={
+              <EmptyState
+                iconName="person-outline"
+                title="No coaches found"
+                description="Try clearing filters or exploring a different sport."
+                actionLabel="Reset Filters"
+                onActionPress={() => {
+                  setSearch('');
+                  setSportFilter('All');
+                  setVerifiedOnly(false);
+                  setRatingFilter(0);
+                }}
+                style={{ marginTop: 40 }}
+              />
+            }
+          />
+        )}
       </View>
-
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color={theme.placeholder} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search coaches by name, sport, or city..."
-          placeholderTextColor={theme.placeholder}
-          value={search}
-          onChangeText={setSearch}
-        />
-      </View>
-
-      {loading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
-      ) : (
-        <FlatList
-          data={coaches}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
-          renderItem={({ item }) => (
-            <CoachCard coach={item} onPress={() => router.push(`/coaches/${item.id}` as any)} />
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="person-outline" size={48} color={theme.border} />
-              <Text style={styles.emptyText}>No coaches found.</Text>
-            </View>
-          }
-        />
-      )}
-    </View>
+    </AppContainer>
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
+const styles = StyleSheet.create({
+  loadingWrap: {
+    paddingTop: 24,
   },
-  header: {
+  headerContent: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    backgroundColor: theme.card,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
   },
-  backButton: {
-    padding: 4,
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: theme.text,
+  linkButton: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  myBookingsButton: {
-    backgroundColor: isDark ? 'rgba(79, 70, 229, 0.15)' : '#EEF2FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+  chipsRow: {
+    paddingBottom: 10,
   },
-  myBookingsText: {
-    color: '#4F46E5',
-    fontWeight: '700',
-    fontSize: 13,
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginRight: 10,
   },
-  searchContainer: {
+  toolsRow: {
+    marginTop: 4,
+  },
+  switchCard: {
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.card,
-    marginHorizontal: 20,
-    marginTop: 16,
-    marginBottom: 8,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 48,
+  },
+  featuredCard: {
+    height: 220,
+    borderRadius: 26,
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: theme.border,
+    marginTop: 6,
   },
-  searchInput: {
+  featuredImage: {
+    ...StyleSheet.absoluteFillObject,
+    width: undefined,
+    height: undefined,
+  },
+  featuredOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.38)',
+  },
+  featuredContent: {
     flex: 1,
-    marginLeft: 10,
-    fontSize: 15,
-    color: theme.text,
+    justifyContent: 'flex-end',
+    padding: 20,
   },
-  listContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 40,
-  },
-  loader: {
-    marginTop: 40,
-  },
-  emptyContainer: {
+  featuredBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 80,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    marginBottom: 12,
   },
-  emptyText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: theme.mutedText,
+  featuredTitle: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  featuredSubtitle: {
+    color: 'rgba(255,255,255,0.92)',
+    marginTop: 8,
+  },
+  featuredMeta: {
+    color: '#E0F2FE',
+    marginTop: 8,
   },
 });

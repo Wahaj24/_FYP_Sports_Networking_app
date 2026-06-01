@@ -156,37 +156,96 @@ router.get(
 router.get(
   "/profile/stats",
   asyncHandler(async (req, res) => {
-    const [hosted, joined, completed, reviews] = await Promise.all([
-      req.supabase
-        .from("matches")
-        .select("id", { count: "exact", head: true })
-        .eq("host_user_id", req.user.id),
-      req.supabase
-        .from("match_participants")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", req.user.id)
-        .eq("status", "accepted"),
-      req.supabase
-        .from("match_participants")
-        .select("matches!inner(id,status)", { count: "exact", head: true })
-        .eq("user_id", req.user.id)
-        .eq("status", "accepted")
-        .eq("matches.status", "completed"),
-      req.supabase.from("reviews").select("rating").eq("reviewed_user_id", req.user.id),
-    ]);
+    const [hosted, joined, completed, cancelledParticipants, completedChallenges, ratings, sportsmanship, venueBookings, coachBookings, clubsJoined] =
+      await Promise.all([
+        req.supabase
+          .from("matches")
+          .select("id", { count: "exact", head: true })
+          .eq("host_user_id", req.user.id),
+        req.supabase
+          .from("match_participants")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .eq("status", "accepted"),
+        req.supabase
+          .from("match_participants")
+          .select("matches!inner(id,status)", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .eq("status", "accepted")
+          .eq("matches.status", "completed"),
+        req.supabase
+          .from("match_participants")
+          .select("match_id, matches!inner(id,status)")
+          .eq("user_id", req.user.id)
+          .eq("status", "accepted")
+          .eq("matches.status", "cancelled"),
+        req.supabase
+          .from("challenge_participants")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .eq("status", "completed"),
+        req.supabase.from("player_ratings").select("overall_rating").eq("rated_user_id", req.user.id),
+        req.supabase.from("player_ratings").select("sportsmanship_rating").eq("rated_user_id", req.user.id),
+        req.supabase
+          .from("venue_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .neq("status", "cancelled"),
+        req.supabase
+          .from("coach_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .neq("booking_status", "cancelled"),
+        req.supabase
+          .from("club_members")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", req.user.id)
+          .eq("status", "approved"),
+      ]);
 
-    const ratings = (reviews.data || []).map((review) => review.rating);
+    const cancelledMatchIds = new Set();
+    if (Array.isArray(cancelledParticipants.data)) {
+      cancelledParticipants.data.forEach((row) => {
+        if (row.match_id) cancelledMatchIds.add(row.match_id);
+      });
+    }
+    const hostCancelled = await req.supabase
+      .from("matches")
+      .select("id")
+      .eq("host_user_id", req.user.id)
+      .eq("status", "cancelled");
+    if (hostCancelled.data && Array.isArray(hostCancelled.data)) {
+      hostCancelled.data.forEach((row) => {
+        if (row.id) cancelledMatchIds.add(row.id);
+      });
+    }
+
+    const ratingValues = (ratings.data || []).map((review) => review.overall_rating);
     const averageRating =
-      ratings.length > 0
-        ? ratings.reduce((total, rating) => total + rating, 0) / ratings.length
-        : 4.5;
+      ratingValues.length > 0
+        ? ratingValues.reduce((total, rating) => total + rating, 0) / ratingValues.length
+        : 0;
+
+    const winRate = null;
+    const sportsRatings = (sportsmanship.data || []).map((row) => row.sportsmanship_rating ?? 0);
+    const sportsmanshipAverage =
+      sportsRatings.length > 0
+        ? Math.round((sportsRatings.reduce((sum, value) => sum + value, 0) / sportsRatings.length) * 10) / 10
+        : null;
 
     return sendData(res, {
       hosted: hosted.count || 0,
       joined: joined.count || 0,
       completed: completed.count || 0,
-      reviewCount: ratings.length,
+      cancelled: cancelledMatchIds.size,
+      completedChallenges: completedChallenges.count || 0,
+      reviewCount: ratingValues.length,
       averageRating,
+      winRate,
+      sportsmanship: sportsmanshipAverage,
+      venueBookings: venueBookings.count || 0,
+      coachBookings: coachBookings.count || 0,
+      clubsJoined: clubsJoined.count || 0,
     });
   })
 );

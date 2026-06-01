@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/utils/supabase";
 import { useTheme } from "@/constants/theme";
 
-const SUPPORT_EMAIL = "support@sportsmatchmaking.app";
+const SUPPORT_EMAIL = "support@playpal.app";
 
 type FAQ = { q: string; a: string };
 
@@ -130,7 +130,9 @@ export default function HelpSupportScreen() {
           }
         }
       } catch (err) {
-        console.error(err);
+        if (__DEV__) {
+          console.error(err);
+        }
       } finally {
         setLoading(false);
       }
@@ -147,7 +149,7 @@ export default function HelpSupportScreen() {
   }
 
   const openEmail = () => {
-    const subject = encodeURIComponent("Sports Matchmaking & Networking Platform Support Request");
+    const subject = encodeURIComponent("PlayPal Support Request");
     Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${subject}`).catch(() => {});
   };
 
@@ -244,7 +246,7 @@ export default function HelpSupportScreen() {
           <Ionicons name="chatbubble-ellipses-outline" size={28} color={theme.primary} />
           <Text style={styles.contactTitle}>Still need help?</Text>
           <Text style={styles.contactSub}>
-            Our support team is here to help. Reach out and we'll get back to you within 24 hours.
+            {"Our support team is here to help. Reach out and we'll get back to you within 24 hours."}
           </Text>
           <TouchableOpacity style={styles.contactBtn} onPress={openEmail}>
             <Ionicons name="mail" size={16} color="#FFFFFF" />

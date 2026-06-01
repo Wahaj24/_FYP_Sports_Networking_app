@@ -1,4 +1,5 @@
-import { getCurrentProfile, getProfileStats } from "@/services/profiles";
+import { getProfileStats, isProfileComplete } from "@/services/profiles";
+import { useAuth } from "@/components/AuthProvider";
 import { getPlayerRatings, getPendingRatingsForUser, type PlayerRatingWithDetails } from "@/services/ratings";
 import PendingRatingBanner from "@/components/PendingRatingBanner";
 import RatingCard from "@/components/RatingCard";
@@ -8,14 +9,16 @@ import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useTheme } from "@/constants/theme";
+import AppContainer from "@/components/ui/AppContainer";
+import SectionHeader from "@/components/ui/SectionHeader";
+import StatCard from "@/components/ui/StatCard";
+import { ProfileSkeleton } from "@/components/ui/LoadingState";
 
 // ─────────────────────────────────────────────────────────────────
 // Vendor Profile View
@@ -40,7 +43,7 @@ function VendorProfile({
   }, [profile?.full_name]);
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <AppContainer edges={['bottom']} scrollable={true} contentContainerStyle={{ paddingBottom: 90 }}>
       {/* Header */}
       <View style={styles.header}>
         {profile?.cover_image_url ? (
@@ -76,7 +79,7 @@ function VendorProfile({
       </View>
 
       {/* Vendor Actions */}
-      <Text style={styles.sectionTitle}>Venue Management</Text>
+      <SectionHeader title="Venue Management" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
 
       <TouchableOpacity
         style={styles.linkCard}
@@ -121,7 +124,7 @@ function VendorProfile({
       </TouchableOpacity>
 
       {/* Account */}
-      <Text style={styles.sectionTitle}>Account</Text>
+      <SectionHeader title="Account" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
 
       <TouchableOpacity
         style={styles.linkCard}
@@ -150,9 +153,7 @@ function VendorProfile({
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-
-      <View style={{ height: 90 }} />
-    </ScrollView>
+    </AppContainer>
   );
 }
 
@@ -163,6 +164,7 @@ function VendorProfile({
 export default function Profile() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
+  const { isSetupSkipped } = useAuth();
   const styles = getStyles(theme, isDark);
 
   const [profile, setProfile] = useState<any>(null);
@@ -174,6 +176,8 @@ export default function Profile() {
     completedChallenges: 0,
     reviewCount: 0,
     averageRating: 0,
+    winRate: null as number | null,
+    sportsmanship: null as number | null,
   });
   const [loading, setLoading] = useState(true);
   const [recentReviews, setRecentReviews] = useState<PlayerRatingWithDetails[]>([]);
@@ -204,18 +208,17 @@ export default function Profile() {
           if (profileData?.role !== "vendor") {
             const { data: statsData } = await getProfileStats();
             if (statsData) {
-              // Also fetch cancelled matches count
-              const { data: { user: authUser } } = await supabase.auth.getUser();
-              let cancelledCount = 0;
-              if (authUser) {
-                const { count } = await supabase
-                  .from("matches")
-                  .select("id", { count: "exact", head: true })
-                  .eq("host_user_id", authUser.id)
-                  .eq("status", "cancelled");
-                cancelledCount = count ?? 0;
-              }
-              setStats({ ...statsData, cancelled: cancelledCount });
+              setStats({
+                hosted: statsData.hosted,
+                joined: statsData.joined,
+                completed: statsData.completed,
+                cancelled: statsData.cancelled,
+                completedChallenges: statsData.completedChallenges,
+                reviewCount: statsData.reviewCount,
+                averageRating: statsData.averageRating,
+                winRate: statsData.winRate,
+                sportsmanship: statsData.sportsmanship,
+              });
             }
 
             // Load recent reviews for current user
@@ -228,7 +231,9 @@ export default function Profile() {
             setFirstPendingMatchId(pendingMatches.length > 0 ? pendingMatches[0].matchId : null);
           }
         } catch (err) {
-          console.error("[Profile] Load error:", err);
+          if (__DEV__) {
+            console.error("[Profile] Load error:", err);
+          }
         } finally {
           setLoading(false);
         }
@@ -238,11 +243,7 @@ export default function Profile() {
   );
 
   if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.background }}>
-        <ActivityIndicator size="large" color={theme.primary} />
-      </View>
-    );
+    return <ProfileSkeleton />;
   }
 
   // ── Vendor gets vendor-specific profile ──
@@ -257,13 +258,11 @@ export default function Profile() {
     .slice(0, 2)
     .join("");
 
-  const winRateAvailable = (profile?.wins ?? 0) > 0 && stats.completed > 0;
-  const winRate = winRateAvailable
-    ? Math.round(((profile?.wins ?? 0) / Math.max(1, stats.completed)) * 100)
-    : null;
+  const winRateAvailable = stats.winRate !== null && stats.completed > 0;
+  const winRate = winRateAvailable ? stats.winRate : null;
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <AppContainer edges={['bottom']} scrollable={true} contentContainerStyle={{ paddingBottom: 90 }}>
       <View style={styles.header}>
         {profile?.cover_image_url ? (
           <Image source={{ uri: profile.cover_image_url }} style={styles.headerCoverImage} contentFit="cover" />
@@ -308,7 +307,24 @@ export default function Profile() {
         {profile?.bio || "Sports enthusiast, always up for a game!"}
       </Text>
 
-      <Text style={styles.sectionTitle}>Sports Profile</Text>
+      {isSetupSkipped && !isProfileComplete(profile) && (
+        <View style={styles.setupBanner}>
+          <View style={styles.setupBannerTextWrap}>
+            <Text style={styles.setupBannerTitle}>Complete Your Profile 🏆</Text>
+            <Text style={styles.setupBannerSubtitle}>
+              Finish setting up your sport and preferred times so others can find you.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.setupBannerBtn}
+            onPress={() => router.push("/profile-setup" as any)}
+          >
+            <Text style={styles.setupBannerBtnText}>Set Up</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <SectionHeader title="Sports Profile" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
       <View style={styles.chipRow}>
         <Text style={styles.sportChip}>{profile?.favorite_sport || "General"}</Text>
         <Text style={styles.levelChip}>{profile?.skill_level || "Intermediate"}</Text>
@@ -318,29 +334,13 @@ export default function Profile() {
       </View>
 
       <View style={styles.statsRow}>
-        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(37, 99, 235, 0.15)" : "#E0ECFF" }]}>
-          <Ionicons name="calendar-outline" size={20} color="#2563EB" />
-          <Text style={[styles.statNumber, { color: isDark ? "#60A5FA" : "#1D4ED8" }]}>{stats.joined}</Text>
-          <Text style={styles.statLabel}>Joined</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FFF2D9" }]}>
-          <Ionicons name="ribbon-outline" size={20} color="#F59E0B" />
-          <Text style={[styles.statNumber, { color: isDark ? "#FBBF24" : "#B45309" }]}>{stats.hosted}</Text>
-          <Text style={styles.statLabel}>Hosted</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(147, 51, 234, 0.15)" : "#F3E8FF" }]}>
-          <Ionicons name="checkmark-circle-outline" size={20} color="#9333EA" />
-          <Text style={[styles.statNumber, { color: isDark ? "#C084FC" : "#6B21A8" }]}>{stats.completed}</Text>
-          <Text style={styles.statLabel}>Done</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.15)" : "#FEE2E2" }]}>
-          <Ionicons name="close-circle-outline" size={20} color="#EF4444" />
-          <Text style={[styles.statNumber, { color: isDark ? "#F87171" : "#B91C1C" }]}>{stats.cancelled}</Text>
-          <Text style={styles.statLabel}>Cancelled</Text>
-        </View>
+        <StatCard label="Joined" value={stats.joined} iconName="calendar-outline" accentColor="#2563EB" style={{ minWidth: 0, padding: 8 } as any} />
+        <StatCard label="Hosted" value={stats.hosted} iconName="ribbon-outline" accentColor="#F59E0B" style={{ minWidth: 0, padding: 8 } as any} />
+        <StatCard label="Done" value={stats.completed} iconName="checkmark-circle-outline" accentColor="#9333EA" style={{ minWidth: 0, padding: 8 } as any} />
+        <StatCard label="Cancelled" value={stats.cancelled} iconName="close-circle-outline" accentColor="#EF4444" style={{ minWidth: 0, padding: 8 } as any} />
       </View>
 
-      <Text style={styles.sectionTitle}>Statistics</Text>
+      <SectionHeader title="Statistics" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
       {winRateAvailable ? (
         <View style={styles.progressCard}>
           <Text style={styles.progressLabel}>Win Rate</Text>
@@ -364,17 +364,17 @@ export default function Profile() {
       )}
       <View style={styles.progressCard}>
         <Text style={styles.progressLabel}>Sportsmanship</Text>
-        {stats.averageRating > 0 ? (
+        {stats.sportsmanship !== null ? (
           <>
             <View style={styles.progressBar}>
               <View
                 style={[
                   styles.progressFill,
-                  { width: `${Math.min(100, stats.averageRating * 20)}%`, backgroundColor: "#9333EA" },
+                  { width: `${Math.min(100, (stats.sportsmanship ?? 0) * 20)}%`, backgroundColor: "#9333EA" },
                 ]}
               />
             </View>
-            <Text style={styles.progressValue}>{stats.averageRating.toFixed(1)} / 5</Text>
+            <Text style={styles.progressValue}>{(stats.sportsmanship ?? 0).toFixed(1)} / 5</Text>
           </>
         ) : (
           <Text style={{ fontSize: 12, color: theme.mutedText, marginTop: 4, fontStyle: "italic" }}>
@@ -383,7 +383,7 @@ export default function Profile() {
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>Quick Links</Text>
+      <SectionHeader title="Quick Links" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/notifications" as any)}
@@ -461,7 +461,7 @@ export default function Profile() {
       />
 
       {/* Rating & Reviews Section */}
-      <Text style={styles.sectionTitle}>Ratings & Reviews</Text>
+      <SectionHeader title="Ratings & Reviews" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push(`/player-reviews/${profile?.id}` as any)}
@@ -502,7 +502,7 @@ export default function Profile() {
       )}
 
       {/* Account & Security Section */}
-      <Text style={styles.sectionTitle}>Account & Security</Text>
+      <SectionHeader title="Account & Security" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
       <TouchableOpacity
         style={styles.linkCard}
         onPress={() => router.push("/blocked-users" as any)}
@@ -544,9 +544,7 @@ export default function Profile() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={theme.border} />
       </TouchableOpacity>
-
-      <View style={{ height: 90 }} />
-    </ScrollView>
+    </AppContainer>
   );
 }
 
@@ -711,4 +709,42 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   },
   linkTitle: { fontSize: 14, fontWeight: "700", color: theme.text },
   linkSubtitle: { fontSize: 12, color: theme.mutedText, marginTop: 2 },
+
+  setupBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FEF3C7",
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(245, 158, 11, 0.3)" : "#FDE68A",
+    borderRadius: 14,
+    padding: 14,
+    marginHorizontal: 20,
+    marginTop: 18,
+    gap: 12,
+  },
+  setupBannerTextWrap: {
+    flex: 1,
+  },
+  setupBannerTitle: {
+    color: isDark ? "#FBBF24" : "#B45309",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  setupBannerSubtitle: {
+    color: isDark ? "#FDE68A" : "#D97706",
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  setupBannerBtn: {
+    backgroundColor: isDark ? "#D97706" : "#F59E0B",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  setupBannerBtnText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
 });

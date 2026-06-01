@@ -71,7 +71,7 @@ export default function ReportHistoryScreen() {
         <Text style={styles.cardTarget}>{targetText}</Text>
         <Text style={styles.cardReason}><Text style={{fontWeight: "700"}}>Reason: </Text>{item.reason}</Text>
         {item.description ? (
-          <Text style={styles.cardDesc} numberOfLines={2}>"{item.description}"</Text>
+          <Text style={styles.cardDesc} numberOfLines={2}>{`"${item.description}"`}</Text>
         ) : null}
         <Text style={styles.cardDate}>{date}</Text>
       </View>
@@ -95,7 +95,7 @@ export default function ReportHistoryScreen() {
         <View style={styles.center}>
           <Ionicons name="shield-checkmark-outline" size={64} color={theme.border} />
           <Text style={styles.emptyTitle}>No Reports</Text>
-          <Text style={styles.emptyDesc}>You haven't submitted any reports yet.</Text>
+          <Text style={styles.emptyDesc}>{"You haven't submitted any reports yet."}</Text>
         </View>
       ) : (
         <FlatList

@@ -1,4 +1,6 @@
 import { getCurrentUser } from "@/services/auth";
+import { saveProfileRobustly } from "@/services/profiles";
+import { useAuth } from "@/components/AuthProvider";
 import AvailabilityEditor from "@/components/AvailabilityEditor";
 import type { AvailabilitySlot } from "@/types/matchmaking";
 import {
@@ -6,6 +8,7 @@ import {
   isAvailabilityColumnMissingError,
   resolveAvailabilitySlots,
   sanitizeAvailabilitySlots,
+  serializeAvailabilityToLegacyPreferences,
   validateAvailabilitySlots,
 } from "@/utils/availability";
 import { supabase } from "@/utils/supabase";
@@ -41,6 +44,7 @@ const SKILL_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 export default function Onboarding() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
+  const { skipProfileSetup, completeProfileSetup, refreshAuthState } = useAuth();
   const styles = getStyles(theme, isDark);
 
   const [sport, setSport] = useState<string | null>(null);
@@ -169,80 +173,72 @@ export default function Onboarding() {
         .from("profiles")
         .select("id")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
-      if (profile) {
-        // Update
-        let { error } = await supabase
-          .from("profiles")
-          .update({
-            favorite_sport: sport,
-            skill_level: skillLevel,
-            city: city.trim(),
-            latitude,
-            longitude,
-            gender: gender || "Prefer not to say",
-            ...availabilityPayload,
-          })
-          .eq("id", user.id);
-        if (error && isAvailabilityColumnMissingError(error)) {
-          const fallback = await supabase
-            .from("profiles")
-            .update({
-              favorite_sport: sport,
-              skill_level: skillLevel,
-              city: city.trim(),
-              latitude,
-              longitude,
-              gender: gender || "Prefer not to say",
-              preferred_times: (availabilityPayload as any).preferred_times,
-            })
-            .eq("id", user.id);
-          error = fallback.error;
-        }
-        if (error) throw error;
+      const preferredTimes = serializeAvailabilityToLegacyPreferences(
+        sanitizedAvailability
+      );
+
+      const payload = {
+        favorite_sport: sport,
+        skill_level: skillLevel,
+        city: city.trim(),
+        latitude,
+        longitude,
+        gender: gender || "Prefer not to say",
+        profile_completed: true,
+        preferred_times: preferredTimes,
+        ...availabilityPayload,
+      } as Record<string, unknown>;
+
+      let success = false;
+      let saveError = null;
+
+      if (!profile) {
+        const insertPayload = {
+          id: user.id,
+          full_name: user.user_metadata?.full_name || "New Player",
+          email: user.email ?? null,
+          created_at: new Date().toISOString(),
+          ...payload,
+        };
+        const res = await saveProfileRobustly("insert", user.id, insertPayload);
+        success = res.success;
+        saveError = res.error;
       } else {
-        // Insert
-        let { error } = await supabase
-          .from("profiles")
-          .insert({
-            id: user.id,
-            full_name: user.user_metadata?.full_name || "New Player",
-            favorite_sport: sport,
-            skill_level: skillLevel,
-            city: city.trim(),
-            latitude,
-            longitude,
-            gender: gender || "Prefer not to say",
-            ...availabilityPayload,
-          });
-        if (error && isAvailabilityColumnMissingError(error)) {
-          const fallback = await supabase
-            .from("profiles")
-            .insert({
-              id: user.id,
-              full_name: user.user_metadata?.full_name || "New Player",
-              favorite_sport: sport,
-              skill_level: skillLevel,
-              city: city.trim(),
-              latitude,
-              longitude,
-              gender: gender || "Prefer not to say",
-              preferred_times: (availabilityPayload as any).preferred_times,
-            });
-          error = fallback.error;
-        }
-        if (error) throw error;
+        const updatePayload = {
+          email: user.email ?? undefined,
+          ...payload,
+        };
+        const res = await saveProfileRobustly("update", user.id, updatePayload);
+        success = res.success;
+        saveError = res.error;
       }
+
+      if (!success) {
+        throw saveError || new Error("Failed to save profile.");
+      }
+
+      // Clear setup skipped flag as they successfully completed onboarding
+      await completeProfileSetup();
+
+      // Refresh AuthProvider profile state
+      await refreshAuthState();
 
       router.replace("/(tabs)/home");
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Please try again.";
-      Alert.alert("Setup failed", message);
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        console.error("[Onboarding] Error saving profile:", error);
+      }
+      Alert.alert("Setup could not be completed", "Please check your network and try again.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSkip = async () => {
+    await skipProfileSetup();
+    router.replace("/(tabs)/home");
   };
 
   return (
@@ -331,6 +327,14 @@ export default function Onboarding() {
           <Text style={styles.btnText}>Let&apos;s Go!</Text>
         )}
       </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.skipBtn}
+        onPress={handleSkip}
+        disabled={isSubmitting}
+      >
+        <Text style={styles.skipBtnText}>Complete Later</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -396,4 +400,15 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   },
   btnDisabled: { opacity: 0.6 },
   btnText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  skipBtn: {
+    paddingVertical: 16,
+    alignItems: "center",
+    marginTop: 15,
+  },
+  skipBtnText: {
+    color: theme.mutedText,
+    fontSize: 15,
+    fontWeight: "600",
+    textDecorationLine: "underline",
+  },
 });

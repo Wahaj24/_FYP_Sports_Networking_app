@@ -1,4 +1,7 @@
 import { getUpcomingMatches } from "@/services/matches";
+import MatchCard from "@/components/MatchCard";
+import { useAuth } from "@/components/AuthProvider";
+import { isProfileComplete } from "@/services/profiles";
 import { getUnreadNotificationCount } from "@/services/notifications";
 import { getVenues, type Venue } from "@/services/venues";
 import { supabase } from "@/utils/supabase";
@@ -13,12 +16,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
   useWindowDimensions,
 } from "react-native";
 import { useTheme, Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import CardWrapper from "@/components/ui/CardWrapper";
 import VendorDashboard from "../vendor/dashboard";
+import EmptyState from "@/components/ui/EmptyState";
 
 const quickActions = [
   {
@@ -130,27 +137,19 @@ const bodyFont = Platform.select({
   default: "System",
 });
 
-const getSportIcon = (sport: string): any => {
-  const s = sport.toLowerCase();
-  if (s.includes("football") || s.includes("soccer")) return "football-outline";
-  if (s.includes("cricket")) return "tennisball-outline";
-  if (s.includes("tennis")) return "tennisball-outline";
-  if (s.includes("basketball")) return "basketball-outline";
-  if (s.includes("badminton")) return "stats-chart-outline";
-  if (s.includes("volleyball")) return "football-outline";
-  return "play-circle-outline";
-};
 
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { isSetupSkipped } = useAuth();
+  const { theme, isDark, gradients } = useTheme();
+  const styles = getStyles(theme, isDark, gradients);
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [userName, setUserName] = useState<string | null>(null);
+  const [showSetupBanner, setShowSetupBanner] = useState(false);
   const [realVenues, setRealVenues] = useState<Venue[]>([]);
   const { width } = useWindowDimensions();
   const isDesktop = width >= 980;
@@ -182,26 +181,34 @@ export default function Home() {
             lastUserIdRef.current = user.id;
             setRole(null);
             setLoading(true);
+            setShowSetupBanner(false);
           }
 
           // 2. Fetch profile role and name first (fast primary key lookup)
+          // Note: profile_completed column does not exist in DB; isProfileComplete() derives
+          // completion status from city, favorite_sport, skill_level, and name fields.
           const { data: profileRes, error: profileError } = await supabase
             .from('profiles')
-            .select('role, full_name, username')
+            .select('id, role, full_name, username, city, favorite_sport, skill_level')
             .eq('id', user.id)
             .single();
 
           if (!active) return;
 
-          if (profileError) {
-            console.error("[Home] Error fetching profile role:", profileError);
+          if (profileError || !profileRes) {
+            if (__DEV__) {
+              console.error("[Home] Error fetching profile role or profile is null:", profileError);
+            }
             setRole('user');
+            setShowSetupBanner(!!isSetupSkipped);
             setLoading(false);
             return;
           }
 
           if (profileRes) {
             setUserName(profileRes.full_name || profileRes.username || 'Player');
+            const complete = isProfileComplete(profileRes);
+            setShowSetupBanner(!!isSetupSkipped && !complete);
           }
 
           const userRole = profileRes?.role || 'user';
@@ -228,7 +235,9 @@ export default function Home() {
           setRealVenues(venuesRes.slice(0, 3));
           setLoading(false);
         } catch (err) {
-          console.error("[Home] Init error:", err);
+          if (__DEV__) {
+            console.error("[Home] Init error:", err);
+          }
           if (active) {
             setRole('user');
             setLoading(false);
@@ -238,7 +247,7 @@ export default function Home() {
 
       init();
       return () => { active = false; };
-    }, [])
+    }, [isSetupSkipped])
   );
 
   // Trigger animations when loading finishes
@@ -295,15 +304,13 @@ export default function Home() {
         {/* COMPACT BRAND HEADER ROW */}
         <Animated.View style={[styles.headerRow, animatedSectionStyle(0)]}>
           <View style={styles.brandContainer}>
-            <Ionicons name="football-outline" size={24} color={theme.primary} style={{ marginRight: 6 }} />
+            <Ionicons name="trophy-outline" size={24} color={theme.primary} style={{ marginRight: 8 }} />
             <Text
               allowFontScaling={false}
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.82}
               style={styles.brandText}
             >
-              Sports Matchmaking & Networking
+              PlayPal
             </Text>
           </View>
           <Pressable style={styles.notificationButton} onPress={() => router.push("/notifications" as any)}>
@@ -316,47 +323,72 @@ export default function Home() {
           </Pressable>
         </Animated.View>
 
-        {/* 1. PREMIUM HERO SECTION */}
-        <Animated.View style={[styles.heroCard, animatedSectionStyle(0)]}>
-          <View style={styles.heroTextContainer}>
-            <View style={styles.heroGreetingRow}>
-              <Text allowFontScaling={false} style={styles.heroGreeting}>Hi, {userName || "Player"}! 👋</Text>
-              <View style={styles.liveIndicatorContainer}>
-                <View style={styles.liveIndicatorDot} />
-                <Text allowFontScaling={false} style={styles.liveIndicatorText}>
-                  {liveMatches.length > 0 ? `${liveMatches.length} open` : "No matches"}
-                </Text>
-              </View>
+        {/* COMPLETE PROFILE BANNER */}
+        {showSetupBanner && (
+          <View style={styles.setupBanner}>
+            <View style={styles.setupBannerTextWrap}>
+              <Text style={styles.setupBannerTitle}>Complete Your Profile 🏆</Text>
+              <Text style={styles.setupBannerSubtitle}>
+                Add your favorite sport and availability to get matched with players near you!
+              </Text>
             </View>
-            <Text allowFontScaling={false} style={styles.heroHeading}>Ready for your next match?</Text>
-            <Text allowFontScaling={false} style={styles.heroSubtitle}>
-              Join games, connect with players, and book venues from one place.
-            </Text>
-          </View>
-          
-          <View style={styles.heroActions}>
-            <Pressable 
-              style={({ pressed }) => [
-                styles.heroButtonPrimary,
-                pressed && styles.buttonPressed
-              ]}
-              onPress={() => router.push("/(tabs)/discover")}
+            <TouchableOpacity
+              style={styles.setupBannerBtn}
+              onPress={() => router.push("/profile-setup" as any)}
             >
-              <Ionicons name="people" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text allowFontScaling={false} style={styles.heroButtonTextPrimary}>Find Players</Text>
-            </Pressable>
+              <Text style={styles.setupBannerBtnText}>Set Up</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* 1. PREMIUM HERO SECTION */}
+        <Animated.View style={[styles.heroContainer, animatedSectionStyle(0)]}>
+          <LinearGradient
+            colors={gradients.primary as any}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroCard}
+          >
+            <View style={styles.heroTextContainer}>
+              <View style={styles.heroGreetingRow}>
+                <Text allowFontScaling={false} style={styles.heroGreeting}>Hi, {userName || "Player"}! 👋</Text>
+                <View style={styles.liveIndicatorContainer}>
+                  <View style={styles.liveIndicatorDot} />
+                  <Text allowFontScaling={false} style={styles.liveIndicatorText}>
+                    {liveMatches.length > 0 ? `${liveMatches.length} open` : "No matches"}
+                  </Text>
+                </View>
+              </View>
+              <Text allowFontScaling={false} style={styles.heroHeading}>Ready for your next match?</Text>
+              <Text allowFontScaling={false} style={styles.heroSubtitle}>
+                Join games, connect with players, and book venues from one place.
+              </Text>
+            </View>
             
-            <Pressable 
-              style={({ pressed }) => [
-                styles.heroButtonSecondary,
-                pressed && styles.buttonPressed
-              ]}
-              onPress={() => router.push("/(tabs)/create")}
-            >
-              <Ionicons name="add-circle" size={16} color={isDark ? '#86EFAC' : '#00A86B'} style={{ marginRight: 6 }} />
-              <Text allowFontScaling={false} style={styles.heroButtonTextSecondary}>Create Match</Text>
-            </Pressable>
-          </View>
+            <View style={styles.heroActions}>
+              <Pressable 
+                style={({ pressed }) => [
+                  styles.heroButtonPrimary,
+                  pressed && styles.buttonPressed
+                ]}
+                onPress={() => router.push("/(tabs)/discover")}
+              >
+                <Ionicons name="people" size={16} color={theme.primary} style={{ marginRight: 6 }} />
+                <Text allowFontScaling={false} style={styles.heroButtonTextPrimary}>Find Players</Text>
+              </Pressable>
+              
+              <Pressable 
+                style={({ pressed }) => [
+                  styles.heroButtonSecondary,
+                  pressed && styles.buttonPressed
+                ]}
+                onPress={() => router.push("/(tabs)/create")}
+              >
+                <Ionicons name="add-circle" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text allowFontScaling={false} style={styles.heroButtonTextSecondary}>Create Match</Text>
+              </Pressable>
+            </View>
+          </LinearGradient>
         </Animated.View>
 
         {/* 2. SMART QUICK ACTIONS */}
@@ -399,70 +431,22 @@ export default function Home() {
 
           {liveMatches.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.matchesScrollContent}>
-              {liveMatches.map((match) => {
-                const dateObj = new Date(match.scheduled_at);
-                const formattedDate = dateObj.toLocaleDateString('en-US', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                });
-                const formattedTime = dateObj.toLocaleTimeString('en-US', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-
-                return (
-                  <Pressable
-                    key={match.id}
-                    style={({ pressed }) => [
-                      styles.matchCard,
-                      pressed && styles.quickCardPressed
-                    ]}
-                    onPress={() => router.push(`/match/${match.id}` as any)}
-                  >
-                    <View style={styles.matchCardHeader}>
-                      <View style={[styles.sportBadge, { backgroundColor: isDark ? 'rgba(34, 197, 94, 0.15)' : '#E8F8EF' }]}>
-                        <Ionicons name={getSportIcon(match.sport)} size={12} color={theme.primary} style={{ marginRight: 4 }} />
-                        <Text allowFontScaling={false} style={[styles.sportBadgeText, { color: isDark ? '#86EFAC' : '#00A86B' }]}>{match.sport}</Text>
-                      </View>
-                      <View style={[styles.statusBadge, { backgroundColor: isDark ? 'rgba(34, 197, 94, 0.1)' : '#EBF2EE' }]}>
-                        <Text allowFontScaling={false} style={[styles.statusBadgeText, { color: theme.primary }]}>Open</Text>
-                      </View>
-                    </View>
-
-                    <Text allowFontScaling={false} style={styles.matchCardTitle} numberOfLines={1}>
-                      {match.sport} Match
-                    </Text>
-
-                    <View style={styles.matchMetaRow}>
-                      <Ionicons name="time-outline" size={14} color={theme.mutedText} style={{ marginRight: 4 }} />
-                      <Text allowFontScaling={false} style={styles.matchMetaText}>{`${formattedDate} · ${formattedTime}`}</Text>
-                    </View>
-
-                    <View style={styles.matchPlayersRow}>
-                      <Ionicons name="people-outline" size={14} color={theme.mutedText} style={{ marginRight: 4 }} />
-                      <Text allowFontScaling={false} style={styles.matchPlayersText}>
-                        {match.current_players} / {match.max_players} players
-                      </Text>
-                    </View>
-
-                    <View style={styles.matchCardDivider} />
-
-                    <View style={styles.matchCardFooter}>
-                      <Text allowFontScaling={false} style={styles.matchCardCtaText}>View Match</Text>
-                      <Ionicons name="chevron-forward" size={14} color={theme.primary} />
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {liveMatches.map((match) => (
+                <MatchCard
+                  key={match.id}
+                  match={match}
+                  onPress={() => router.push(`/match/${match.id}` as any)}
+                  style={{ width: 280, marginRight: 12 }}
+                />
+              ))}
             </ScrollView>
           ) : (
-            <View style={styles.emptyStateCard}>
-              <Ionicons name="calendar-outline" size={32} color={theme.mutedText} style={{ marginBottom: 8 }} />
-              <Text allowFontScaling={false} style={styles.emptyStateText}>
-                No open matches yet. Host a match and invite players.
-              </Text>
-            </View>
+            <EmptyState
+              iconName="calendar-outline"
+              title="No Open Matches"
+              description="No open matches are currently scheduled. Host a match to invite players nearby!"
+              style={{ paddingVertical: 16 }}
+            />
           )}
         </Animated.View>
 
@@ -487,12 +471,9 @@ export default function Home() {
               const detailsText = detailsArray.join(' · ');
 
               return (
-                <Pressable
+                <CardWrapper
                   key={venue.id}
-                  style={({ pressed }) => [
-                    styles.venueItem,
-                    pressed && styles.quickCardPressed,
-                  ]}
+                  style={styles.venueItem}
                   onPress={() => router.push(`/venues/${venue.id}` as any)}
                 >
                   <View style={styles.venueMarker}>
@@ -508,14 +489,16 @@ export default function Home() {
                   <View style={styles.venueArrowWrap}>
                     <Ionicons name="chevron-forward" size={18} color={theme.primary} />
                   </View>
-                </Pressable>
+                </CardWrapper>
               );
             })
           ) : (
-            <View style={styles.emptyStateCard}>
-              <Ionicons name="business-outline" size={32} color={theme.mutedText} style={{ marginBottom: 8 }} />
-              <Text allowFontScaling={false} style={styles.emptyStateText}>No venues available yet.</Text>
-            </View>
+            <EmptyState
+              iconName="business-outline"
+              title="No Venues Available"
+              description="Check back soon for available sport complexes and fields in Lahore."
+              style={{ paddingVertical: 16 }}
+            />
           )}
         </Animated.View>
       </ScrollView>
@@ -523,7 +506,7 @@ export default function Home() {
   );
 }
 
-const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
+const getStyles = (theme: typeof Colors.light, isDark: boolean, gradients: any) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: theme.background,
@@ -627,18 +610,22 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   },
 
   // 1. PREMIUM HERO SECTION STYLES
-  heroCard: {
-    backgroundColor: theme.softGreen,
+  heroContainer: {
     borderRadius: 20,
-    padding: 16,
     marginBottom: 20,
-    borderWidth: 1,
-    borderColor: isDark ? "rgba(34, 197, 94, 0.2)" : "#C2ECD4",
     shadowColor: theme.primary,
-    shadowOpacity: isDark ? 0.15 : 0.06,
+    shadowOpacity: isDark ? 0.25 : 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
+    elevation: 6,
+    overflow: 'hidden',
+  },
+
+  heroCard: {
+    padding: 20,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.2)",
   },
 
   heroTextContainer: {
@@ -656,51 +643,51 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   liveIndicatorContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: isDark ? "rgba(34, 197, 94, 0.2)" : "rgba(0, 168, 107, 0.12)",
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
     borderRadius: 99,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "rgba(0, 168, 107, 0.2)",
+    borderColor: "rgba(255, 255, 255, 0.35)",
   },
 
   liveIndicatorDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: isDark ? "#86EFAC" : "#00A86B",
+    backgroundColor: "#34D399",
     marginRight: 4,
   },
 
   liveIndicatorText: {
     fontSize: 10,
     fontWeight: "700",
-    color: isDark ? "#86EFAC" : "#00A86B",
+    color: "#FFFFFF",
     fontFamily: headingFont,
   },
 
   heroGreeting: {
     fontSize: 13,
     fontWeight: "700",
-    color: isDark ? "#86EFAC" : "#047857",
+    color: "#A7F3D0",
     fontFamily: headingFont,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
 
   heroHeading: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "800",
-    color: isDark ? "#FFFFFF" : "#064E3B",
+    color: "#FFFFFF",
     marginTop: 6,
     fontFamily: displayFont,
   },
 
   heroSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: isDark ? "#A7F3D0" : "#047857",
+    fontSize: 13,
+    lineHeight: 18,
+    color: "rgba(255, 255, 255, 0.9)",
     marginTop: 6,
     fontFamily: bodyFont,
   },
@@ -718,20 +705,20 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     justifyContent: "center",
     flex: 1,
     minWidth: 110,
-    backgroundColor: theme.primary,
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     paddingVertical: 12,
     marginHorizontal: 4,
     marginBottom: 8,
-    shadowColor: theme.primary,
-    shadowOpacity: 0.2,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
 
   heroButtonTextPrimary: {
-    color: "#FFFFFF",
+    color: theme.primary,
     fontSize: 13,
     fontWeight: "700",
     fontFamily: headingFont,
@@ -743,17 +730,17 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     justifyContent: "center",
     flex: 1,
     minWidth: 110,
-    backgroundColor: isDark ? "rgba(34, 197, 94, 0.15)" : "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.15)",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "#A7F3D0",
+    borderColor: "rgba(255, 255, 255, 0.3)",
     paddingVertical: 12,
     marginHorizontal: 4,
     marginBottom: 8,
   },
 
   heroButtonTextSecondary: {
-    color: isDark ? '#86EFAC' : '#00A86B',
+    color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
     fontFamily: headingFont,
@@ -796,16 +783,16 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
 
   quickCard: {
     backgroundColor: theme.card,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: theme.border,
-    padding: 12,
+    padding: 14,
     marginBottom: 12,
     shadowColor: isDark ? "#000000" : "#111827",
-    shadowOpacity: isDark ? 0.08 : 0.03,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: isDark ? 0.12 : 0.04,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
 
   quickCardPressed: {
@@ -814,16 +801,17 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
   },
 
   quickIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 4,
   },
 
   quickTitle: {
     marginTop: 8,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
     color: theme.text,
     fontFamily: headingFont,
@@ -834,7 +822,7 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     fontSize: 10,
     color: theme.mutedText,
     fontFamily: bodyFont,
-    lineHeight: 12,
+    lineHeight: 13,
   },
 
   // 4. OPEN MATCHES STYLES
@@ -1025,5 +1013,42 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
+  },
+
+  setupBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FEF3C7",
+    borderWidth: 1,
+    borderColor: isDark ? "rgba(245, 158, 11, 0.3)" : "#FDE68A",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+    gap: 12,
+  },
+  setupBannerTextWrap: {
+    flex: 1,
+  },
+  setupBannerTitle: {
+    color: isDark ? "#FBBF24" : "#B45309",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  setupBannerSubtitle: {
+    color: isDark ? "#FDE68A" : "#D97706",
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  setupBannerBtn: {
+    backgroundColor: isDark ? "#D97706" : "#F59E0B",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  setupBannerBtnText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
   },
 });

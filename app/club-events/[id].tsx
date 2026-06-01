@@ -1,229 +1,275 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/utils/supabase';
-import { joinClubEvent } from '@/services/clubs';
-import { ClubEvent } from '@/types/clubs';
+import { useTheme } from '@/constants/theme';
+import { useToast } from '@/hooks/useToast';
+import AppContainer from '@/components/ui/AppContainer';
+import SectionHeader from '@/components/ui/SectionHeader';
+import EmptyState from '@/components/ui/EmptyState';
+import LoadingState from '@/components/ui/LoadingState';
+import PrimaryButton from '@/components/ui/PrimaryButton';
+import {
+  getClubEventById,
+  getClubEventParticipationStatus,
+  joinClubEvent,
+} from '@/services/clubs';
 
 export default function ClubEventDetailsScreen() {
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [event, setEvent] = useState<ClubEvent | null>(null);
+  const { theme, typography } = useTheme();
+  const { showToast, showErrorToast } = useToast();
+
+  const [event, setEvent] = useState<any>(null);
+  const [joined, setJoined] = useState(false);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
 
-  useEffect(() => {
-    fetchEventDetails();
-  }, [id]);
-
-  const fetchEventDetails = async () => {
+  const loadEvent = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from('club_events')
-      .select('*, club:clubs(name)')
-      .eq('id', id)
-      .single();
-      
-    if (!error) {
-      setEvent(data);
-    } else {
-      Alert.alert('Error', 'Failed to load event details.');
-      router.back();
-    }
-    setLoading(false);
-  };
+    const [eventResult, joinedResult] = await Promise.all([
+      getClubEventById(id),
+      getClubEventParticipationStatus(id),
+    ]);
 
-  const handleJoin = async () => {
+    if (eventResult.error) {
+      showErrorToast(eventResult.error, 'Profile unavailable');
+    }
+
+    setEvent(eventResult.data);
+    setJoined(Boolean(joinedResult.data));
+    setLoading(false);
+  }, [id, showErrorToast]);
+
+  useEffect(() => {
+    void loadEvent();
+  }, [loadEvent]);
+
+  const isFull = useMemo(() => {
+    if (!event) return false;
+    return event.current_participants >= event.max_participants;
+  }, [event]);
+
+  const handleJoin = useCallback(async () => {
     if (!event) return;
+    if (joined) {
+      showToast({ type: 'info', message: 'You already joined this event.' });
+      return;
+    }
+
     setJoining(true);
     const { error } = await joinClubEvent(event.id);
     setJoining(false);
 
     if (error) {
-      Alert.alert('Cannot Join', error.message);
-    } else {
-      Alert.alert('Success', 'You have joined the event!');
-      fetchEventDetails(); // refresh capacity
+      showErrorToast(error, 'Unable to join this event.');
+      return;
     }
-  };
+
+    setJoined(true);
+    showToast({ type: 'success', message: 'You have joined the event!' });
+  }, [event, joined, showErrorToast, showToast]);
 
   if (loading) {
+    return <LoadingState />;
+  }
+
+  if (!event) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#16A34A" />
-      </View>
+      <AppContainer>
+        <EmptyState
+          iconName="calendar-outline"
+          title="Event unavailable"
+          description="This club event could not be loaded right now."
+          actionLabel="Browse Clubs"
+          onActionPress={() => router.replace('/clubs' as any)}
+        />
+      </AppContainer>
     );
   }
 
-  if (!event) return null;
-
-  const isFull = event.current_participants >= event.max_participants;
-
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.infoContainer}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{event.sport}</Text>
-          </View>
-          <Text style={styles.title}>{event.title}</Text>
-          <Text style={styles.clubName}>Organized by {(event as any).club?.name}</Text>
-
-          <View style={styles.detailsBox}>
-            <View style={styles.detailRow}>
-              <Ionicons name="calendar-outline" size={20} color="#64748B" />
-              <Text style={styles.detailText}>{new Date(event.event_date).toLocaleDateString()}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="time-outline" size={20} color="#64748B" />
-              <Text style={styles.detailText}>{event.start_time} - {event.end_time}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Ionicons name="people-outline" size={20} color="#64748B" />
-              <Text style={styles.detailText}>
-                {event.current_participants} / {event.max_participants} Participants
+    <AppContainer scrollable={false}>
+      <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+          <View style={styles.hero}>
+            <Image
+              source={{ uri: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1400&q=80' }}
+              style={styles.heroImage}
+            />
+            <View style={styles.heroOverlay} />
+            <TouchableOpacity onPress={() => router.back()} style={[styles.backButton, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Ionicons name="arrow-back" size={22} color={theme.text} />
+            </TouchableOpacity>
+            <View style={styles.heroContent}>
+              <View style={styles.sportBadge}>
+                <Text style={[typography.chip, { color: '#FFFFFF' }]}>{event.sport}</Text>
+              </View>
+              <Text style={[typography.headingXL, styles.heroTitle]}>{event.title}</Text>
+              <Text style={[typography.bodyMD, styles.heroSubtitle]}>
+                Organized by {event.club?.name || 'Club event'}
               </Text>
             </View>
           </View>
 
-          <Text style={styles.sectionTitle}>Event Details</Text>
-          <Text style={styles.description}>{event.description || 'No description provided.'}</Text>
-        </View>
-      </ScrollView>
+          <View style={{ paddingHorizontal: 20, paddingTop: 20 }}>
+            <View style={[styles.summaryCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <View style={styles.summaryItem}>
+                <Ionicons name="calendar-outline" size={18} color={theme.primary} />
+                <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700', marginTop: 10 }]}>
+                  {new Date(event.event_date).toLocaleDateString()}
+                </Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Date</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Ionicons name="time-outline" size={18} color={theme.secondary} />
+                <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700', marginTop: 10 }]}>
+                  {event.start_time.slice(0, 5)}
+                </Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Starts</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Ionicons name="people-outline" size={18} color={theme.warning} />
+                <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700', marginTop: 10 }]}>
+                  {event.current_participants}/{event.max_participants}
+                </Text>
+                <Text style={[typography.caption, { color: theme.mutedText, marginTop: 4 }]}>Spots</Text>
+              </View>
+            </View>
 
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.joinBtn, (joining || isFull) && styles.joinBtnDisabled]}
-          onPress={handleJoin}
-          disabled={joining || isFull}
-        >
-          {joining ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.joinBtnText}>
-              {isFull ? 'Event Full' : 'Join Event'}
-            </Text>
-          )}
-        </TouchableOpacity>
+            <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <SectionHeader title="Event Details" subtitle="Session overview and venue info" />
+              <Text style={[typography.bodyMD, { color: theme.text, lineHeight: 22 }]}>
+                {event.description || 'A focused community event designed to keep club members active, social, and improving each week.'}
+              </Text>
+
+              <View style={styles.detailRow}>
+                <Ionicons name="location-outline" size={16} color={theme.primary} />
+                <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10 }]}>
+                  {event.venue?.name || 'Venue details coming soon'}
+                </Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Ionicons name="time-outline" size={16} color={theme.secondary} />
+                <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10 }]}>
+                  {event.start_time.slice(0, 5)} - {event.end_time.slice(0, 5)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <SectionHeader title="Why Join" subtitle="What to expect from this event" />
+              {[
+                'Structured session flow with clear drills or match segments',
+                'A welcoming club atmosphere for regular players',
+                'Demo-ready event experience even when live data is light',
+              ].map((item) => (
+                <View key={item} style={styles.bulletRow}>
+                  <Ionicons name="checkmark-circle" size={16} color={theme.primary} />
+                  <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10, flex: 1 }]}>{item}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+
+        <View style={[styles.footer, { backgroundColor: theme.card, borderTopColor: theme.border }]}>
+          <PrimaryButton
+            title={joined ? 'Already Joined' : isFull ? 'Event Full' : joining ? 'Joining...' : 'Join Event'}
+            onPress={() => void handleJoin()}
+            loading={joining}
+            disabled={joined || isFull}
+            iconName="people"
+          />
+        </View>
       </View>
-    </View>
+    </AppContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    justifyContent: 'center',
+  hero: {
+    height: 320,
+  },
+  heroImage: {
+    ...StyleSheet.absoluteFillObject,
+    width: undefined,
+    height: undefined,
+  },
+  heroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(6, 78, 59, 0.44)',
+  },
+  backButton: {
+    position: 'absolute',
+    top: 22,
+    left: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
   },
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  heroContent: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    bottom: 24,
   },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 60,
-  },
-  backBtn: {
+  sportBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    padding: 8,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  infoContainer: {
-    paddingHorizontal: 20,
-    marginTop: 20,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#ECFDF5',
+    borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     marginBottom: 12,
   },
-  badgeText: {
-    color: '#16A34A',
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  title: {
-    fontSize: 24,
+  heroTitle: {
+    color: '#FFFFFF',
     fontWeight: '800',
-    color: '#0F172A',
   },
-  clubName: {
-    fontSize: 15,
-    color: '#64748B',
-    marginTop: 4,
-    marginBottom: 24,
+  heroSubtitle: {
+    color: 'rgba(255,255,255,0.9)',
+    marginTop: 8,
   },
-  detailsBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+  summaryCard: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 24,
+    borderRadius: 22,
+    padding: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  summaryItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  sectionCard: {
+    marginTop: 16,
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 18,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginTop: 14,
   },
-  detailText: {
-    marginLeft: 12,
-    fontSize: 15,
-    color: '#334155',
-    fontWeight: '500',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 12,
-  },
-  description: {
-    fontSize: 15,
-    color: '#475569',
-    lineHeight: 22,
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 12,
   },
   footer: {
-    padding: 20,
-    backgroundColor: '#FFFFFF',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 20,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingBottom: 40,
-  },
-  joinBtn: {
-    backgroundColor: '#16A34A',
-    paddingVertical: 16,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  joinBtnDisabled: {
-    opacity: 0.7,
-  },
-  joinBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
   },
 });

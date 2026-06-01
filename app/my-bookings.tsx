@@ -6,7 +6,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -19,6 +18,9 @@ import {
   Platform,
 } from 'react-native';
 import { useTheme } from '@/constants/theme';
+import { BookingSkeleton } from '@/components/ui/LoadingState';
+import { useToast } from '@/hooks/useToast';
+import EmptyState from '@/components/ui/EmptyState';
 
 function formatDateTime(booking: VenueBooking): string {
   const slot = (booking as any).slot;
@@ -77,41 +79,7 @@ type BookingCardProps = {
   onCancel: (id: string) => void;
 };
 
-function CalendarIcon() {
-  const now = new Date();
-  const month = now.toLocaleString('en-US', { month: 'long' });
-  const day = now.getDate();
-  const { theme, isDark } = useTheme();
-  const calStyles = getCalStyles(theme, isDark);
-  return (
-    <View style={calStyles.wrapper}>
-      <View style={calStyles.header}>
-        <Text style={calStyles.month}>{month}</Text>
-      </View>
-      <View style={calStyles.body}>
-        <Text style={calStyles.day}>{day}</Text>
-      </View>
-    </View>
-  );
-}
 
-const getCalStyles = (theme: any, isDark: boolean) => StyleSheet.create({
-  wrapper: {
-    width: 72, height: 72, borderRadius: 14, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: theme.border, marginBottom: 12,
-    elevation: 3, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12, shadowRadius: 4,
-  },
-  header: {
-    backgroundColor: theme.danger, alignItems: 'center',
-    paddingVertical: 5,
-  },
-  month: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
-  body: {
-    flex: 1, backgroundColor: theme.card, alignItems: 'center', justifyContent: 'center',
-  },
-  day: { fontSize: 28, fontWeight: '900', color: theme.text },
-});
 
 function BookingCard({ booking, onCancel }: BookingCardProps) {
   const venue = (booking as any).venue;
@@ -199,6 +167,7 @@ export default function MyBookingsScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast, showErrorToast } = useToast();
   const [bookings, setBookings] = useState<VenueBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -248,7 +217,7 @@ export default function MyBookingsScreen() {
     if (!selectedBookingId) return;
     const reason = cancelReasonText.trim();
     if (!reason) {
-      Alert.alert('Reason Required', 'Please enter a valid cancellation reason.');
+      showToast({ message: 'Please enter a valid cancellation reason.', type: 'warning' });
       return;
     }
 
@@ -261,9 +230,9 @@ export default function MyBookingsScreen() {
       setSelectedBookingId(null);
       setCancelReasonText('');
       load();
-      Alert.alert('Booking Cancelled', 'Your venue booking has been successfully cancelled.');
+      showToast({ message: 'Your venue booking has been successfully cancelled.', type: 'success' });
     } else {
-      Alert.alert('Cancellation Failed', result.error || 'Could not cancel booking.');
+      showErrorToast(result.error, 'Could not cancel booking.');
     }
   };
 
@@ -303,10 +272,7 @@ export default function MyBookingsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={styles.loadingText}>Loading bookings...</Text>
-        </View>
+        <BookingSkeleton />
       ) : (
         <FlatList
           data={filtered}
@@ -325,27 +291,13 @@ export default function MyBookingsScreen() {
             />
           }
           ListEmptyComponent={
-            <View style={styles.empty}>
-              {tab === 'upcoming' ? (
-                <CalendarIcon />
-              ) : (
-                <Text style={styles.emptyIcon}>🗓️</Text>
-              )}
-              <Text style={styles.emptyTitle}>
-                {tab === 'upcoming' ? 'No upcoming bookings' : 'No past bookings'}
-              </Text>
-              <Text style={styles.emptySubtitle}>
-                {tab === 'upcoming' ? 'Browse venues and book a slot!' : 'Your booking history will appear here.'}
-              </Text>
-              {tab === 'upcoming' && (
-                <TouchableOpacity
-                  style={styles.browseBtn}
-                  onPress={() => router.push('/venues' as any)}
-                >
-                  <Text style={styles.browseBtnText}>Browse Venues</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <EmptyState
+              iconName={tab === 'upcoming' ? "calendar-outline" : "time-outline"}
+              title={tab === 'upcoming' ? "No Upcoming Bookings" : "No Past Bookings"}
+              description={tab === 'upcoming' ? "Browse venues around Lahore and book your next court or slot!" : "Your booking history will appear here once you complete matches."}
+              actionLabel={tab === 'upcoming' ? "Browse Venues" : undefined}
+              onActionPress={tab === 'upcoming' ? () => router.push('/venues' as any) : undefined}
+            />
           }
         />
       )}

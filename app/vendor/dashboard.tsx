@@ -4,7 +4,7 @@ import { supabase } from '@/utils/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -52,7 +52,7 @@ export default function VendorDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       const { data: { user }, error: userError } = await supabase.auth.getUser();
@@ -62,10 +62,10 @@ export default function VendorDashboard() {
       }
 
       const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('full_name, role')
-        .eq('id', user.id)
-        .single();
+         .from('profiles')
+         .select('full_name, role')
+         .eq('id', user.id)
+         .single();
 
       if (profileError || !profile || profile.role !== 'vendor') {
         console.warn("[VendorDashboard] Not a vendor or profile error:", profileError);
@@ -83,11 +83,13 @@ export default function VendorDashboard() {
       setVenues(venuesData || []);
       setStats(statsData);
     } catch (err) {
-      console.error("[VendorDashboard] Unexpected error:", err);
+      if (__DEV__) {
+        console.error("[VendorDashboard] Unexpected error:", err);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
     load();
@@ -113,7 +115,7 @@ export default function VendorDashboard() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [load]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -146,8 +148,8 @@ export default function VendorDashboard() {
       {/* Header — no back button since this renders inside the Home tab */}
       <View style={styles.header}>
         <View style={{ flex: 1, marginRight: 8 }}>
-          <Text style={styles.headerTitle} numberOfLines={2}>
-            Sports Matchmaking & Networking Platform
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            PlayPal Business
           </Text>
           <Text style={styles.headerSub}>
             Vendor Dashboard · Welcome back, {vendorName} 👋
@@ -307,7 +309,7 @@ export default function VendorDashboard() {
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>🏟️</Text>
               <Text style={styles.emptyTitle}>No venues yet</Text>
-              <Text style={styles.emptySubtitle}>Tap "Add Venue" above to register your first venue.</Text>
+              <Text style={styles.emptySubtitle}>{"Tap \"Add Venue\" above to register your first venue."}</Text>
               <TouchableOpacity
                 style={styles.emptyAddBtn}
                 onPress={() => router.push('/vendor/add-venue' as any)}

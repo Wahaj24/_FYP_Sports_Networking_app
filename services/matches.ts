@@ -61,9 +61,101 @@ export type DiscoverMatchesResult = {
   debugCounts: DiscoverMatchesDebugCounts;
 };
 
+export type JoinMatchAtomicResult = {
+  success: boolean;
+  message: string;
+  match_id?: string;
+  current_players?: number;
+  max_players?: number;
+  status?: string;
+};
+
+export type MatchRequestStatus = "pending" | "accepted" | "rejected" | "cancelled";
+
+type MatchRequestRow = {
+  id: string;
+  match_id: string;
+  requester_id: string;
+  status: MatchRequestStatus;
+  created_at: string;
+  updated_at?: string | null;
+  cancel_count?: number | null;
+  cancelled_at?: string | null;
+};
+
 const DISCOVER_FETCH_LIMIT = 100;
 const UPCOMING_STATUS_VALUES = new Set(["open", "upcoming", "live", "full"]);
 const PAST_MATCH_GRACE_WINDOW_MS = 6 * 60 * 60 * 1000;
+export const MAX_MATCH_REQUEST_CANCELLATIONS = 2;
+let matchRequestsSupportsUpdatedAt = false;
+
+type MatchRequestState = {
+  all: MatchRequestRow[];
+  latest: MatchRequestRow | null;
+  activePending: MatchRequestRow | null;
+  cancelCount: number;
+};
+
+type CancelMatchRequestRpcResult = {
+  success?: boolean;
+  error?: string;
+  message?: string;
+  cancel_count?: number;
+  updated_count?: number;
+};
+
+function isMissingMatchRequestUpdatedAt(error: any): boolean {
+  const message = String(error?.message ?? "").toLowerCase();
+  const details = String(error?.details ?? "").toLowerCase();
+  const hint = String(error?.hint ?? "").toLowerCase();
+
+  return (
+    message.includes("match_requests.updated_at") ||
+    message.includes("column updated_at does not exist") ||
+    details.includes("updated_at") ||
+    hint.includes("updated_at")
+  );
+}
+
+function getMatchRequestTimestamp(request: Pick<MatchRequestRow, "created_at" | "updated_at">): string {
+  return request.updated_at || request.created_at;
+}
+
+async function getUserMatchRequestState(
+  matchId: string,
+  requesterId: string
+): Promise<{ data: MatchRequestState | null; error: Error | null }> {
+  const { data, error } = await supabase
+    .from("match_requests")
+    .select("*")
+    .eq("match_id", matchId)
+    .eq("requester_id", requesterId)
+    .order("created_at", { ascending: false })
+    .limit(25);
+
+  if (error) {
+    return { data: null, error: new Error(error.message || "Failed to load join request") };
+  }
+
+  const rows = ((data as MatchRequestRow[] | null) ?? []).filter(Boolean);
+  const activePending = rows.find((row) => row.status === "pending") ?? null;
+  const latest = activePending ?? rows[0] ?? null;
+  const explicitCancelCount = rows.reduce((maxCount, row) => {
+    const value = Number(row.cancel_count ?? 0);
+    return Number.isFinite(value) ? Math.max(maxCount, value) : maxCount;
+  }, 0);
+  const fallbackCancelledCount = rows.filter((row) => row.status === "cancelled").length;
+
+  return {
+    data: {
+      all: rows,
+      latest,
+      activePending,
+      cancelCount: explicitCancelCount > 0 ? explicitCancelCount : fallbackCancelledCount,
+    },
+    error: null,
+  };
+}
 
 function normalizeMatchText(value: string | null | undefined): string {
   return value?.trim().toLowerCase() ?? "";
@@ -133,6 +225,76 @@ export async function syncMatchPlayerCount(matchId: string) {
   }
 
   return { current_players: acceptedCount, status: nextStatus, max_players: match.max_players };
+}
+
+export async function joinMatchAtomic(
+  matchId: string,
+  userId: string
+): Promise<{ data: JoinMatchAtomicResult | null; error: Error | null }> {
+  try {
+    if (!matchId || !userId) {
+      throw new Error("Match and user are required to join.");
+    }
+
+    const { data: match, error: matchError } = await supabase
+      .from("matches")
+      .select("id, host_user_id, scheduled_at, status, current_players, max_players")
+      .eq("id", matchId)
+      .single();
+
+    if (matchError || !match) {
+      throw matchError ?? new Error("Match not found");
+    }
+
+    if (match.host_user_id === userId) {
+      throw new Error("Host is already part of the match.");
+    }
+
+    const isExpired =
+      new Date(match.scheduled_at).getTime() < Date.now() &&
+      match.status !== "live" &&
+      match.status !== "completed" &&
+      match.status !== "cancelled";
+
+    if (isExpired) {
+      throw new Error("This match is no longer open for joining.");
+    }
+
+    if (!["open", "upcoming", "live"].includes(match.status)) {
+      throw new Error("This match is no longer open for joining.");
+    }
+
+    const { data, error } = await supabase
+      .rpc("join_match_atomic", {
+        match_id_input: matchId,
+        user_id_input: userId,
+      })
+      .single();
+
+    if (error) {
+      const normalized = error.message?.toLowerCase() ?? "";
+      if (normalized.includes("already_joined")) {
+        throw new Error("You already joined this match.");
+      }
+      if (normalized.includes("match_full")) {
+        throw new Error("This match is full.");
+      }
+      if (normalized.includes("match_not_available")) {
+        throw new Error("This match is no longer open for joining.");
+      }
+      if (normalized.includes("match_not_found")) {
+        throw new Error("Match not found.");
+      }
+      throw error;
+    }
+
+    return { data: (data as JoinMatchAtomicResult | null) ?? null, error: null };
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error("Could not join the match."),
+    };
+  }
 }
 
 function isDiscoverableMatch(match: MatchRow, now: Date): boolean {
@@ -450,6 +612,29 @@ export async function getMatchParticipants(matchId: string) {
     .order("created_at", { ascending: true });
 }
 
+export async function getLatestMatchRequest(
+  matchId: string,
+  requesterId: string
+): Promise<{ data: MatchRequestRow | null; error: Error | null }> {
+  const result = await getUserMatchRequestState(matchId, requesterId);
+  if (result.error || !result.data) {
+    return { data: null, error: result.error };
+  }
+
+  const latest = result.data.latest;
+  if (!latest) {
+    return { data: null, error: null };
+  }
+
+  return {
+    data: {
+      ...latest,
+      cancel_count: result.data.cancelCount,
+    },
+    error: null,
+  };
+}
+
 export async function requestToJoinMatch(matchId: string) {
   const {
     data: { user },
@@ -482,7 +667,7 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: null, error: new Error("This match is full") };
   }
 
-  const [{ data: existingParticipant }, { data: existingRequest }, { data: existingInvite }] = await Promise.all([
+  const [{ data: existingParticipant }, requestStateResult, { data: existingInvite }] = await Promise.all([
     supabase
       .from("match_participants")
       .select("id")
@@ -490,14 +675,7 @@ export async function requestToJoinMatch(matchId: string) {
       .eq("user_id", user.id)
       .eq("status", "accepted")
       .maybeSingle(),
-    supabase
-      .from("match_requests")
-      .select("id, status")
-      .eq("match_id", matchId)
-      .eq("requester_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    getUserMatchRequestState(matchId, user.id),
     supabase
       .from("match_invites")
       .select("id, status")
@@ -512,8 +690,27 @@ export async function requestToJoinMatch(matchId: string) {
     return { data: existingParticipant, error: new Error("You already joined this match") };
   }
 
-  if (existingRequest?.status === "pending") {
-    return { data: existingRequest, error: new Error("Your request is already pending") };
+  if (requestStateResult.error || !requestStateResult.data) {
+    return { data: null, error: requestStateResult.error ?? new Error("Failed to load join request") };
+  }
+
+  const existingRequest = requestStateResult.data.latest;
+  const activePendingRequest = requestStateResult.data.activePending;
+  const cancelCount = requestStateResult.data.cancelCount;
+
+  if (activePendingRequest) {
+    return { data: activePendingRequest, error: new Error("Your request is already pending") };
+  }
+
+  if (existingRequest?.status === "accepted") {
+    return { data: existingRequest, error: new Error("You already joined this match") };
+  }
+
+  if (cancelCount >= MAX_MATCH_REQUEST_CANCELLATIONS) {
+    return {
+      data: existingRequest,
+      error: new Error("You can no longer request this match after multiple cancellations"),
+    };
   }
 
   if (existingInvite?.status === "pending") {
@@ -523,11 +720,46 @@ export async function requestToJoinMatch(matchId: string) {
     };
   }
 
-  const { data, error } = await supabase.from("match_requests").insert({
+  const requestPayload = {
     match_id: matchId,
     requester_id: user.id,
-    status: "pending",
-  }).select().single();
+    status: "pending" as MatchRequestStatus,
+  };
+
+  const requestMutation = existingRequest
+    ? supabase
+        .from("match_requests")
+        .update(requestPayload)
+        .eq("id", existingRequest.id)
+        .select()
+        .single()
+    : supabase
+        .from("match_requests")
+        .insert({
+          ...requestPayload,
+          cancel_count: 0,
+        })
+        .select()
+        .single();
+
+  let { data, error } = await requestMutation;
+
+  if (error && String(error.message ?? "").toLowerCase().includes("cancel_count")) {
+    const fallbackMutation = existingRequest
+      ? supabase
+          .from("match_requests")
+          .update(requestPayload)
+          .eq("id", existingRequest.id)
+          .select()
+          .single()
+      : supabase
+          .from("match_requests")
+          .insert(requestPayload)
+          .select()
+          .single();
+
+    ({ data, error } = await fallbackMutation);
+  }
 
   if (error) {
     return { data: null, error: new Error("Could not send your request") };
@@ -554,6 +786,20 @@ export async function getMatchRequests(matchId: string) {
 }
 
 export async function respondToJoinRequest(matchId: string, requestId: string, status: "accepted" | "rejected") {
+  const { data: requestRow, error: requestLookupError } = await supabase
+    .from("match_requests")
+    .select("*")
+    .eq("id", requestId)
+    .single();
+
+  if (requestLookupError || !requestRow) {
+    return { error: requestLookupError ?? new Error("Join request not found") };
+  }
+
+  if (requestRow.status !== "pending") {
+    return { error: new Error("This request is no longer active") };
+  }
+
   if (status === "accepted") {
     const { data: match, error: matchErr } = await getMatchById(matchId);
     if (matchErr || !match) {
@@ -565,12 +811,21 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
       return { error: new Error("Cannot accept requests for a match that is live, completed, cancelled, or expired.") };
     }
 
-    const syncRes = await syncMatchPlayerCount(matchId);
-    const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
-    const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
+    const { data: existingParticipant } = await supabase
+      .from("match_participants")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("user_id", requestRow.requester_id)
+      .eq("status", "accepted")
+      .maybeSingle();
 
-    if (currentCount >= maxPlayers) {
-      return { error: new Error("Match is full. Cannot accept more requests.") };
+    if (existingParticipant) {
+      return { error: new Error("This player already joined the match") };
+    }
+
+    const { data: joinResult, error: joinError } = await joinMatchAtomic(matchId, requestRow.requester_id);
+    if (joinError || !joinResult?.success) {
+      return { error: joinError ?? new Error(joinResult?.message || "Could not accept the join request") };
     }
   }
 
@@ -578,59 +833,24 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
     .from("match_requests")
     .update({ status })
     .eq("id", requestId)
+    .eq("status", "pending")
     .select()
     .single();
 
-  if (requestError || !request) {
-    return { error: requestError ?? new Error("Request not found") };
+  const finalRequest = request;
+  const finalRequestError = requestError;
+
+  if (finalRequestError || !finalRequest) {
+    return { error: finalRequestError ?? new Error("This request is no longer active") };
   }
 
   if (status === "accepted") {
-    // Check if player is already participant
-    const { data: existingParticipant } = await supabase
-      .from("match_participants")
-      .select("id, status")
-      .eq("match_id", matchId)
-      .eq("user_id", request.requester_id)
-      .maybeSingle();
-
-    let isNewJoined = false;
-    if (!existingParticipant) {
-      const { error: participantError } = await supabase.from("match_participants").insert({
-        match_id: matchId,
-        user_id: request.requester_id,
-        role: "player",
-        status: "accepted",
-      });
-
-      if (participantError && participantError.code !== "23505") {
-        await supabase.from("match_requests").update({ status: "pending" }).eq("id", requestId);
-        return { error: participantError };
-      }
-      isNewJoined = true;
-    } else if (existingParticipant.status !== "accepted") {
-      const { error: participantError } = await supabase
-        .from("match_participants")
-        .update({ status: "accepted" })
-        .eq("match_id", matchId)
-        .eq("user_id", request.requester_id);
-
-      if (participantError) {
-        await supabase.from("match_requests").update({ status: "pending" }).eq("id", requestId);
-        return { error: participantError };
-      }
-      isNewJoined = true;
-    }
-
-    if (isNewJoined) {
-      await syncMatchPlayerCount(matchId);
-      addAcceptedPlayerToExistingGroupChat(matchId, request.requester_id);
-    }
+    addAcceptedPlayerToExistingGroupChat(matchId, finalRequest.requester_id);
   }
 
-  notifyJoinRequestDecision(matchId, request.requester_id, status);
+  notifyJoinRequestDecision(matchId, finalRequest.requester_id, status);
 
-  return { data: request, error: null };
+  return { data: finalRequest, error: null };
 }
 
 function addAcceptedPlayerToExistingGroupChat(matchId: string, userId: string) {
@@ -994,60 +1214,52 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
     }
   }
 
-  const { data: invite, error: inviteError } = await supabase
+  const { data: invite, error: inviteLookupError } = await supabase
+    .from("match_invites")
+    .select("invited_user_id")
+    .eq("id", inviteId)
+    .single();
+
+  if (inviteLookupError || !invite?.invited_user_id) {
+    return { error: inviteLookupError ?? new Error("Invite not found") };
+  }
+
+  if (status === "accepted") {
+    const { data: joinResult, error: joinError } = await joinMatchAtomic(matchId, invite.invited_user_id);
+    if (joinError || !joinResult?.success) {
+      return { error: joinError ?? new Error(joinResult?.message || "Failed to join match") };
+    }
+  }
+
+  const { data: updatedInvite, error: updateError } = await supabase
     .from("match_invites")
     .update({ status })
     .eq("id", inviteId)
     .select()
     .single();
 
-  if (inviteError || !invite) {
-    return { error: inviteError ?? new Error("Invite not found") };
+  if (updateError || !updatedInvite) {
+    return { error: updateError ?? new Error("Invite not found") };
   }
 
   if (status === "accepted") {
-    // Check if player is already participant
-    const { data: existingParticipant } = await supabase
-      .from("match_participants")
-      .select("id, status")
+    const { data: room } = await supabase
+      .from("chat_rooms")
+      .select("id")
       .eq("match_id", matchId)
-      .eq("user_id", invite.invited_user_id)
+      .eq("type", "group")
+      .limit(1)
       .maybeSingle();
 
-    let isNewJoined = false;
-    if (!existingParticipant) {
-      const { error: participantError } = await supabase.from("match_participants").insert({
-        match_id: matchId,
-        user_id: invite.invited_user_id,
-        role: "player",
-        status: "accepted",
+    if (room?.id) {
+      await supabase.from("chat_room_members").upsert({
+        room_id: room.id,
+        user_id: updatedInvite.invited_user_id,
       });
-
-      if (participantError && participantError.code !== "23505") {
-        await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
-        return { error: participantError };
-      }
-      isNewJoined = true;
-    } else if (existingParticipant.status !== "accepted") {
-      const { error: participantError } = await supabase
-        .from("match_participants")
-        .update({ status: "accepted" })
-        .eq("match_id", matchId)
-        .eq("user_id", invite.invited_user_id);
-
-      if (participantError) {
-        await supabase.from("match_invites").update({ status: "pending" }).eq("id", inviteId);
-        return { error: participantError };
-      }
-      isNewJoined = true;
-    }
-
-    if (isNewJoined) {
-      await syncMatchPlayerCount(matchId);
     }
   }
 
-  return { data: invite, error: null };
+  return { data: updatedInvite, error: null };
 }
 
 // ── Create match + book venue slot in one atomic RPC call ──────────────────
@@ -1076,14 +1288,185 @@ export async function cancelJoinRequest(matchId: string) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: authError ?? new Error("You must be logged in") };
 
-  const { data, error } = await supabase
+  const rpcResult = await supabase.rpc("cancel_match_request_atomic", {
+    match_id_input: matchId,
+    user_id_input: user.id,
+  });
+
+  if (__DEV__) {
+    console.log("[cancelJoinRequest] rpc result", {
+      matchId,
+      userId: user.id,
+      error: rpcResult.error,
+      data: rpcResult.data,
+    });
+  }
+
+  if (!rpcResult.error) {
+    const payload = (rpcResult.data ?? null) as CancelMatchRequestRpcResult | null;
+    if (payload?.success) {
+      void notifyHostRequestCancelled(matchId, user.id);
+      return { data: payload, error: null };
+    }
+    if (payload?.error === "not_active") {
+      return { data: payload, error: new Error("This request is no longer active.") };
+    }
+    if (payload?.message) {
+      return { data: payload, error: new Error(payload.message) };
+    }
+  }
+
+  if (__DEV__ && rpcResult.error) {
+    console.log("[cancelJoinRequest] rpc failed, trying backend/direct fallback", {
+      matchId,
+      userId: user.id,
+      code: (rpcResult.error as any)?.code,
+      message: rpcResult.error.message,
+      details: (rpcResult.error as any)?.details,
+      hint: (rpcResult.error as any)?.hint,
+    });
+  }
+
+  const apiResponse = await apiRequest<any[]>(
+    `/api/matches/${encodeURIComponent(matchId)}/requests/cancel`,
+    { method: "POST" }
+  );
+
+  if (apiResponse) {
+    if (__DEV__ && apiResponse.error) {
+      console.log("[cancelJoinRequest] backend cancel failed", {
+        matchId,
+        message: apiResponse.error.message,
+        status: apiResponse.status,
+        raw: apiResponse.raw,
+      });
+    }
+
+    if (!apiResponse.error) {
+      return { data: apiResponse.data, error: null };
+    }
+  }
+
+  if (__DEV__) {
+    console.log("[cancelJoinRequest] direct fallback", { matchId, userId: user.id, table: "match_requests" });
+  }
+
+  const requestStateResult = await getUserMatchRequestState(matchId, user.id);
+  if (requestStateResult.error || !requestStateResult.data) {
+    if (__DEV__) {
+      console.log("[cancelJoinRequest] failed loading request state", {
+        matchId,
+        userId: user.id,
+        error: requestStateResult.error?.message,
+      });
+    }
+    return { data: null, error: requestStateResult.error ?? new Error("Failed to load join request") };
+  }
+
+  const activePendingRequest = requestStateResult.data.activePending;
+  if (!activePendingRequest) {
+    return { data: null, error: new Error("This request is no longer active") };
+  }
+
+  const nextCancelCount = requestStateResult.data.cancelCount + 1;
+  let { error } = await supabase
     .from("match_requests")
-    .update({ status: "cancelled" })
+    .update({
+      status: "cancelled",
+      cancelled_at: new Date().toISOString(),
+      cancel_count: nextCancelCount,
+    })
     .eq("match_id", matchId)
     .eq("requester_id", user.id)
-    .eq("status", "pending")
-    .select()
-    .maybeSingle();
+    .eq("status", "pending");
 
-  return { data, error };
+  const errorMessage = String(error?.message ?? "").toLowerCase();
+  if (
+    error &&
+    ["updated_at", "cancelled_at", "cancel_count"].some((column) =>
+      errorMessage.includes(column)
+    )
+  ) {
+    ({ error } = await supabase
+      .from("match_requests")
+      .update({
+        status: "cancelled",
+      })
+      .eq("match_id", matchId)
+      .eq("requester_id", user.id)
+      .eq("status", "pending"));
+  }
+
+  if (error) {
+    if (__DEV__) {
+      console.log("[cancelJoinRequest] update failed", {
+        matchId,
+        userId: user.id,
+        requestId: activePendingRequest.id,
+        error,
+      });
+    }
+    const lowerMessage = String(error.message ?? "").toLowerCase();
+    if (lowerMessage.includes("row-level security") || lowerMessage.includes("permission")) {
+      return { data: null, error: new Error("Unable to cancel request. Please try again.") };
+    }
+    return { data: null, error };
+  }
+
+  const latestStateResult = await getUserMatchRequestState(matchId, user.id);
+  if (__DEV__) {
+    console.log("[cancelJoinRequest] verification", {
+      matchId,
+      userId: user.id,
+      requestId: activePendingRequest.id,
+      activePendingAfterUpdate: latestStateResult.data?.activePending?.id ?? null,
+      statuses: latestStateResult.data?.all?.map((row) => ({ id: row.id, status: row.status })) ?? [],
+    });
+  }
+
+  if (!latestStateResult.error && latestStateResult.data && !latestStateResult.data.activePending) {
+    void notifyHostRequestCancelled(matchId, user.id);
+    return { data: latestStateResult.data.all, error: null };
+  }
+
+  if (latestStateResult.error) {
+    return { data: null, error: latestStateResult.error };
+  }
+
+  return {
+    data: null,
+    error: new Error("Unable to cancel request. Please try again."),
+  };
+}
+
+function notifyHostRequestCancelled(matchId: string, requesterId: string) {
+  void (async () => {
+    try {
+      const [{ data: match }, { data: requesterProfile }] = await Promise.all([
+        supabase
+          .from("matches")
+          .select("host_user_id")
+          .eq("id", matchId)
+          .single(),
+        supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("id", requesterId)
+          .single(),
+      ]);
+
+      const hostUserId = match?.host_user_id;
+      if (!hostUserId) return;
+
+      await createNotification({
+        userId: hostUserId,
+        type: "invite_rejected",
+        title: "Join Request Cancelled",
+        message: `${requesterProfile?.full_name || "A player"} cancelled their join request`,
+        relatedId: matchId,
+      });
+    } catch {
+      // Non-critical
+    }
+  })();
 }

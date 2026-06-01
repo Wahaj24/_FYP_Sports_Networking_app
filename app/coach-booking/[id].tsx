@@ -1,325 +1,286 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getCoachById, getCoachAvailability, bookCoachSession } from '@/services/coaches';
-import { CoachAvailabilitySlot } from '@/types/coaches';
+import { getCoachAvailability, getCoachById, bookCoachSession } from '@/services/coaches';
 import { formatYMD } from '@/utils/dates';
 import { useTheme } from '@/constants/theme';
+import { useToast } from '@/hooks/useToast';
+import AppContainer from '@/components/ui/AppContainer';
+import EmptyState from '@/components/ui/EmptyState';
+import LoadingState from '@/components/ui/LoadingState';
+import SectionHeader from '@/components/ui/SectionHeader';
+import PrimaryButton from '@/components/ui/PrimaryButton';
+import CoachAvailabilityPicker from '@/components/CoachAvailabilityPicker';
 
 export default function CoachBookingScreen() {
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { theme, isDark } = useTheme();
-  const styles = getStyles(theme, isDark);
+  const { theme, typography } = useTheme();
+  const { showToast, showErrorToast } = useToast();
 
   const [coach, setCoach] = useState<any>(null);
-  const [slots, setSlots] = useState<CoachAvailabilitySlot[]>([]);
+  const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
 
-  // Generate the next 7 days for the date picker
-  const [dates] = useState(() => {
-    const arr = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      arr.push(formatYMD(d));
-    }
-    return arr;
-  });
-  const [selectedDate, setSelectedDate] = useState<string>(dates[0]);
+  const dates = useMemo(() => {
+    return Array.from({ length: 7 }).map((_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() + index);
+      return formatYMD(date);
+    });
+  }, []);
 
-  useEffect(() => {
-    fetchData();
-  }, [id, selectedDate]);
+  const [selectedDate, setSelectedDate] = useState(dates[0]);
 
-  const fetchData = async () => {
+  const loadData = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    
-    if (!coach) {
-      const coachRes = await getCoachById(id as string);
-      if (!coachRes.error) setCoach(coachRes.data);
-    }
-    
-    const slotsRes = await getCoachAvailability(id as string, selectedDate);
-    if (!slotsRes.error) {
-      setSlots(slotsRes.data);
-    }
-    
-    setLoading(false);
-  };
+    const [coachResult, availabilityResult] = await Promise.all([
+      getCoachById(id),
+      getCoachAvailability(id, selectedDate),
+    ]);
 
-  const handleBook = async () => {
-    if (!selectedSlot || !coach) return;
+    setCoach(coachResult.data);
+    setSlots(availabilityResult.data ?? []);
+    setLoading(false);
+  }, [id, selectedDate]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) ?? null;
+
+  const handleBook = useCallback(async () => {
+    if (!coach || !selectedSlot) return;
+
     setBooking(true);
-    
-    const { error } = await bookCoachSession({
+    const { data, error } = await bookCoachSession({
       coachId: coach.id,
-      slotId: selectedSlot,
+      slotId: selectedSlot.id,
       venueId: coach.main_venue_id,
     });
-    
     setBooking(false);
-    
-    if (error) {
-      Alert.alert('Booking Failed', error.message);
-    } else {
-      Alert.alert('Success', 'Your session has been booked!', [
-        { text: 'OK', onPress: () => router.replace('/my-coach-bookings' as any) }
-      ]);
-    }
-  };
 
-  if (loading && !coach) {
+    if (error) {
+      showErrorToast(error, 'Could not book this session.');
+      return;
+    }
+
+    if (data?.is_demo) {
+      showToast({ type: 'success', message: 'Coach booking request saved for demo' });
+    } else {
+      showToast({ type: 'success', message: 'Your session has been booked!' });
+    }
+
+    router.replace('/my-coach-bookings' as any);
+  }, [coach, router, selectedSlot, showErrorToast, showToast]);
+
+  if (loading) {
+    return <LoadingState />;
+  }
+
+  if (!coach) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.primary} />
-      </View>
+      <AppContainer>
+        <EmptyState
+          iconName="calendar-outline"
+          title="Booking unavailable"
+          description="We could not load this coach booking flow right now."
+          actionLabel="Browse Coaches"
+          onActionPress={() => router.replace('/coaches' as any)}
+        />
+      </AppContainer>
     );
   }
 
-  if (!coach) return null;
+  const coachName = coach.profiles?.full_name || coach.full_name;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Book Session</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AppContainer scrollable={false}>
+      <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 140, paddingTop: 20 }}>
+          <TouchableOpacity onPress={() => router.back()} style={[styles.backButton, { borderColor: theme.border, backgroundColor: theme.card }]}>
+            <Ionicons name="arrow-back" size={22} color={theme.text} />
+          </TouchableOpacity>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.coachHeader}>
-          <Text style={styles.coachName}>{coach.profiles?.full_name || coach.full_name}</Text>
-          <Text style={styles.coachSport}>{coach.sport} Coach</Text>
-          <Text style={styles.price}>PKR {coach.price_per_session} <Text style={styles.priceSub}>/ session</Text></Text>
-        </View>
+          <View style={[styles.summaryCard, { backgroundColor: theme.card, borderColor: theme.border, marginTop: 16 }]}>
+            <Text style={[typography.headingLG, { color: theme.text }]}>{coachName}</Text>
+            <Text style={[typography.bodyMD, { color: theme.mutedText, marginTop: 6 }]}>
+              {coach.sport} coach · Rs. {coach.price_per_session}/session
+            </Text>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryPill}>
+                <Ionicons name="star" size={14} color={theme.warning} />
+                <Text style={[typography.chip, { color: theme.text, marginLeft: 6 }]}>
+                  {coach.rating > 0 ? coach.rating.toFixed(1) : 'New'}
+                </Text>
+              </View>
+              <View style={styles.summaryPill}>
+                <Ionicons name="location-outline" size={14} color={theme.primary} />
+                <Text style={[typography.chip, { color: theme.text, marginLeft: 6 }]}>
+                  {coach.main_venue?.name || coach.city}
+                </Text>
+              </View>
+            </View>
+          </View>
 
-        <Text style={styles.sectionTitle}>Select Date</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.datesRow}>
-          {dates.map((date) => {
-            const isSelected = selectedDate === date;
-            const dateObj = new Date(date);
-            const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-            const dayNum = dateObj.getDate();
-            return (
-              <TouchableOpacity
-                key={date}
-                style={[styles.dateCard, isSelected && styles.dateCardActive]}
-                onPress={() => { setSelectedDate(date); setSelectedSlot(null); }}
-              >
-                <Text style={[styles.dayName, isSelected && styles.dateTextActive]}>{dayName}</Text>
-                <Text style={[styles.dayNum, isSelected && styles.dateTextActive]}>{dayNum}</Text>
-              </TouchableOpacity>
-            );
-          })}
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <SectionHeader title="Select Date" subtitle="Choose the day for your session" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {dates.map((date) => {
+                const isSelected = selectedDate === date;
+                const dateObj = new Date(date);
+                return (
+                  <TouchableOpacity
+                    key={date}
+                    onPress={() => {
+                      setSelectedDate(date);
+                      setSelectedSlotId(null);
+                    }}
+                    style={[
+                      styles.dateCard,
+                      {
+                        backgroundColor: isSelected ? theme.primary : theme.background,
+                        borderColor: isSelected ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[typography.caption, { color: isSelected ? '#FFFFFF' : theme.mutedText }]}>
+                      {dateObj.toLocaleDateString('en-US', { weekday: 'short' })}
+                    </Text>
+                    <Text style={[typography.headingMD, { color: isSelected ? '#FFFFFF' : theme.text, marginTop: 6 }]}>
+                      {dateObj.getDate()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <SectionHeader title="Available Slots" subtitle="Tap a session time to continue" />
+            {slots.length > 0 ? (
+              <CoachAvailabilityPicker
+                slots={slots}
+                selectedSlotId={selectedSlotId}
+                onSelectSlot={setSelectedSlotId}
+              />
+            ) : (
+              <Text style={[typography.bodyMD, { color: theme.mutedText }]}>
+                Demo slots will appear here once availability is refreshed.
+              </Text>
+            )}
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <SectionHeader title="Booking Summary" subtitle="Review before confirming" />
+            {selectedSlot ? (
+              <>
+                <View style={styles.detailRow}>
+                  <Ionicons name="calendar-outline" size={16} color={theme.primary} />
+                  <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10 }]}>
+                    {new Date(selectedDate).toLocaleDateString()}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Ionicons name="time-outline" size={16} color={theme.secondary} />
+                  <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10 }]}>
+                    {selectedSlot.start_time.slice(0, 5)} - {selectedSlot.end_time.slice(0, 5)}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Ionicons name="cash-outline" size={16} color={theme.warning} />
+                  <Text style={[typography.bodyMD, { color: theme.text, marginLeft: 10 }]}>
+                    Rs. {coach.price_per_session}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <EmptyState
+                iconName="time-outline"
+                title="Choose a slot"
+                description="Pick an available time above to build your booking summary."
+                style={{ paddingHorizontal: 0, paddingVertical: 10 }}
+              />
+            )}
+          </View>
         </ScrollView>
 
-        <Text style={styles.sectionTitle}>Available Slots</Text>
-        {loading ? (
-          <ActivityIndicator color={theme.primary} style={styles.loader} />
-        ) : slots.length > 0 ? (
-          <View style={styles.slotsGrid}>
-            {slots.map((slot) => {
-              const isSelected = selectedSlot === slot.id;
-              return (
-                <TouchableOpacity
-                  key={slot.id}
-                  style={[styles.slotCard, isSelected && styles.slotCardActive]}
-                  onPress={() => setSelectedSlot(slot.id)}
-                >
-                  <Text style={[styles.slotTime, isSelected && styles.slotTextActive]}>
-                    {slot.start_time.substring(0, 5)}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : (
-          <Text style={styles.noSlots}>No available slots for this date.</Text>
-        )}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.bookBtn, (!selectedSlot || booking) && styles.bookBtnDisabled]}
-          onPress={handleBook}
-          disabled={!selectedSlot || booking}
-        >
-          {booking ? (
-            <ActivityIndicator color={isDark ? theme.background : "#FFFFFF"} />
-          ) : (
-            <Text style={styles.bookBtnText}>Confirm Booking</Text>
-          )}
-        </TouchableOpacity>
+        <View style={[styles.footer, { backgroundColor: theme.card, borderTopColor: theme.border }]}>
+          <PrimaryButton
+            title={booking ? 'Saving...' : 'Confirm Booking'}
+            onPress={() => void handleBook()}
+            loading={booking}
+            disabled={!selectedSlot}
+            iconName="checkmark-circle"
+          />
+        </View>
       </View>
-    </View>
+    </AppContainer>
   );
 }
 
-const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: theme.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    backgroundColor: theme.card,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: theme.text,
-  },
-  coachHeader: {
-    padding: 24,
-    backgroundColor: theme.card,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
-    marginBottom: 24,
-  },
-  coachName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: theme.text,
-  },
-  coachSport: {
-    fontSize: 15,
-    color: theme.mutedText,
-    marginTop: 4,
-    marginBottom: 12,
-  },
-  price: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: theme.primary,
-  },
-  priceSub: {
-    fontSize: 14,
-    color: theme.mutedText,
-    fontWeight: '500',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 16,
-    paddingHorizontal: 20,
-  },
-  datesRow: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-  },
-  dateCard: {
-    width: 64,
-    height: 80,
-    backgroundColor: theme.card,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+const styles = StyleSheet.create({
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
-    borderColor: theme.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dateCardActive: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 20,
   },
-  dayName: {
-    fontSize: 13,
-    color: theme.mutedText,
-    marginBottom: 4,
-    fontWeight: '600',
-  },
-  dayNum: {
-    fontSize: 18,
-    color: theme.text,
-    fontWeight: '800',
-  },
-  dateTextActive: {
-    color: isDark ? theme.background : '#FFFFFF',
-  },
-  loader: {
-    marginTop: 20,
-  },
-  slotsGrid: {
+  summaryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 16,
+    gap: 10,
+    marginTop: 14,
   },
-  slotCard: {
-    width: '30%',
-    margin: '1.6%',
-    backgroundColor: theme.card,
-    paddingVertical: 14,
-    borderRadius: 12,
+  summaryPill: {
+    flexDirection: 'row',
     alignItems: 'center',
+  },
+  sectionCard: {
     borderWidth: 1,
-    borderColor: theme.border,
+    borderRadius: 22,
+    padding: 18,
+    marginTop: 16,
   },
-  slotCardActive: {
-    backgroundColor: theme.softGreen,
-    borderColor: theme.primary,
+  dateCard: {
+    width: 72,
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginRight: 10,
   },
-  slotTime: {
-    fontSize: 16,
-    color: theme.text,
-    fontWeight: '600',
-  },
-  slotTextActive: {
-    color: theme.primary,
-  },
-  noSlots: {
-    fontSize: 15,
-    color: theme.mutedText,
-    paddingHorizontal: 20,
-    fontStyle: 'italic',
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
   },
   footer: {
-    padding: 20,
-    backgroundColor: theme.card,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 20,
     borderTopWidth: 1,
-    borderTopColor: theme.border,
-    paddingBottom: 40,
-  },
-  bookBtn: {
-    backgroundColor: theme.primary,
-    paddingVertical: 16,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  bookBtnDisabled: {
-    backgroundColor: theme.border,
-    opacity: 0.5,
-  },
-  bookBtnText: {
-    color: isDark ? theme.background : '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
   },
 });

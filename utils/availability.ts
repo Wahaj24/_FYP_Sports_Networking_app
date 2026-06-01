@@ -26,11 +26,11 @@ export const AVAILABILITY_DAYS = [
   "Sunday",
 ] as const;
 
-export const AVAILABILITY_PRESETS: Array<{
+export const AVAILABILITY_PRESETS: {
   key: "morning" | "evening" | "weekend";
   label: string;
   slots: AvailabilitySlot[];
-}> = [
+}[] = [
   {
     key: "morning",
     label: "Morning",
@@ -243,6 +243,36 @@ export function isAvailabilityColumnMissingError(error: unknown): boolean {
     (message.includes("schema cache") ||
       message.includes("could not find the") ||
       message.includes("column"))
+  );
+}
+
+export function isSchemaColumnMissingError(
+  error: unknown,
+  columnName: string
+): boolean {
+  if (!error || typeof error !== "object") return false;
+
+  const message =
+    "message" in error && typeof error.message === "string"
+      ? error.message.toLowerCase()
+      : "";
+
+  const code =
+    "code" in error && (typeof error.code === "string" || typeof error.code === "number")
+      ? String(error.code)
+      : "";
+
+  const normalized = columnName.toLowerCase();
+  return (
+    code === "PGRST204" ||
+    code === "42703" ||
+    message.includes(`could not find the '${normalized}' column`) ||
+    message.includes(`could not find the \"${normalized}\" column`) ||
+    message.includes(`could not find the '${normalized}' column of 'profiles'`) ||
+    message.includes(`could not find the \"${normalized}\" column of 'profiles'`) ||
+    message.includes(`column "${normalized}" does not exist`) ||
+    message.includes(`column '${normalized}' does not exist`) ||
+    (message.includes("schema cache") && message.includes(normalized))
   );
 }
 

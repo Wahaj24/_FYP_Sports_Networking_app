@@ -1,4 +1,6 @@
-import { signUpWithEmail, signInWithGoogle, signInWithFacebook } from "@/services/auth";
+import { signUpWithEmail, signInWithGoogle } from "@/services/auth";
+import { supabase } from "@/utils/supabase";
+import { ensureCurrentProfileRecord, getPostAuthRoute, type AuthProfileRecord } from "@/services/profiles";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -6,20 +8,23 @@ import { useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useTheme, Colors } from "@/constants/theme";
+import { CustomInput } from "@/components/ui/CustomInput";
+import PrimaryButton from "@/components/ui/PrimaryButton";
+import SecondaryButton from "@/components/ui/SecondaryButton";
+import { useToast } from "@/hooks/useToast";
 
 export default function Signup() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast } = useToast();
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -35,10 +40,8 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateForm = () => {
@@ -48,10 +51,13 @@ export default function Signup() {
       nextErrors.fullName = "Full name is required.";
     }
 
-    if (!username.trim()) {
+    const usernameTrimmed = username.trim();
+    if (!usernameTrimmed) {
       nextErrors.username = "Username is required.";
-    } else if (username.trim().length < 3) {
+    } else if (usernameTrimmed.length < 3) {
       nextErrors.username = "Username must be at least 3 characters.";
+    } else if (!/^[a-zA-Z0-9_.]+$/.test(usernameTrimmed)) {
+      nextErrors.username = "Username can only contain letters, numbers, underscores, and dots.";
     }
 
     if (!email.trim()) {
@@ -148,11 +154,32 @@ export default function Signup() {
 
     setIsSubmitting(true);
 
+    const cleanUsername = username.trim().toLowerCase();
+
+    // Prevent duplicate usernames check (case-insensitive)
+    const { data: existingUser, error: checkError } = await supabase
+      .from("profiles")
+      .select("id")
+      .ilike("username", cleanUsername)
+      .maybeSingle();
+
+    if (checkError) {
+      if (__DEV__) {
+        console.error("[Signup] Error checking username uniqueness:", checkError);
+      }
+    }
+
+    if (existingUser) {
+      setIsSubmitting(false);
+      setErrors(prev => ({ ...prev, username: "This username is already taken." }));
+      return;
+    }
+
     const { error } = await signUpWithEmail({
       email: email.trim(),
       password,
       fullName: fullName.trim(),
-      username: username.trim(),
+      username: cleanUsername,
       phone: phone.trim(),
       city: city.trim(),
       favoriteSport: sport.trim(),
@@ -192,6 +219,45 @@ export default function Signup() {
     }
   };
 
+  const handleGoogleSignup = async () => {
+    if (isSubmitting || isGoogleSubmitting) {
+      return;
+    }
+
+    setIsGoogleSubmitting(true);
+    const { error, friendlyMessage } = await signInWithGoogle();
+
+    if (error) {
+      if (__DEV__) {
+        console.error("[Signup] Google auth error:", error);
+      }
+      setIsGoogleSubmitting(false);
+      showToast({
+        type: "error",
+        message: friendlyMessage || "Unable to sign in with Google",
+      });
+      return;
+    }
+
+    const { data: profile, error: profileError } =
+      await ensureCurrentProfileRecord<AuthProfileRecord>();
+
+    setIsGoogleSubmitting(false);
+
+    if (profileError) {
+      if (__DEV__) {
+        console.error("[Signup] Google profile ensure error:", profileError);
+      }
+      showToast({
+        type: "error",
+        message: "Unable to sign in with Google",
+      });
+      return;
+    }
+
+    router.replace(getPostAuthRoute(profile));
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -207,11 +273,9 @@ export default function Signup() {
             <Ionicons name="trophy-outline" size={34} color={theme.primary} />
           </View>
 
-          <Text style={styles.appTitle}>
-            Sports Matchmaking{"\n"}& Networking Platform
-          </Text>
+          <Text style={styles.appTitle}>PlayPal</Text>
 
-          <Text style={styles.appSubtitle}>Create your player profile</Text>
+          <Text style={styles.appSubtitle}>Your Ultimate Sports Hub</Text>
         </View>
 
         <View style={styles.card}>
@@ -220,69 +284,57 @@ export default function Signup() {
             Join players, build your network, and find your next game.
           </Text>
 
-          <View style={styles.inputWrapper}>
-            <Ionicons name="person-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Full Name"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              value={fullName}
-              onChangeText={(value) => {
-                setFullName(value);
-                clearError("fullName");
-              }}
-            />
-          </View>
-          {errors.fullName ? <Text style={styles.errorText}>{errors.fullName}</Text> : null}
+          <CustomInput
+            placeholder="Full Name"
+            leftIcon="person-outline"
+            value={fullName}
+            error={errors.fullName}
+            onChangeText={(value) => {
+              setFullName(value);
+              clearError("fullName");
+            }}
+          />
 
-          <View style={styles.inputWrapper}>
-            <Ionicons name="at-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Username"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              autoCapitalize="none"
-              value={username}
-              onChangeText={(value) => {
-                setUsername(value);
-                clearError("username");
-              }}
-            />
-          </View>
-          {errors.username ? <Text style={styles.errorText}>{errors.username}</Text> : null}
+          <CustomInput
+            placeholder="Username"
+            leftIcon="at-outline"
+            autoCapitalize="none"
+            value={username}
+            error={errors.username}
+            onChangeText={(value) => {
+              setUsername(value);
+              clearError("username");
+            }}
+          />
 
-          <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Email"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                clearError("email");
-              }}
-            />
-          </View>
-          {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
+          <CustomInput
+            placeholder="Email"
+            leftIcon="mail-outline"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="emailAddress"
+            value={email}
+            error={errors.email}
+            onChangeText={(value) => {
+              setEmail(value);
+              clearError("email");
+            }}
+          />
 
-          <View style={styles.inputWrapper}>
-            <Ionicons name="call-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Phone Number"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={(value) => {
-                setPhone(value);
-                clearError("phone");
-              }}
-            />
-          </View>
-          {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
+          <CustomInput
+            placeholder="Phone Number"
+            leftIcon="call-outline"
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+            value={phone}
+            error={errors.phone}
+            onChangeText={(value) => {
+              setPhone(value);
+              clearError("phone");
+            }}
+          />
 
           <Text style={styles.fieldLabel}>Favorite Sport</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
@@ -331,77 +383,55 @@ export default function Signup() {
 
           <View style={styles.row}>
             <View style={styles.halfInputContainer}>
-              <View style={styles.inputWrapper}>
-                <Ionicons name="location-outline" size={18} color={theme.placeholder} />
-                <TextInput
-                  placeholder="City"
-                  style={styles.input}
-                  placeholderTextColor={theme.placeholder}
-                  value={city}
-                  onChangeText={(value) => {
-                    setCity(value);
-                    clearError("city");
-                  }}
-                />
-              </View>
-              {errors.city ? <Text style={styles.errorText}>{errors.city}</Text> : null}
+              <CustomInput
+                placeholder="City"
+                leftIcon="location-outline"
+                value={city}
+                error={errors.city}
+                onChangeText={(value) => {
+                  setCity(value);
+                  clearError("city");
+                }}
+              />
             </View>
           </View>
           
-          <TouchableOpacity style={styles.locationBtn} onPress={handleGetLocation} disabled={isLocating}>
-            <Ionicons name="navigate-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.locationBtnText}>
-              {isLocating ? "Locating..." : latitude ? "Location Saved!" : "Use Current Location"}
-            </Text>
-          </TouchableOpacity>
+          <PrimaryButton
+            title={isLocating ? "Locating..." : latitude ? "Location Saved!" : "Use Current Location"}
+            icon="navigate-outline"
+            useGradient={false}
+            style={{ backgroundColor: isDark ? "#2563EB" : "#3B82F6", marginBottom: 10 } as any}
+            onPress={handleGetLocation}
+            disabled={isLocating}
+          />
 
-          <View style={[styles.inputWrapper, { marginTop: 15 }]}>
-            <Ionicons name="lock-closed-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Password"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              secureTextEntry={!showPassword}
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                clearError("password");
-              }}
-            />
-            <TouchableOpacity onPress={() => setShowPassword((prev) => !prev)}>
-              <Ionicons
-                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                size={18}
-                color={theme.placeholder}
-              />
-            </TouchableOpacity>
-          </View>
-          {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
+          <CustomInput
+            placeholder="Password"
+            leftIcon="lock-closed-outline"
+            secureTextEntry
+            autoComplete="password-new"
+            textContentType="newPassword"
+            value={password}
+            error={errors.password}
+            onChangeText={(value) => {
+              setPassword(value);
+              clearError("password");
+            }}
+          />
 
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={theme.placeholder} />
-            <TextInput
-              placeholder="Confirm Password"
-              style={styles.input}
-              placeholderTextColor={theme.placeholder}
-              secureTextEntry={!showConfirmPassword}
-              value={confirmPassword}
-              onChangeText={(value) => {
-                setConfirmPassword(value);
-                clearError("confirmPassword");
-              }}
-            />
-            <TouchableOpacity onPress={() => setShowConfirmPassword((prev) => !prev)}>
-              <Ionicons
-                name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
-                size={18}
-                color={theme.placeholder}
-              />
-            </TouchableOpacity>
-          </View>
-          {errors.confirmPassword ? (
-            <Text style={styles.errorText}>{errors.confirmPassword}</Text>
-          ) : null}
+          <CustomInput
+            placeholder="Confirm Password"
+            leftIcon="lock-closed-outline"
+            secureTextEntry
+            autoComplete="password-new"
+            textContentType="newPassword"
+            value={confirmPassword}
+            error={errors.confirmPassword}
+            onChangeText={(value) => {
+              setConfirmPassword(value);
+              clearError("confirmPassword");
+            }}
+          />
 
           <TouchableOpacity
             style={styles.termsRow}
@@ -427,16 +457,13 @@ export default function Signup() {
           </TouchableOpacity>
           {errors.acceptTerms ? <Text style={styles.errorText}>{errors.acceptTerms}</Text> : null}
 
-          <TouchableOpacity
-            style={[styles.primaryBtn, isSubmitting && styles.disabledBtn]}
+          <PrimaryButton
+            title={isSubmitting ? "Creating Account..." : "Create Account"}
             onPress={handleSignup}
-            activeOpacity={0.9}
+            loading={isSubmitting}
             disabled={isSubmitting}
-          >
-            <Text style={styles.primaryBtnText}>
-              {isSubmitting ? "Creating Account..." : "Create Account"}
-            </Text>
-          </TouchableOpacity>
+            style={{ marginTop: 6 }}
+          />
 
           <View style={styles.dividerRow}>
             <View style={styles.divider} />
@@ -445,37 +472,16 @@ export default function Signup() {
           </View>
 
           <View style={styles.socialRow}>
-            <TouchableOpacity
-              style={styles.socialBtn}
-              onPress={async () => {
-                const { error } = await signInWithGoogle();
-                if (error) {
-                  if (__DEV__) {
-                    console.error("Google signup error:", error);
-                  }
-                  Alert.alert("Sign up failed", "Google sign up is currently unavailable. Please sign up using the form.");
-                }
-              }}
-            >
-              <Ionicons name="logo-google" size={20} color="#EA4335" />
-              <Text style={styles.socialText}>Google</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.socialBtn}
-              onPress={async () => {
-                const { error } = await signInWithFacebook();
-                if (error) {
-                  if (__DEV__) {
-                    console.error("Facebook signup error:", error);
-                  }
-                  Alert.alert("Sign up failed", "Facebook sign up is currently unavailable. Please sign up using the form.");
-                }
-              }}
-            >
-              <Ionicons name="logo-facebook" size={20} color="#1877F2" />
-              <Text style={styles.socialText}>Facebook</Text>
-            </TouchableOpacity>
+            <SecondaryButton
+              title={isGoogleSubmitting ? "Connecting..." : "Google"}
+              icon="logo-google"
+              iconColor="#EA4335"
+              variant="outline"
+              style={{ width: "100%" }}
+              textStyle={{ marginLeft: 8 }}
+              onPress={handleGoogleSignup}
+              disabled={isGoogleSubmitting || isSubmitting}
+            />
           </View>
 
           <Text style={styles.footerText}>
@@ -519,15 +525,18 @@ const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.cr
 
   appTitle: {
     color: isDark ? theme.text : "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "700",
+    fontSize: 32,
+    fontWeight: "800",
     textAlign: "center",
+    letterSpacing: -0.5,
   },
 
   appSubtitle: {
-    color: isDark ? theme.mutedText : "#DCFCE7",
+    color: isDark ? theme.mutedText : "#D1FAE5",
     marginTop: 6,
     fontSize: 14,
+    fontWeight: "500",
+    textAlign: "center",
   },
 
   card: {

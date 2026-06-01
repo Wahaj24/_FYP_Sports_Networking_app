@@ -44,7 +44,7 @@ export interface VenueSlot {
   date: string;
   start_time: string;
   end_time: string;
-  status: 'available' | 'booked' | 'blocked';
+  status: 'available' | 'booked' | 'blocked' | 'cancelled';
   created_by?: string | null;
   created_at: string;
 }
@@ -67,18 +67,144 @@ export interface VenueBooking {
   slot?: VenueSlot;
 }
 
+type VenueBookingRpcResult = {
+  success: boolean;
+  booking_id?: string;
+  total_price?: number;
+  error?: string;
+  message?: string;
+};
+
+type VenueBookingActionResult = {
+  success: boolean;
+  total_price?: number;
+  error?: string;
+  errorCode?: string;
+};
+
+export function normalizeVenueRow(row: any): Venue {
+  const venueImages = Array.isArray(row.venue_images)
+    ? row.venue_images
+        .filter((img: any) => img?.image_url)
+        .sort((a: any, b: any) => {
+          if (a.is_cover && !b.is_cover) return -1;
+          if (!a.is_cover && b.is_cover) return 1;
+          const orderA = Number(a.display_order ?? 0);
+          const orderB = Number(b.display_order ?? 0);
+          if (orderA !== orderB) return orderA - orderB;
+          return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        })
+        .map((img: any) => img.image_url)
+    : [];
+
+  const legacyPhotos = Array.isArray(row.photos)
+    ? row.photos.filter(Boolean)
+    : row.image_url
+    ? [row.image_url]
+    : [];
+
+  return {
+    ...row,
+    photos: venueImages.length > 0 ? venueImages : legacyPhotos,
+  };
+}
+
+function isMissingVenueImagesTableError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code ?? '').toUpperCase();
+  const message = String(error.message ?? '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    message.includes("could not find the table 'public.venue_images'") ||
+    message.includes('venue_images') && message.includes('schema cache')
+  );
+}
+
+async function fetchVenueImagesForVenueIds(venueIds: string[]): Promise<Record<string, any[]>> {
+  if (!venueIds?.length) {
+    return {};
+  }
+
+  const { data, error } = await supabase
+    .from('venue_images')
+    .select('*')
+    .in('venue_id', venueIds);
+
+  if (error) {
+    if (isMissingVenueImagesTableError(error)) {
+      return {};
+    }
+
+    console.error('Error fetching venue images:', error);
+    return {};
+  }
+
+  return (data || []).reduce((grouped: Record<string, any[]>, image: any) => {
+    const venueId = String(image.venue_id ?? '');
+    if (!venueId) return grouped;
+    if (!grouped[venueId]) grouped[venueId] = [];
+    grouped[venueId].push(image);
+    return grouped;
+  }, {});
+}
+
+export async function attachVenueImagesToVenueRows(rows: any[]): Promise<Venue[]> {
+  if (!rows?.length) {
+    return [];
+  }
+
+  const venueIds = rows
+    .map((row: any) => row?.id)
+    .filter((id: any): id is string => typeof id === 'string');
+
+  const imagesByVenueId = await fetchVenueImagesForVenueIds(venueIds);
+
+  return rows.map((row: any) =>
+    normalizeVenueRow({
+      ...row,
+      venue_images: imagesByVenueId[row.id] || [],
+    })
+  );
+}
+
+export async function enrichBookingVenuesWithImages(bookings: any[]): Promise<VenueBooking[]> {
+  if (!bookings?.length) {
+    return [];
+  }
+
+  const venueIds = bookings
+    .map((booking: any) => booking?.venue?.id)
+    .filter((id: any): id is string => typeof id === 'string');
+
+  const imagesByVenueId = await fetchVenueImagesForVenueIds(venueIds);
+
+  return bookings.map((booking: any) => {
+    if (!booking?.venue) {
+      return booking;
+    }
+
+    return {
+      ...booking,
+      venue: normalizeVenueRow({
+        ...booking.venue,
+        venue_images: imagesByVenueId[booking.venue.id] || [],
+      }),
+    };
+  });
+}
 
 // Get all venues
 export async function getVenues(): Promise<Venue[]> {
   const apiResponse = await apiRequest<Venue[]>("/api/venues", { method: "GET" });
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
   const { data, error } = await supabase
     .from('venues')
     .select('*')
+    .is('deleted_at', null)
     .order('rating', { ascending: false });
 
   if (error) {
@@ -86,7 +212,7 @@ export async function getVenues(): Promise<Venue[]> {
     throw error;
   }
 
-  return data || [];
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 // Get venue by ID
@@ -99,21 +225,31 @@ export async function getVenueById(id: string): Promise<Venue | null> {
     if (apiResponse.error) {
       return null;
     }
-    return apiResponse.data || null;
+    if (!apiResponse.data) {
+      return null;
+    }
+    const [venue] = await attachVenueImagesToVenueRows([apiResponse.data]);
+    return venue ?? null;
   }
 
   const { data, error } = await supabase
     .from('venues')
     .select('*')
     .eq('id', id)
-    .single();
+    .is('deleted_at', null)
+    .maybeSingle();
 
   if (error) {
     console.error('Error fetching venue:', error);
     return null;
   }
 
-  return data;
+  if (!data) {
+    return null;
+  }
+
+  const [venue] = await attachVenueImagesToVenueRows([data]);
+  return venue ?? null;
 }
 
 // Search venues by sport
@@ -124,12 +260,13 @@ export async function searchVenuesBySport(sport: string): Promise<Venue[]> {
   );
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
   const { data, error } = await supabase
     .from('venues')
     .select('*')
+    .is('deleted_at', null)
     .contains('sports', [sport])
     .order('rating', { ascending: false });
 
@@ -138,7 +275,7 @@ export async function searchVenuesBySport(sport: string): Promise<Venue[]> {
     throw error;
   }
 
-  return data || [];
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 // Search venues by city
@@ -149,12 +286,13 @@ export async function searchVenuesByCity(city: string): Promise<Venue[]> {
   );
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
   const { data, error } = await supabase
     .from('venues')
     .select('*')
+    .is('deleted_at', null)
     .eq('city', city)
     .order('rating', { ascending: false });
 
@@ -163,7 +301,7 @@ export async function searchVenuesByCity(city: string): Promise<Venue[]> {
     throw error;
   }
 
-  return data || [];
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 // Search venues with multiple filters
@@ -181,10 +319,10 @@ export async function searchVenues(filters: VenueSearchFilters): Promise<Venue[]
   );
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
-  let query = supabase.from('venues').select('*');
+  let query = supabase.from('venues').select('*').is('deleted_at', null);
 
   if (filters.sport) {
     query = query.contains('sports', [filters.sport]);
@@ -205,7 +343,7 @@ export async function searchVenues(filters: VenueSearchFilters): Promise<Venue[]
     throw error;
   }
 
-  return data || [];
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 /** Cancel a booking. Works for both the booking owner and the venue vendor. */
@@ -247,7 +385,7 @@ export async function getVenuesNearLocation(
   );
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
   const { data, error } = await supabase
@@ -295,12 +433,13 @@ export async function getPopularVenues(limit: number = 10): Promise<Venue[]> {
   );
   if (apiResponse) {
     if (apiResponse.error) throw apiResponse.error;
-    return apiResponse.data || [];
+    return attachVenueImagesToVenueRows(apiResponse.data || []);
   }
 
   const { data, error } = await supabase
     .from('venues')
     .select('*')
+    .is('deleted_at', null)
     .order('rating', { ascending: false })
     .limit(limit);
 
@@ -309,7 +448,7 @@ export async function getPopularVenues(limit: number = 10): Promise<Venue[]> {
     throw error;
   }
 
-  return data || [];
+  return attachVenueImagesToVenueRows(data || []);
 }
 
 // Get all unique sports available at venues
@@ -359,34 +498,66 @@ export async function createVenueBooking(input: VenueBookingInput) {
     return { data: null, error: authError ?? new Error('You must be logged in') };
   }
 
-  const { data: existing, error: checkError } = await supabase
-    .from('venue_bookings')
-    .select('id')
+  const startsAt = new Date(input.startsAt);
+  if (Number.isNaN(startsAt.getTime())) {
+    return { data: null, error: new Error('Invalid booking start time') };
+  }
+
+  const date = startsAt.toISOString().slice(0, 10);
+  const time = startsAt.toTimeString().slice(0, 8);
+
+  const { data: slot, error: slotError } = await supabase
+    .from('venue_slots')
+    .select('*')
     .eq('venue_id', input.venueId)
-    .eq('starts_at', input.startsAt)
-    .in('status', ['pending', 'confirmed'])
+    .eq('date', date)
+    .eq('start_time', time)
     .maybeSingle();
 
-  if (checkError) {
-    return { data: null, error: checkError };
+  if (slotError) {
+    return { data: null, error: slotError };
   }
 
-  if (existing) {
-    return { data: null, error: new Error('This venue is already booked at that time') };
+  let resolvedSlot = slot;
+  if (!resolvedSlot) {
+    const { error: ensureError } = await supabase.rpc('ensure_venue_slots_for_date', {
+      p_venue_id: input.venueId,
+      p_date: date,
+    });
+
+    if (ensureError) {
+      return { data: null, error: ensureError };
+    }
+
+    const { data: createdSlot, error: createdSlotError } = await supabase
+      .from('venue_slots')
+      .select('*')
+      .eq('venue_id', input.venueId)
+      .eq('date', date)
+      .eq('start_time', time)
+      .maybeSingle();
+
+    if (createdSlotError) {
+      return { data: null, error: createdSlotError };
+    }
+
+    if (!createdSlot) {
+      return { data: null, error: new Error('Slot not found for booking') };
+    }
+
+    resolvedSlot = createdSlot;
   }
 
-  return supabase
-    .from('venue_bookings')
-    .insert({
-      venue_id: input.venueId,
-      user_id: user.id,
-      match_id: input.matchId ?? null,
-      starts_at: input.startsAt,
-      duration_minutes: input.durationMinutes,
-      status: 'confirmed',
-    })
-    .select('id, status')
-    .single();
+  const bookingResult = await runVenueBookingRpc(resolvedSlot.id, user.id);
+
+  if (!bookingResult.success) {
+    return {
+      data: null,
+      error: createVenueBookingError(bookingResult.error, bookingResult.errorCode),
+    };
+  }
+
+  return { data: bookingResult, error: null };
 }
 
 export async function getMyVenueBookings() {
@@ -426,7 +597,7 @@ export async function getMyBookings(): Promise<VenueBooking[]> {
     return [];
   }
 
-  return (data || []) as unknown as VenueBooking[];
+  return enrichBookingVenuesWithImages(data || []);
 }
 
 let bookingsSubscriptionCounter = 0;
@@ -536,17 +707,73 @@ export function subscribeToVenueSlots(
   };
 }
 
-export async function bookSlot(slotId: string): Promise<{ success: boolean; total_price?: number; error?: string }> {
-  const { data, error } = await supabase.rpc('book_venue_slot', {
-    p_slot_id: slotId,
+export async function bookSlot(slotId: string): Promise<VenueBookingActionResult> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      success: false,
+      error: authError?.message ?? 'You must be logged in to book this slot.',
+      errorCode: 'not_authenticated',
+    };
+  }
+
+  return runVenueBookingRpc(slotId, user.id);
+}
+
+function createVenueBookingError(message?: string, code?: string) {
+  const error = new Error(message || 'Unable to book this slot. Please try again.');
+  (error as Error & { code?: string }).code = code;
+  return error;
+}
+
+async function runVenueBookingRpc(slotId: string, userId: string): Promise<VenueBookingActionResult> {
+  const { data, error } = await supabase.rpc('book_venue_slot_atomic', {
+    slot_id_input: slotId,
+    user_id_input: userId,
   });
 
   if (error) {
-    console.error('bookSlot error:', error);
-    return { success: false, error: error.message };
+    const errorCode = String((error as any)?.code ?? '');
+    const errorMessage = String(error.message ?? '');
+    const isMissingRpc =
+      errorCode === 'PGRST202' ||
+      errorMessage.toLowerCase().includes('book_venue_slot_atomic');
+
+    if (__DEV__ && isMissingRpc) {
+      console.error(
+        '[venues] Missing RPC public.book_venue_slot_atomic(slot_id_input uuid, user_id_input uuid). ' +
+        'Check that the migration is applied in the public schema and Supabase schema cache is refreshed.',
+        error
+      );
+    } else {
+      console.error('book_venue_slot_atomic RPC error:', error);
+    }
+
+    return {
+      success: false,
+      error: 'Unable to book this slot. Please try again.',
+      errorCode: isMissingRpc ? 'rpc_missing' : errorCode || 'rpc_error',
+    };
   }
 
-  return data as any;
+  const result = (data ?? {}) as VenueBookingRpcResult;
+
+  if (!result.success) {
+    return {
+      success: false,
+      error: 'Unable to book this slot. Please try again.',
+      errorCode: result.error || 'booking_failed',
+    };
+  }
+
+  return {
+    success: true,
+    total_price: result.total_price,
+  };
 }
 
 export async function getAllVenueCities(): Promise<string[]> {

@@ -9,6 +9,12 @@ export type ReportReason =
   | "No-show / misconduct"
   | "Other";
 
+export type BlockRelation = {
+  isBlocked: boolean;
+  blockedByMe: boolean;
+  blockedMe: boolean;
+};
+
 // ============================================================================
 // Blocking
 // ============================================================================
@@ -50,19 +56,56 @@ export async function unblockUser(blockedUserId: string) {
  * Checks if a blocked relationship exists between current user and target user
  * (either current user blocked target, or target blocked current user).
  */
-export async function isUserBlocked(targetUserId: string) {
+export async function getBlockRelation(targetUserId: string) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return { data: false, error: authError ?? new Error("Not logged in") };
+  if (authError || !user) {
+    return {
+      data: null,
+      error: authError ?? new Error("Not logged in"),
+    };
+  }
 
-  if (user.id === targetUserId) return { data: false, error: null };
+  if (user.id === targetUserId) {
+    return {
+      data: {
+        isBlocked: false,
+        blockedByMe: false,
+        blockedMe: false,
+      } satisfies BlockRelation,
+      error: null,
+    };
+  }
 
   const { data, error } = await supabase
     .from("blocked_users")
-    .select("id")
-    .or(`and(blocker_id.eq.${user.id},blocked_id.eq.${targetUserId}),and(blocker_id.eq.${targetUserId},blocked_id.eq.${user.id})`)
-    .limit(1);
+    .select("blocker_id, blocked_id")
+    .or(`and(blocker_id.eq.${user.id},blocked_id.eq.${targetUserId}),and(blocker_id.eq.${targetUserId},blocked_id.eq.${user.id})`);
 
-  return { data: (data && data.length > 0), error };
+  if (error) {
+    return { data: null, error };
+  }
+
+  const rows = (data as { blocker_id: string; blocked_id: string }[] | null) ?? [];
+  const blockedByMe = rows.some(
+    (row) => row.blocker_id === user.id && row.blocked_id === targetUserId
+  );
+  const blockedMe = rows.some(
+    (row) => row.blocker_id === targetUserId && row.blocked_id === user.id
+  );
+
+  return {
+    data: {
+      isBlocked: blockedByMe || blockedMe,
+      blockedByMe,
+      blockedMe,
+    } satisfies BlockRelation,
+    error: null,
+  };
+}
+
+export async function isUserBlocked(targetUserId: string) {
+  const result = await getBlockRelation(targetUserId);
+  return { data: result.data?.isBlocked ?? false, error: result.error };
 }
 
 /**

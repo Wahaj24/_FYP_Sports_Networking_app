@@ -1,67 +1,42 @@
+import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/constants/theme";
-import { supabase } from "@/utils/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect } from "react";
+import { ActivityIndicator, View, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
-  const [role, setRole] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { isReady, session, profile } = useAuth();
 
   useEffect(() => {
-    const checkRole = async () => {
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+    if (!isReady) {
+      return;
+    }
 
-        if (!session) {
-          router.replace("/");
-          return;
-        }
+    if (!session?.user) {
+      router.replace("/");
+      return;
+    }
 
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('favorite_sport, city, role')
-          .eq('id', session.user.id)
-          .single();
+    if (!profile) {
+      router.replace("/profile-setup");
+      return;
+    }
+  }, [isReady, profile, router, session]);
 
-        if (!profile) {
-          setLoading(false);
-          return;
-        }
-
-        setRole(profile.role);
-
-        // Only redirect to onboarding for regular users (not vendors)
-        // Vendors do not need to fill in player fields like favorite_sport or skill_level
-        if (profile.role !== 'vendor' && (!profile.favorite_sport || !profile.city)) {
-          router.replace("/onboarding" as any);
-        }
-      } catch (error) {
-        console.error("Error in TabLayout session check:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkRole();
-  }, [router]);
-
-  if (loading) {
+  if (!isReady || !session?.user || !profile) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }}>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.background }}>
         <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }
 
-  const isVendor = role === 'vendor';
+  const isVendor = profile.role === "vendor";
 
   return (
     <Tabs
@@ -69,18 +44,29 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.mutedText,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
+          marginTop: -2,
+        },
         tabBarStyle: {
-          backgroundColor: theme.card,
-          borderTopColor: theme.border,
-          borderTopWidth: 1,
-          height: 60 + insets.bottom,
-          paddingBottom: 5 + insets.bottom,
-          paddingTop: 5,
-          elevation: 8,
-          shadowColor: theme.shadow,
-          shadowOpacity: isDark ? 0.3 : 0.05,
-          shadowRadius: 10,
-          shadowOffset: { width: 0, height: -2 },
+          position: "absolute",
+          bottom: Platform.OS === "ios" ? Math.max(insets.bottom, 12) : 16,
+          left: 16,
+          right: 16,
+          backgroundColor: isDark ? "rgba(30, 41, 59, 0.95)" : "rgba(255, 255, 255, 0.95)",
+          borderTopColor: "transparent",
+          borderColor: theme.border,
+          borderWidth: 1,
+          borderRadius: 24,
+          height: 64,
+          paddingBottom: Platform.OS === "ios" ? 4 : 8,
+          paddingTop: 8,
+          elevation: 10,
+          shadowColor: "#000000",
+          shadowOpacity: isDark ? 0.3 : 0.08,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
         },
       }}
     >
@@ -139,4 +125,3 @@ export default function TabLayout() {
     </Tabs>
   );
 }
-

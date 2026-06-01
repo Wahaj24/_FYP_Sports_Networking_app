@@ -1,9 +1,10 @@
-import { updateVenue, type VenueInput } from '@/services/vendorService';
+import { updateVenue, deleteVenue, type VenueInput } from '@/services/vendorService';
 import type { Venue } from '@/services/venues';
+import VenueImageManager from '@/components/VenueImageManager';
 import { supabase } from '@/utils/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -73,6 +74,7 @@ export default function EditVenue() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showSurfaces, setShowSurfaces] = useState(false);
   const insets = useSafeAreaInsets();
 
@@ -167,6 +169,37 @@ export default function EditVenue() {
     ]);
   };
 
+  const handleDeleteVenue = () => {
+    if (!venueId) return;
+    Alert.alert(
+      'Delete this venue?',
+      'This will remove the venue from users and cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Venue',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            const { success, error } = await deleteVenue(venueId);
+            setDeleting(false);
+            if (!success) {
+              Alert.alert('Error', error ?? 'Could not delete venue. Please try again.');
+              return;
+            }
+            // Navigate back to vendor dashboard/venue list
+            router.back();
+          },
+        },
+      ]
+    );
+  };
+
+  // Refresh venue data whenever images change (so photos column stays in sync)
+  const handleImagesUpdate = useCallback(() => {
+    // Images are managed independently; no field reload needed here
+  }, []);
+
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }}>
@@ -206,6 +239,9 @@ export default function EditVenue() {
 
         <Text style={styles.fieldLabel}>Contact Phone</Text>
         <TextInput style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholderTextColor={theme.placeholder} />
+
+        {/* ── Venue Image Manager ── */}
+        {venueId ? <VenueImageManager venueId={venueId} onUpdate={handleImagesUpdate} /> : null}
 
         <Text style={styles.sectionTitle}>Sports Supported *</Text>
         <View style={styles.chipGrid}>
@@ -265,6 +301,7 @@ export default function EditVenue() {
         <HourPicker label="Opening Time *" value={openTime} onChange={setOpenTime} />
         <HourPicker label="Closing Time *" value={closeTime} onChange={setCloseTime} />
 
+        {/* ── Save Button ── */}
         <TouchableOpacity
           style={[styles.saveBtn, saving && { opacity: 0.7 }]}
           onPress={onSave}
@@ -279,6 +316,29 @@ export default function EditVenue() {
             </>
           )}
         </TouchableOpacity>
+
+        {/* ── Danger Zone: Delete Venue ── */}
+        <View style={styles.dangerZone}>
+          <Text style={styles.dangerZoneTitle}>Danger Zone</Text>
+          <Text style={styles.dangerZoneDesc}>
+            Deleting this venue will remove it from users immediately. Existing bookings will not be affected.
+          </Text>
+          <TouchableOpacity
+            style={[styles.deleteVenueBtn, deleting && { opacity: 0.6 }]}
+            onPress={handleDeleteVenue}
+            disabled={deleting}
+          >
+            {deleting ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.deleteVenueBtnText}>Delete This Venue</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+
         <View style={{ height: 60 + insets.bottom }} />
       </ScrollView>
     </KeyboardAvoidingView>
@@ -377,4 +437,42 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     marginTop: 24,
   },
   saveBtnText: { color: isDark ? theme.background : '#FFFFFF', fontSize: 16, fontWeight: '800' },
+
+  // Danger zone
+  dangerZone: {
+    marginTop: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: theme.danger,
+    padding: 16,
+    backgroundColor: isDark ? 'rgba(239,68,68,0.07)' : 'rgba(239,68,68,0.04)',
+  },
+  dangerZoneTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: theme.danger,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  dangerZoneDesc: {
+    fontSize: 12,
+    color: theme.mutedText,
+    marginBottom: 14,
+    lineHeight: 18,
+  },
+  deleteVenueBtn: {
+    backgroundColor: theme.danger,
+    borderRadius: 12,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  deleteVenueBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
 });

@@ -13,10 +13,11 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator, Alert, FlatList, RefreshControl, ScrollView,
+  ActivityIndicator, FlatList, RefreshControl, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { useTheme, Colors } from "@/constants/theme";
+import { useToast } from "@/hooks/useToast";
 
 const sports = [
   { name: "All", icon: "apps" }, { name: "Football", icon: "soccer" },
@@ -33,6 +34,7 @@ export default function FindPlayersScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
+  const { showToast, showErrorToast } = useToast();
   const { match_id } = useLocalSearchParams<{ match_id?: string }>();
   const matchId = Array.isArray(match_id) ? match_id[0] : match_id;
 
@@ -133,12 +135,9 @@ export default function FindPlayersScreen() {
     try {
       await sendPlayerInvite(playerId, matchId);
       setInvitedPlayerIds((prev) => new Set(prev).add(playerId));
-      Alert.alert("Invited!", "Invitation sent to player.");
+      showToast({ type: "success", message: "Invitation sent to player." });
     } catch (err) {
-      Alert.alert(
-        "Invite Failed",
-        err instanceof Error ? err.message : "Could not send invite"
-      );
+      showErrorToast(err, "Could not send invite");
     } finally { setInvitingPlayerId(null); }
   };
 

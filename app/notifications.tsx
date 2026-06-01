@@ -25,6 +25,7 @@ import {
   View,
 } from "react-native";
 import { useTheme } from "@/constants/theme";
+import { NotificationSkeleton } from "@/components/ui/LoadingState";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,7 @@ type RequestItem = {
   user_id: string;
   status: string;
   created_at: string;
+  updated_at?: string | null;
   type: "join_request" | "invite";
   match_sport?: string;
   match_location?: string;
@@ -73,6 +75,7 @@ export default function NotificationsScreen() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const unsubRef = useRef<(() => void) | null>(null);
+  const requestsChannelRef = useRef<any>(null);
 
   // ─── Load Activity Notifications ────────────────────────────────────
   const loadActivity = useCallback(async () => {
@@ -107,10 +110,12 @@ export default function NotificationsScreen() {
           .in("match_id", matchIds)
           .order("created_at", { ascending: false })
           .limit(30);
+
         if (reqs) {
           hostRequests = reqs.map((r) => ({
             ...r,
             user_id: r.requester_id,
+            updated_at: null,
             type: "join_request",
           }));
         }
@@ -147,13 +152,13 @@ export default function NotificationsScreen() {
         });
       }
 
-      const allRequests = [...hostRequests, ...playerInvites].sort((a, b) => {
-        const aPending = a.status === "pending" || a.status === "invited";
-        const bPending = b.status === "pending" || b.status === "invited";
-        if (aPending && !bPending) return -1;
-        if (!aPending && bPending) return 1;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      });
+        const allRequests = [...hostRequests, ...playerInvites].sort((a, b) => {
+          const aPending = a.status === "pending" || a.status === "invited";
+          const bPending = b.status === "pending" || b.status === "invited";
+          if (aPending && !bPending) return -1;
+          if (!aPending && bPending) return 1;
+          return new Date(b.updated_at || b.created_at).getTime() - new Date(a.updated_at || a.created_at).getTime();
+        });
 
       // Fetch profiles
       const userIds = [...new Set(allRequests.map((r) => r.user_id))];
@@ -174,6 +179,7 @@ export default function NotificationsScreen() {
             user_id: r.user_id,
             status: r.status,
             created_at: r.created_at,
+            updated_at: r.updated_at,
             type: r.type,
             match_sport: r.match_sport || matchObj?.sport,
             match_location: r.match_location || matchObj?.location,
@@ -197,7 +203,9 @@ export default function NotificationsScreen() {
         setRequests([]);
       }
     } catch (err) {
-      console.error("Failed to load requests:", err);
+      if (__DEV__) {
+        console.error("Failed to load requests:", err);
+      }
     } finally {
       setLoadingRequests(false);
     }
@@ -223,6 +231,56 @@ export default function NotificationsScreen() {
       unsubRef.current?.();
     };
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`requests-sync:${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "match_requests",
+        },
+        () => {
+          loadRequests();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "match_invites",
+        },
+        () => {
+          loadRequests();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "matches",
+        },
+        () => {
+          loadRequests();
+        }
+      )
+      .subscribe();
+
+    requestsChannelRef.current = channel;
+
+    return () => {
+      if (requestsChannelRef.current) {
+        supabase.removeChannel(requestsChannelRef.current);
+        requestsChannelRef.current = null;
+      }
+    };
+  }, [userId, loadRequests]);
 
   // ─── Actions ────────────────────────────────────────────────────────
   const onNotificationPress = async (notification: AppNotification) => {
@@ -349,10 +407,7 @@ export default function NotificationsScreen() {
       {/* Activity Tab */}
       {tab === "activity" && (
         loadingActivity ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={styles.loadingText}>Loading notifications...</Text>
-          </View>
+          <NotificationSkeleton />
         ) : (
           <FlatList
             data={notifications}
@@ -385,10 +440,7 @@ export default function NotificationsScreen() {
       {/* Requests Tab */}
       {tab === "requests" && (
         loadingRequests ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={styles.loadingText}>Loading requests...</Text>
-          </View>
+          <NotificationSkeleton />
         ) : (
           <FlatList
             data={requests}
@@ -644,7 +696,9 @@ export default function NotificationsScreen() {
                             : item.status === "rejected"
                             ? "Rejected"
                             : item.status === "cancelled"
-                            ? "Cancelled"
+                            ? item.type === "join_request"
+                              ? "Cancelled by User"
+                              : "Cancelled"
                             : isMatchDeleted
                             ? "Match No Longer Available"
                             : isMatchCancelled

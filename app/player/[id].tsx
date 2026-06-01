@@ -17,7 +17,7 @@ import {
   ActivityIndicator, Image, ScrollView, StyleSheet, Text,
   TouchableOpacity, View, Alert
 } from "react-native";
-import { isUserBlocked, blockUser, reportUser } from "@/services/safety";
+import { blockUser, getBlockRelation, reportUser, unblockUser, type BlockRelation } from "@/services/safety";
 import ReportModal from "@/components/ReportModal";
 import { useTheme } from "@/constants/theme";
 
@@ -32,6 +32,20 @@ type HostedMatchSummary = {
   cancel_reason?: string | null;
 };
 
+const DEFAULT_PROFILE_SETTINGS: MatchmakingUserSettings = {
+  show_location: true,
+  show_ratings: true,
+  profile_visibility: true,
+  allow_invites: true,
+  allow_messages: true,
+};
+
+const EMPTY_BLOCK_RELATION: BlockRelation = {
+  isBlocked: false,
+  blockedByMe: false,
+  blockedMe: false,
+};
+
 export default function PlayerProfile() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
@@ -44,7 +58,7 @@ export default function PlayerProfile() {
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isBlocked, setIsBlocked] = useState(false);
+  const [blockRelation, setBlockRelation] = useState<BlockRelation>(EMPTY_BLOCK_RELATION);
   const [showReportModal, setShowReportModal] = useState(false);
   const [settings, setSettings] = useState<MatchmakingUserSettings | null>(null);
   const [hostedMatches, setHostedMatches] = useState<HostedMatchSummary[]>([]);
@@ -56,7 +70,7 @@ export default function PlayerProfile() {
   useEffect(() => {
     const load = async () => {
       if (!id) return;
-      const [profileResult, hostedMatchesResult, authResult] = await Promise.all([
+      const [profileResult, hostedMatchesResult, authResult, blockRelationResult] = await Promise.all([
         supabase
           .from("profiles")
           .select(
@@ -71,6 +85,7 @@ export default function PlayerProfile() {
           .order("scheduled_at", { ascending: false })
           .limit(8),
         supabase.auth.getUser(),
+        getBlockRelation(id),
       ]);
 
       const { data, error } = profileResult;
@@ -78,16 +93,11 @@ export default function PlayerProfile() {
       if (!error && data) {
         setProfile(data as UserProfile);
         const sData = Array.isArray(data.user_settings) ? data.user_settings[0] : data.user_settings;
-        setSettings(sData || {
-          show_location: true, show_ratings: true, profile_visibility: true,
-          allow_invites: true, allow_messages: true
-        });
+        setSettings(sData || DEFAULT_PROFILE_SETTINGS);
       }
 
       setHostedMatches((hostedMatchesResult.data as HostedMatchSummary[] | null) ?? []);
-
-      const { data: blocked } = await isUserBlocked(id);
-      setIsBlocked(blocked ?? false);
+      setBlockRelation(blockRelationResult.data ?? EMPTY_BLOCK_RELATION);
 
       if (authResult.data?.user) {
         setMyUserId(authResult.data.user.id);
@@ -112,8 +122,38 @@ export default function PlayerProfile() {
             if (error) {
               Alert.alert("Error", error.message);
             } else {
-              setIsBlocked(true);
+              setBlockRelation({
+                isBlocked: true,
+                blockedByMe: true,
+                blockedMe: false,
+              });
               Alert.alert("Blocked", "User has been blocked.");
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const handleUnblockUser = () => {
+    Alert.alert(
+      "Unblock this user?",
+      "They will be able to message you and see you in matchmaking again.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Unblock",
+          onPress: async () => {
+            const { error } = await unblockUser(id as string);
+            if (error) {
+              Alert.alert("Error", error.message);
+            } else {
+              setBlockRelation((current) => ({
+                ...current,
+                isBlocked: current.blockedMe,
+                blockedByMe: false,
+              }));
+              Alert.alert("Unblocked", "User has been unblocked.");
             }
           }
         }
@@ -124,10 +164,18 @@ export default function PlayerProfile() {
   const handleMenuPress = () => {
     Alert.alert("Options", "", [
       { text: "Report User", onPress: () => setShowReportModal(true) },
-      { text: "Block User", style: "destructive", onPress: handleBlockUser },
+      {
+        text: blockRelation.blockedByMe ? "Unblock User" : "Block User",
+        style: blockRelation.blockedByMe ? "default" : "destructive",
+        onPress: blockRelation.blockedByMe ? handleUnblockUser : handleBlockUser
+      },
       { text: "Cancel", style: "cancel" }
     ]);
   };
+
+  const blockedByOtherUser = blockRelation.blockedMe;
+  const blockedByMe = blockRelation.blockedByMe;
+  const resolvedSettings = settings ?? DEFAULT_PROFILE_SETTINGS;
 
   if (loading) {
     return (
@@ -140,8 +188,17 @@ export default function PlayerProfile() {
   if (!profile) {
     return (
       <View style={s.center}>
-        <Ionicons name="person-outline" size={48} color={theme.border} />
-        <Text style={s.emptyText}>Player not found</Text>
+        <Ionicons
+          name={blockedByOtherUser ? "ban-outline" : "person-outline"}
+          size={48}
+          color={theme.border}
+        />
+        <Text style={s.emptyText}>{blockedByOtherUser ? "User blocked" : "Player not found"}</Text>
+        <Text style={s.emptySubtext}>
+          {blockedByOtherUser
+            ? "This profile is unavailable because this user has blocked you."
+            : "This profile is no longer available."}
+        </Text>
         <TouchableOpacity style={s.backButton} onPress={() => router.back()}>
           <Text style={s.backButtonText}>Go Back</Text>
         </TouchableOpacity>
@@ -165,15 +222,19 @@ export default function PlayerProfile() {
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.profileTop}>
-          {profile.cover_image_url ? (
+          {!blockedByOtherUser && profile.cover_image_url ? (
             <Image source={{ uri: profile.cover_image_url }} style={s.coverImage} resizeMode="cover" />
           ) : (
             <View style={s.coverFallback}>
-              <Ionicons name="football-outline" size={42} color="rgba(255,255,255,0.34)" />
+              <Ionicons
+                name={blockedByOtherUser ? "lock-closed-outline" : "football-outline"}
+                size={42}
+                color="rgba(255,255,255,0.34)"
+              />
             </View>
           )}
           <View style={s.avatarWrap}>
-            {profile.avatar_url ? (
+            {!blockedByOtherUser && profile.avatar_url ? (
               <Image source={{ uri: profile.avatar_url }} style={s.avatar} resizeMode="cover" />
             ) : (
               <View style={[s.avatar, s.avatarFallback]}>
@@ -181,28 +242,37 @@ export default function PlayerProfile() {
               </View>
             )}
           </View>
-          <Text style={s.name}>{profile.full_name || "Unknown Player"}</Text>
-          {profile.username && (
+          <Text style={s.name}>{blockedByOtherUser ? "User blocked" : profile.full_name || "Unknown Player"}</Text>
+          {!blockedByOtherUser && profile.username && (
             <Text style={s.username}>@{profile.username}</Text>
           )}
 
-          <View style={s.profileMetaRow}>
-            {settings?.show_location !== false && profile.city ? (
-              <View style={s.profileMetaPill}>
-                <Ionicons name="location-outline" size={13} color={theme.primary} />
-                <Text style={s.profileMetaText}>{profile.city}</Text>
-              </View>
-            ) : null}
-            {settings?.show_ratings !== false ? (
-              <View style={s.profileMetaPill}>
-                <Ionicons name="star" size={13} color={theme.warning} />
-                <Text style={s.profileMetaText}>{(profile.rating ?? 0).toFixed(1)} / 5.0</Text>
-              </View>
-            ) : null}
-          </View>
+          {!blockedByOtherUser ? (
+            <View style={s.profileMetaRow}>
+              {resolvedSettings.show_location !== false && profile.city ? (
+                <View style={s.profileMetaPill}>
+                  <Ionicons name="location-outline" size={13} color={theme.primary} />
+                  <Text style={s.profileMetaText}>{profile.city}</Text>
+                </View>
+              ) : null}
+              {resolvedSettings.show_ratings !== false ? (
+                <View style={s.profileMetaPill}>
+                  <Ionicons name="star" size={13} color={theme.warning} />
+                  <Text style={s.profileMetaText}>{(profile.rating ?? 0).toFixed(1)} / 5.0</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {blockedByMe && !blockedByOtherUser ? (
+            <View style={s.blockedBanner}>
+              <Ionicons name="ban-outline" size={14} color={theme.warning} />
+              <Text style={s.blockedBannerText}>You blocked this user. Messaging and invites remain limited.</Text>
+            </View>
+          ) : null}
 
           {/* Compatibility badge */}
-          {parsedScore != null && (
+          {!blockedByOtherUser && parsedScore != null && (
             <View style={s.compatRow}>
               <CompatibilityBadge score={parsedScore} size="large" />
             </View>
@@ -210,7 +280,13 @@ export default function PlayerProfile() {
         </View>
 
         {/* Private Profile State or Full Profile */}
-        {settings?.profile_visibility === false ? (
+        {blockedByOtherUser ? (
+          <View style={s.privateBox}>
+            <Ionicons name="ban-outline" size={32} color={theme.mutedText} />
+            <Text style={s.privateTitle}>User blocked</Text>
+            <Text style={s.privateDesc}>This user has blocked you, so their private details are unavailable.</Text>
+          </View>
+        ) : resolvedSettings.profile_visibility === false ? (
           <View style={s.privateBox}>
             <Ionicons name="lock-closed-outline" size={32} color={theme.mutedText} />
             <Text style={s.privateTitle}>Private Profile</Text>
@@ -233,10 +309,10 @@ export default function PlayerProfile() {
               {profile.gender && profile.gender !== "Prefer not to say" && (
                 <InfoRow theme={theme} s={s} icon="person-outline" label="Gender" value={profile.gender} />
               )}
-              {settings?.show_location !== false && (
+              {resolvedSettings.show_location !== false && (
                 <InfoRow theme={theme} s={s} icon="location-outline" label="City" value={profile.city || "Unknown"} />
               )}
-              {settings?.show_ratings !== false && (
+              {resolvedSettings.show_ratings !== false && (
                 <InfoRow theme={theme} s={s} icon="star-outline" label="Rating" value={`${(profile.rating ?? 0).toFixed(1)} / 5.0`} />
               )}
               <InfoRow theme={theme} s={s} icon="trophy-outline" label="Matches Played" value={String(profile.total_matches ?? 0)} />
@@ -370,6 +446,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.background },
   emptyText: { fontSize: 16, color: theme.mutedText, marginTop: 12 },
+  emptySubtext: { marginTop: 8, fontSize: 14, color: theme.mutedText, textAlign: "center", paddingHorizontal: 28 },
   backButton: { marginTop: 16, backgroundColor: theme.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
   backButtonText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "700" },
   header: { backgroundColor: theme.primary, padding: 16, flexDirection: "row", alignItems: "center", paddingTop: 50 },
@@ -425,6 +502,21 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     paddingVertical: 5,
   },
   profileMetaText: { color: theme.text, fontSize: 12, fontWeight: "800" },
+  blockedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: theme.warning + "18",
+  },
+  blockedBannerText: {
+    color: theme.text,
+    fontSize: 12,
+    fontWeight: "700",
+  },
   compatRow: { marginTop: 12 },
   section: { marginBottom: 16 },
   sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginBottom: 8 },

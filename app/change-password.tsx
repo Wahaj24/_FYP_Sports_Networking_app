@@ -1,10 +1,12 @@
-import { supabase } from "@/utils/supabase";
+import { updatePassword } from "@/services/auth";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, Colors } from "@/constants/theme";
+import { CustomInput } from "@/components/ui/CustomInput";
+import PrimaryButton from "@/components/ui/PrimaryButton";
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
@@ -25,25 +27,17 @@ export default function ChangePasswordScreen() {
       Alert.alert("Error", "Passwords do not match.");
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert("Error", "Password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      Alert.alert("Error", "Password must be at least 8 characters.");
       return;
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    const { error, friendlyMessage } = await updatePassword(newPassword);
     setLoading(false);
 
     if (error) {
-      // Map common Supabase auth errors to friendly messages
-      const msg = error.message?.toLowerCase() || "";
-      if (msg.includes("same password") || msg.includes("same as")) {
-        Alert.alert("Password Update", "Your new password must be different from your current password.");
-      } else if (msg.includes("weak")) {
-        Alert.alert("Password Update", "Your password is too weak. Use at least 8 characters including numbers.");
-      } else {
-        Alert.alert("Password Update", "Could not update your password. Please try again.");
-      }
+      Alert.alert("Password Update", friendlyMessage ?? "Could not update your password. Please try again.");
     } else {
       Alert.alert("Success", "Your password has been updated successfully.", [
         { text: "OK", onPress: () => router.back() }
@@ -61,47 +55,35 @@ export default function ChangePasswordScreen() {
       </View>
 
       <View style={styles.content}>
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>New Password</Text>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Enter new password"
-              placeholderTextColor={theme.placeholder}
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry
-            />
-          </View>
-        </View>
+        <CustomInput
+          label="New Password"
+          placeholder="Enter new password"
+          leftIcon="lock-closed-outline"
+          secureTextEntry
+          autoComplete="password-new"
+          textContentType="newPassword"
+          value={newPassword}
+          onChangeText={setNewPassword}
+        />
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Confirm New Password</Text>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={20} color={theme.placeholder} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Confirm new password"
-              placeholderTextColor={theme.placeholder}
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry
-            />
-          </View>
-        </View>
+        <CustomInput
+          label="Confirm New Password"
+          placeholder="Confirm new password"
+          leftIcon="lock-closed-outline"
+          secureTextEntry
+          autoComplete="password-new"
+          textContentType="newPassword"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+        />
 
-        <TouchableOpacity 
-          style={[styles.saveBtn, loading && styles.saveBtnDisabled]} 
+        <PrimaryButton
+          title="Update Password"
           onPress={handleUpdate}
+          loading={loading}
           disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.saveBtnText}>Update Password</Text>
-          )}
-        </TouchableOpacity>
+          style={{ marginTop: 12 }}
+        />
       </View>
     </View>
   );

@@ -146,7 +146,9 @@ export default function MatchActivityScreen() {
       setPendingRatingCount(pendingMatches.length);
       setFirstPendingMatchId(pendingMatches.length > 0 ? pendingMatches[0].matchId : null);
     } catch (err) {
-      console.error("Failed to load activity:", err);
+      if (__DEV__) {
+        console.error("Failed to load activity:", err);
+      }
     } finally {
       setLoading(false);
     }

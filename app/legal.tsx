@@ -9,7 +9,7 @@ import { useTheme } from "@/constants/theme";
 const PRIVACY_SECTIONS = [
   {
     title: "1. Information We Collect",
-    body: "Sports Matchmaking & Networking Platform collects information you provide directly, such as your name, email address, city, favourite sport, and skill level. We also collect usage data such as matches created, matches joined, and venue bookings to improve your experience.",
+    body: "PlayPal collects information you provide directly, such as your name, email address, city, favourite sport, and skill level. We also collect usage data such as matches created, matches joined, and venue bookings to improve your experience.",
   },
   {
     title: "2. How We Use Your Information",
@@ -21,7 +21,7 @@ const PRIVACY_SECTIONS = [
   },
   {
     title: "4. Location Data",
-    body: "Sports Matchmaking & Networking Platform does not track your precise GPS location. We only use the city you enter in your profile to suggest matches and players. You may update or remove your city at any time.",
+    body: "PlayPal does not track your precise GPS location. We only use the city you enter in your profile to suggest matches and players. You may update or remove your city at any time.",
   },
   {
     title: "5. Data Retention",
@@ -33,11 +33,11 @@ const PRIVACY_SECTIONS = [
   },
   {
     title: "7. Your Rights",
-    body: "You have the right to access, update, and delete your personal data at any time through the app. For questions about your data or to request its removal, contact us at support@sportsmatchmaking.app.",
+    body: "You have the right to access, update, and delete your personal data at any time through the app. For questions about your data or to request its removal, contact us at support@playpal.app.",
   },
   {
     title: "8. Children",
-    body: "Sports Matchmaking & Networking Platform is intended for users aged 13 and older. We do not knowingly collect data from children under 13. If you believe a child has provided us with personal information, please contact our support team.",
+    body: "PlayPal is intended for users aged 13 and older. We do not knowingly collect data from children under 13. If you believe a child has provided us with personal information, please contact our support team.",
   },
   {
     title: "9. Changes to This Policy",
@@ -45,7 +45,7 @@ const PRIVACY_SECTIONS = [
   },
   {
     title: "10. Contact",
-    body: "For any privacy-related questions or requests, please contact us at support@sportsmatchmaking.app.",
+    body: "For any privacy-related questions or requests, please contact us at support@playpal.app.",
   },
 ];
 
@@ -79,7 +79,7 @@ const VENDOR_PRIVACY_SECTIONS = [
 const TERMS_SECTIONS = [
   {
     title: "1. Acceptance of Terms",
-    body: "By using Sports Matchmaking & Networking Platform, you agree to these Terms of Service. If you do not agree, please do not use the app.",
+    body: "By using PlayPal, you agree to these Terms of Service. If you do not agree, please do not use the app.",
   },
   {
     title: "2. User Accounts",
@@ -87,7 +87,7 @@ const TERMS_SECTIONS = [
   },
   {
     title: "3. Acceptable Use",
-    body: "You agree not to use Sports Matchmaking & Networking Platform to harass, abuse, or harm other users; post offensive or inappropriate content; misuse the reporting system; or engage in any fraudulent activity.",
+    body: "You agree not to use PlayPal to harass, abuse, or harm other users; post offensive or inappropriate content; misuse the reporting system; or engage in any fraudulent activity.",
   },
   {
     title: "4. Match Conduct",
@@ -95,7 +95,7 @@ const TERMS_SECTIONS = [
   },
   {
     title: "5. Venue Bookings",
-    body: "Venue booking slots are managed by registered vendors. Sports Matchmaking & Networking Platform is not responsible for venue cancellations, availability changes, or disputes between users and vendors.",
+    body: "Venue booking slots are managed by registered vendors. PlayPal is not responsible for venue cancellations, availability changes, or disputes between users and vendors.",
   },
   {
     title: "6. Ratings and Reviews",
@@ -103,11 +103,11 @@ const TERMS_SECTIONS = [
   },
   {
     title: "7. Account Termination",
-    body: "Sports Matchmaking & Networking Platform reserves the right to suspend or terminate accounts that violate these terms. Users may also delete their own accounts at any time from the Settings screen.",
+    body: "PlayPal reserves the right to suspend or terminate accounts that violate these terms. Users may also delete their own accounts at any time from the Settings screen.",
   },
   {
     title: "8. Disclaimer",
-    body: "Sports Matchmaking & Networking Platform is provided as-is. We do not guarantee the accuracy of match listings, venue availability, or player profiles. Use the app at your own discretion.",
+    body: "PlayPal is provided as-is. We do not guarantee the accuracy of match listings, venue availability, or player profiles. Use the app at your own discretion.",
   },
   {
     title: "9. Governing Law",
@@ -115,7 +115,7 @@ const TERMS_SECTIONS = [
   },
   {
     title: "10. Contact",
-    body: "For questions about these terms, contact us at support@sportsmatchmaking.app.",
+    body: "For questions about these terms, contact us at support@playpal.app.",
   },
 ];
 
@@ -134,7 +134,7 @@ const VENDOR_TERMS_SECTIONS = [
   },
   {
     title: "4. Premise Safety & Upkeep",
-    body: "You are solely responsible for keeping registered grounds, fields, and courts in a safe and playable condition. Sports Matchmaking & Networking Platform is not liable for premise injuries or disputes occurring on venue premises.",
+    body: "You are solely responsible for keeping registered grounds, fields, and courts in a safe and playable condition. PlayPal is not liable for premise injuries or disputes occurring on venue premises.",
   },
   {
     title: "5. Financial Compliance",
@@ -142,14 +142,14 @@ const VENDOR_TERMS_SECTIONS = [
   },
   {
     title: "6. Suspensions & Terminations",
-    body: "Sports Matchmaking & Networking Platform reserves the right to suspend or terminate vendor dashboard access for venues that consistently break slot availability, receive heavy negative user reports, or list fraudulent rates.",
+    body: "PlayPal reserves the right to suspend or terminate vendor dashboard access for venues that consistently break slot availability, receive heavy negative user reports, or list fraudulent rates.",
   },
 ];
 
 const VENDOR_ABOUT_SECTIONS = [
   {
-    title: "Sports Matchmaking & Networking Platform",
-    body: "Welcome to the Vendor Dashboard for the Sports Matchmaking & Networking Platform. This dashboard serves as your primary terminal to manage sport complexes, register grounds/courts, publish hourly booking slots, block slots for offline events, and monitor real-time customer reservations.",
+    title: "PlayPal Business Portal",
+    body: "Welcome to the Vendor Dashboard for the PlayPal platform. This dashboard serves as your primary terminal to manage sport complexes, register grounds/courts, publish hourly booking slots, block slots for offline events, and monitor real-time customer reservations.",
   },
   {
     title: "Facilitating Local Sports",
@@ -163,8 +163,8 @@ const VENDOR_ABOUT_SECTIONS = [
 
 const PLAYER_ABOUT_SECTIONS = [
   {
-    title: "Sports Matchmaking & Networking Platform",
-    body: "Sports Matchmaking & Networking Platform is your companion for finding players, hosting matches, and reserving sports venues. We make organizing a game as easy as a few taps.",
+    title: "PlayPal",
+    body: "PlayPal is your companion for finding players, hosting matches, and reserving sports venues. We make organizing a game as easy as a few taps.",
   },
   {
     title: "Matchmaking & AI Recommendation",
@@ -200,7 +200,9 @@ export default function LegalScreen() {
           }
         }
       } catch (err) {
-        console.error(err);
+        if (__DEV__) {
+          console.error(err);
+        }
       } finally {
         setLoading(false);
       }
@@ -219,7 +221,6 @@ export default function LegalScreen() {
   const isVendor = role === "vendor";
   const isAbout = type === "about";
   const isTerms = type === "terms";
-  const isPrivacy = type === "privacy" || (!isTerms && !isAbout);
 
   let title = "Privacy Policy";
   let sections = isVendor ? VENDOR_PRIVACY_SECTIONS : PRIVACY_SECTIONS;
@@ -236,15 +237,15 @@ export default function LegalScreen() {
     bannerOutline = "reader-outline";
     bannerText = isVendor
       ? "These terms outline your responsibilities as a venue vendor on our platform."
-      : "By using Sports Matchmaking & Networking Platform you agree to these terms. Please read them carefully.";
+      : "By using PlayPal you agree to these terms. Please read them carefully.";
   } else if (isAbout) {
-    title = isVendor ? "About Vendor Dashboard" : "About Sports Matchmaking & Networking Platform";
+    title = isVendor ? "About Vendor Dashboard" : "About PlayPal";
     sections = isVendor ? VENDOR_ABOUT_SECTIONS : PLAYER_ABOUT_SECTIONS;
     bannerIcon = "information-circle";
     bannerOutline = "information-circle-outline";
     bannerText = isVendor
-      ? "Learn more about the Sports Matchmaking & Networking Platform business portal."
-      : "Discover how Sports Matchmaking & Networking Platform brings sports enthusiasts and premium venues together.";
+      ? "Learn more about the PlayPal business portal."
+      : "Discover how PlayPal brings sports enthusiasts and premium venues together.";
   }
 
   const lastUpdated = "May 2026";
@@ -260,7 +261,7 @@ export default function LegalScreen() {
           <Text style={styles.headerSub}>Last updated: {lastUpdated}</Text>
         </View>
         <View style={styles.headerIcon}>
-          <Ionicons name={isPrivacy ? "shield-checkmark" : "document-text"} size={22} color="#FFFFFF" />
+          <Ionicons name={bannerIcon as any} size={22} color="#FFFFFF" />
         </View>
       </View>
 
@@ -281,9 +282,9 @@ export default function LegalScreen() {
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>
-            Sports Matchmaking & Networking Platform © {new Date().getFullYear()} - Created by FYP Team
+            PlayPal © {new Date().getFullYear()} - Created by FYP Team
           </Text>
-          <Text style={styles.footerContact}>support@sportsmatchmaking.app</Text>
+          <Text style={styles.footerContact}>support@playpal.app</Text>
         </View>
 
         <View style={{ height: 40 + insets.bottom }} />
@@ -351,4 +352,3 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   footerText: { fontSize: 12, color: theme.mutedText, fontWeight: "600" },
   footerContact: { fontSize: 12, color: theme.primary, marginTop: 4 },
 });
-

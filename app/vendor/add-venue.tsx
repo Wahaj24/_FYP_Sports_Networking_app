@@ -1,4 +1,5 @@
 import { createVenue, type VenueInput } from '@/services/vendorService';
+import { uploadVenueImage, MAX_VENUE_IMAGES } from '@/services/venueImages';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -16,6 +17,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/constants/theme';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 
 const SPORTS = [
   'Football', 'Cricket', 'Tennis', 'Basketball',
@@ -90,6 +93,47 @@ export default function AddVenue() {
   const [surfaceType, setSurfaceType] = useState('');
   const [showSurfaces, setShowSurfaces] = useState(false);
 
+  const [localPhotos, setLocalPhotos] = useState<string[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+
+  const atMax = localPhotos.length >= MAX_VENUE_IMAGES;
+
+  const handlePickImages = async () => {
+    if (atMax) {
+      Alert.alert('Photo Limit', `You can upload up to ${MAX_VENUE_IMAGES} photos per venue.`);
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission Denied', 'Please allow photo library access to add venue images.');
+      return;
+    }
+
+    const remaining = MAX_VENUE_IMAGES - localPhotos.length;
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      quality: 0.7,
+    });
+
+    if (result.canceled || !result.assets) return;
+
+    const newUris = result.assets.map(asset => asset.uri).filter(Boolean);
+    // Enforce max — take only as many as remaining slots allow
+    const toAdd = newUris.slice(0, remaining);
+    setLocalPhotos(prev => [...prev, ...toAdd]);
+
+    if (newUris.length > remaining) {
+      Alert.alert('Photo Limit', `You can upload up to ${MAX_VENUE_IMAGES} photos per venue. Only the first ${remaining} photo(s) were added.`);
+    }
+  };
+
+  const handleRemoveLocalPhoto = (index: number) => {
+    setLocalPhotos(prev => prev.filter((_, i) => i !== index));
+  };
+
   const toggleSport = (sport: string) => {
     setSelectedSports(prev =>
       prev.includes(sport) ? prev.filter(s => s !== sport) : [...prev, sport]
@@ -104,6 +148,7 @@ export default function AddVenue() {
     if (!pricePerHour.trim() || isNaN(Number(pricePerHour))) return 'Enter a valid price per hour';
     if (Number(pricePerHour) <= 0) return 'Price must be greater than 0';
     if (openTime >= closeTime) return 'Opening time must be before closing time';
+    if (localPhotos.length === 0) return 'Please add at least one venue photo.';
     return null;
   };
 
@@ -126,18 +171,44 @@ export default function AddVenue() {
     };
 
     const { data, error } = await createVenue(input);
-    setSaving(false);
 
     if (error || !data) {
+      setSaving(false);
       Alert.alert('Error', error ?? 'Could not create venue. Please try again.');
       return;
     }
 
-    Alert.alert(
-      '✅ Venue Created',
-      `"${data.name}" has been added to your dashboard. You can now generate time slots for it.`,
-      [{ text: 'OK', onPress: () => router.back() }]
-    );
+    // Upload selected photos
+    let uploadFailed = false;
+    setUploadingPhotos(true);
+    for (const uri of localPhotos) {
+      try {
+        const { image, error: uploadError } = await uploadVenueImage(data.id, uri);
+        if (uploadError || !image) {
+          console.warn('[add-venue] photo upload error:', uploadError);
+          uploadFailed = true;
+        }
+      } catch (uploadErr) {
+        console.warn('[add-venue] photo upload exception:', uploadErr);
+        uploadFailed = true;
+      }
+    }
+    setUploadingPhotos(false);
+    setSaving(false);
+
+    if (uploadFailed) {
+      Alert.alert(
+        '✅ Venue Created',
+        'Venue created, but some photos could not be uploaded. You can add them later from Edit Venue.',
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
+    } else {
+      Alert.alert(
+        '✅ Venue Created',
+        `"${data.name}" has been added to your dashboard. You can now generate time slots for it.`,
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
+    }
   };
 
   return (
@@ -263,6 +334,51 @@ export default function AddVenue() {
           </View>
         )}
 
+        {/* ── Venue Photos ── */}
+        <View style={styles.photoSectionHeader}>
+          <Text style={styles.sectionTitle}>Venue Photos *</Text>
+          <Text style={[styles.photoCount, atMax && styles.photoCountMax]}>
+            {localPhotos.length}/{MAX_VENUE_IMAGES}
+          </Text>
+        </View>
+        <Text style={styles.fieldHint}>At least 1 photo required. Max {MAX_VENUE_IMAGES} photos.</Text>
+
+        <TouchableOpacity
+          style={[styles.photoUploadBtn, atMax && styles.photoUploadBtnDisabled]}
+          onPress={handlePickImages}
+          disabled={uploadingPhotos || atMax}
+        >
+          <Ionicons name="images-outline" size={20} color={atMax ? theme.mutedText : theme.primary} />
+          <Text style={[styles.photoUploadBtnText, atMax && { color: theme.mutedText }]}>
+            {atMax ? `Maximum ${MAX_VENUE_IMAGES} photos reached` : 'Add Photos'}
+          </Text>
+        </TouchableOpacity>
+
+        {localPhotos.length === 0 && (
+          <View style={styles.photoRequiredHint}>
+            <Ionicons name="alert-circle-outline" size={14} color={theme.danger} />
+            <Text style={styles.photoRequiredText}>Please add at least one venue photo.</Text>
+          </View>
+        )}
+
+        {localPhotos.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.localPhotoRow} contentContainerStyle={{ gap: 10 }}>
+            {localPhotos.map((uri, index) => (
+              <View key={index} style={styles.localPhotoWrapper}>
+                <Image source={{ uri }} style={styles.localPhoto} contentFit="cover" />
+                {index === 0 && (
+                  <View style={styles.coverBadge}>
+                    <Text style={styles.coverBadgeText}>Cover</Text>
+                  </View>
+                )}
+                <TouchableOpacity style={styles.localPhotoRemoveBtn} onPress={() => handleRemoveLocalPhoto(index)}>
+                  <Ionicons name="close-circle" size={22} color={theme.danger} />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+
         {/* ── Operating Hours ── */}
         <Text style={styles.sectionTitle}>Operating Hours</Text>
         <Text style={styles.fieldHint}>These determine which time slots can be generated each day</Text>
@@ -286,12 +402,17 @@ export default function AddVenue() {
 
         {/* ── Save Button ── */}
         <TouchableOpacity
-          style={[styles.saveBtn, saving && { opacity: 0.7 }]}
+          style={[styles.saveBtn, (saving || uploadingPhotos) && { opacity: 0.7 }]}
           onPress={onSave}
-          disabled={saving}
+          disabled={saving || uploadingPhotos}
         >
-          {saving ? (
-            <ActivityIndicator color="#FFFFFF" />
+          {saving || uploadingPhotos ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator color="#FFFFFF" />
+              <Text style={styles.saveBtnText}>
+                {uploadingPhotos ? 'Uploading photos...' : 'Creating...'}
+              </Text>
+            </View>
           ) : (
             <>
               <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
@@ -338,6 +459,23 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.primary,
     paddingLeft: 10,
+  },
+
+  photoSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 24,
+    marginBottom: 2,
+  },
+  photoCount: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: theme.mutedText,
+    marginRight: 4,
+  },
+  photoCountMax: {
+    color: theme.primary,
   },
 
   fieldLabel: { fontSize: 13, fontWeight: '700', color: theme.text, marginBottom: 6 },
@@ -429,4 +567,75 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     elevation: 2,
   },
   saveBtnText: { color: isDark ? theme.background : '#FFFFFF', fontSize: 16, fontWeight: '800' },
+
+  photoUploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: theme.input,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+  },
+  photoUploadBtnDisabled: {
+    opacity: 0.55,
+  },
+  photoUploadBtnText: {
+    color: theme.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  photoRequiredHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 10,
+  },
+  photoRequiredText: {
+    fontSize: 12,
+    color: theme.danger,
+    fontWeight: '600',
+  },
+  localPhotoRow: {
+    flexDirection: 'row',
+    marginBottom: 16,
+    marginTop: 4,
+  },
+  localPhotoWrapper: {
+    position: 'relative',
+    width: 110,
+    height: 110,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  localPhoto: {
+    width: '100%',
+    height: '100%',
+  },
+  coverBadge: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    backgroundColor: 'rgba(22,163,74,0.85)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  coverBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  localPhotoRemoveBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 11,
+  },
 });
