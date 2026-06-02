@@ -305,7 +305,31 @@ export default function NotificationsScreen() {
   const onRespondRequest = async (item: RequestItem, status: "accepted" | "rejected") => {
     setActionLoading(`${item.id}:${status}`);
     try {
+      if (__DEV__) {
+        console.log(
+          "[NotificationActionPath] type=",
+          item.type,
+          "itemId=",
+          item.id,
+          "relatedId=",
+          null,
+          "matchId=",
+          item.match_id
+        );
+      }
+
       if (item.type === "invite") {
+        if (__DEV__) {
+          if (status === "accepted") {
+            console.log("[InviteAcceptPath] using respondToInvite without joinMatchAtomic");
+          }
+          console.log("[InviteAcceptPath] functionName=", "respondToInvite");
+          console.log("[InviteAcceptDebug] notificationType=", item.type);
+          console.log("[InviteAcceptDebug] matchId=", item.match_id);
+          console.log("[InviteAcceptDebug] inviteId=", item.id);
+          console.log("[InviteAcceptDebug] currentUserId=", userId);
+        }
+
         const { error } = await respondToInvite(item.match_id, item.id, status);
         if (error) throw error;
         Alert.alert(
@@ -328,10 +352,32 @@ export default function NotificationsScreen() {
 
       loadRequests();
     } catch (err: any) {
-      if (__DEV__) console.error("[Notifications] request action error:", err);
+      const message = err instanceof Error ? err.message : "Please try again.";
+      const isExpectedUserError =
+        item.type === "invite" &&
+        [
+          "match is full",
+          "match is completed",
+          "match is cancelled",
+          "no longer open",
+          "invite not found",
+          "already joined",
+          "could not join",
+          "not allowed",
+          "not active",
+          "no longer active",
+        ].some((text) => message.toLowerCase().includes(text));
+
+      if (__DEV__) {
+        if (isExpectedUserError) {
+          console.log("[Notifications] request action expected error:", message);
+        } else {
+          console.error("[Notifications] request action error:", err);
+        }
+      }
       Alert.alert(
         "Could not update request",
-        err instanceof Error ? err.message : "Please try again."
+        message
       );
     } finally {
       setActionLoading(null);

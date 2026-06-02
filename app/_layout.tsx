@@ -90,8 +90,14 @@ function AuthNavigationController() {
     // Role-specific route guards:
     const role = profile?.role?.toLowerCase();
     if (role === "vendor") {
-      if (firstSegment !== "vendor" && firstSegment !== "settings" && firstSegment !== "change-password") {
-        router.replace("/vendor/dashboard");
+      // Allow vendors to access tabs (for Dashboard + Profile bottom nav),
+      // vendor screens, settings, profile/edit, change-password, help-support, legal.
+      const vendorAllowedSegments = [
+        "(tabs)", "vendor", "settings", "change-password",
+        "profile", "help-support", "legal", "blocked-users",
+      ];
+      if (!vendorAllowedSegments.includes(firstSegment)) {
+        router.replace("/(tabs)/home");
       }
       return;
     }

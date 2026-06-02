@@ -1,5 +1,5 @@
 import { createNotification } from "@/services/notifications";
-import { joinMatchAtomic } from "./matches";
+import { respondToInvite } from "./matches";
 import { supabase } from "@/utils/supabase";
 import type { Invite } from "@/types/matchmaking";
 
@@ -222,90 +222,16 @@ export async function updateInviteStatus(
 ): Promise<void> {
   const { data: invite, error: inviteLookupError } = await supabase
     .from("match_invites")
-    .select("match_id, invited_user_id, invited_by")
+    .select("match_id")
     .eq("id", inviteId)
     .single();
 
-  if (inviteLookupError || !invite?.match_id || !invite?.invited_user_id) {
+  if (inviteLookupError || !invite?.match_id) {
     throw new Error(inviteLookupError?.message || "Invite not found");
   }
 
-  if (status === "accepted") {
-    const { data: match, error: matchError } = await supabase
-      .from("matches")
-      .select("status, scheduled_at, current_players, max_players")
-      .eq("id", invite.match_id)
-      .single();
-
-    if (matchError || !match) {
-      throw new Error(matchError?.message || "Match not found");
-    }
-
-    const isExpired =
-      new Date(match.scheduled_at).getTime() < Date.now() &&
-      match.status !== "live" &&
-      match.status !== "completed" &&
-      match.status !== "cancelled";
-
-    if (isExpired) {
-      throw new Error("This match is no longer open for joining.");
-    }
-
-    const { data: joinResult, error: joinError } = await joinMatchAtomic(
-      invite.match_id,
-      invite.invited_user_id
-    );
-
-    if (joinError || !joinResult?.success) {
-      throw joinError ?? new Error(joinResult?.message || "Failed to join match");
-    }
-  }
-
-  const { data: updatedInvite, error: updateError } = await supabase
-    .from("match_invites")
-    .update({ status })
-    .eq("id", inviteId)
-    .select()
-    .single();
-
-  if (updateError || !updatedInvite) {
-    throw new Error(updateError?.message || "Failed to update invite");
-  }
-
-  if (status === "accepted") {
-    const { data: room } = await supabase
-      .from("chat_rooms")
-      .select("id")
-      .eq("match_id", updatedInvite.match_id)
-      .eq("type", "group")
-      .limit(1)
-      .maybeSingle();
-
-    if (room?.id) {
-      await supabase.from("chat_room_members").upsert({
-        room_id: room.id,
-        user_id: updatedInvite.invited_user_id,
-      });
-    }
-  }
-
-  try {
-    const { data: responder } = await supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", invite.invited_user_id)
-      .single();
-
-    await createNotification({
-      userId: invite.invited_by,
-      type: status === "accepted" ? "invite_accepted" : "invite_rejected",
-      title: status === "accepted" ? "Invite Accepted" : "Invite Declined",
-      message: `${responder?.full_name || "A player"} has ${status} your match invite`,
-      relatedId: invite.match_id,
-    });
-  } catch {
-    // Non-critical notification failure.
-  }
+  const { error } = await respondToInvite(invite.match_id, inviteId, status);
+  if (error) throw error;
 }
 
 export async function checkExistingInvite(

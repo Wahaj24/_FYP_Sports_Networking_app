@@ -62,10 +62,10 @@ export default function VendorDashboard() {
       }
 
       const { data: profile, error: profileError } = await supabase
-         .from('profiles')
-         .select('full_name, role')
-         .eq('id', user.id)
-         .single();
+        .from('profiles')
+        .select('full_name, role')
+        .eq('id', user.id)
+        .single();
 
       if (profileError || !profile || profile.role !== 'vendor') {
         console.warn("[VendorDashboard] Not a vendor or profile error:", profileError);
