@@ -166,7 +166,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
         const role = profile?.role?.toLowerCase();
         if (role === "vendor") {
-          return "/vendor/dashboard";
+          return "/(tabs)/home";
         }
 
         if (isProfileComplete(profile) || isSetupSkipped) {
