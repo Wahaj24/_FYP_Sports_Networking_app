@@ -11,15 +11,8 @@ type Props = {
 
 const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1541888946425-d81bb19240f9?auto=format&fit=crop&w=800&q=80";
 
-function getAvailabilityText(venue: any) {
-  if (venue.open_time && venue.close_time) {
-    return `Open ${venue.open_time} - ${venue.close_time}`;
-  }
-  if (venue.hours) {
-    return venue.hours;
-  }
-  return "Hours unavailable";
-}
+import { formatVenueHours } from "@/services/venues";
+
 export default function VenueCard({ venue, onPress }: Props) {
   const { theme, isDark, spacing, typography, shadows } = useTheme();
 
@@ -92,7 +85,7 @@ export default function VenueCard({ venue, onPress }: Props) {
               ? `Rs ${venue.price_per_hour}/hr`
               : "Price missing"}
           </Text>
-          <Text style={[typography.caption, { color: theme.mutedText }]}>{getAvailabilityText(venue)}</Text>
+          <Text style={[typography.caption, { color: theme.mutedText }]}>{formatVenueHours(venue.open_time, venue.close_time, venue.hours)}</Text>
         </View>
 
         {/* Sports & Facilities Badges */}

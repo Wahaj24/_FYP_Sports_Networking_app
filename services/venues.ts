@@ -796,3 +796,28 @@ export async function getAllVenueCities(): Promise<string[]> {
   return Array.from(cities).sort();
 }
 
+export function formatVenueHours(
+  open_time?: string | null,
+  close_time?: string | null,
+  hoursStr?: string | null
+): string {
+  if (open_time && close_time) {
+    const format12Hour = (timeStr: string) => {
+      const [h, m] = timeStr.split(':').map(Number);
+      const period = h >= 12 ? 'PM' : 'AM';
+      const hour = h % 12 || 12;
+      return `${hour}:${m.toString().padStart(2, '0')} ${period}`;
+    };
+    return `${format12Hour(open_time)} – ${format12Hour(close_time)}`;
+  }
+
+  if ((open_time && !close_time) || (!open_time && close_time)) {
+    return "Hours not available";
+  }
+
+  if (!open_time && !close_time && hoursStr === "Open 24 hours") {
+    return "Open 24 hours";
+  }
+
+  return "Hours not available";
+}

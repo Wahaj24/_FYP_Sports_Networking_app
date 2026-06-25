@@ -552,7 +552,7 @@ export default function NotificationsScreen() {
                         {item.type === "invite" ? "Invitation" : "Join Request"}
                       </Text>
                     </View>
-                    <View style={styles.statusBadge}>
+                    <View style={styles.reqStatus}>
                       <Text style={[
                         styles.reqStatusText,
                         (item.status === "pending" || item.status === "invited") && { color: theme.warning },

@@ -21,6 +21,8 @@ import {
   View,
   FlatList,
   Modal,
+  ActionSheetIOS,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
@@ -544,131 +546,81 @@ export default function EditProfile() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.sectionTitle, { borderLeftColor: accentColor }]}>
-          Profile Images
-        </Text>
+        <View style={styles.profileImagesContainer}>
+          <TouchableOpacity 
+            style={styles.coverPreview} 
+            activeOpacity={0.8}
+            onPress={() => {
+              const options = ["Change Photo", ...(coverImageUrl ? ["Remove Photo"] : []), "Cancel"];
+              const destructiveButtonIndex = coverImageUrl ? 1 : undefined;
+              const cancelButtonIndex = coverImageUrl ? 2 : 1;
 
-        <View style={styles.imagePanel}>
-          <View style={styles.mediaPreviewStack}>
-            <View style={styles.coverPreview}>
-              {coverImageUrl ? (
-                <Image source={{ uri: coverImageUrl }} style={styles.coverImage} contentFit="cover" />
-              ) : (
-                <View style={styles.emptyImageState}>
-                  <Ionicons name="image-outline" size={24} color="#FFFFFF" />
-                  <Text style={styles.emptyImageText}>No cover image</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.avatarPreview}>
-              {avatarUrl ? (
-                <Image source={{ uri: avatarUrl }} style={styles.avatarImage} contentFit="cover" />
-              ) : initials ? (
-                <Text style={styles.avatarInitials}>{initials}</Text>
-              ) : (
-                <Ionicons name="person-outline" size={30} color={theme.mutedText} />
-              )}
-            </View>
-          </View>
-
-          <Text style={styles.cropHelpText}>
-            On Android, use the checkmark/Done button to confirm crop.
-          </Text>
-
-          <View style={styles.mediaGroups}>
-            <View style={styles.mediaGroup}>
-              <Text style={styles.mediaGroupTitle}>Avatar</Text>
-              <View style={styles.mediaButtonRow}>
-                <TouchableOpacity
-                  style={[styles.mediaPillBtn, uploadingImage === "avatar" && styles.imageBtnDisabled]}
-                  onPress={() => onPickProfileImage("avatar", false)}
-                  disabled={mediaBusy || saving}
-                >
-                  {uploadingImage === "avatar" ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <Ionicons name="camera-outline" size={15} color={theme.primary} />
-                  )}
-                  <Text style={styles.imageBtnText}>
-                    {uploadingImage === "avatar" ? "Uploading avatar..." : "Change Avatar"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.mediaPillBtn, uploadingImage === "avatar" && styles.imageBtnDisabled]}
-                  onPress={() => onPickProfileImage("avatar", true)}
-                  disabled={mediaBusy || saving}
-                >
-                  <Ionicons name="crop-outline" size={15} color={theme.primary} />
-                  <Text style={styles.imageBtnText}>Crop Avatar</Text>
-                </TouchableOpacity>
-
-                {avatarUrl ? (
-                  <TouchableOpacity
-                    style={[styles.removeImageBtn, removingImage === "avatar" && styles.imageBtnDisabled]}
-                    onPress={() => onRemoveProfileImage("avatar")}
-                    disabled={mediaBusy || saving}
-                  >
-                    {removingImage === "avatar" ? (
-                      <ActivityIndicator size="small" color={theme.danger} />
-                    ) : (
-                      <Ionicons name="trash-outline" size={15} color={theme.danger} />
-                    )}
-                    <Text style={styles.removeImageBtnText}>
-                      {removingImage === "avatar" ? "Removing avatar..." : "Remove Avatar"}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
+              if (Platform.OS === 'ios') {
+                ActionSheetIOS.showActionSheetWithOptions(
+                  { options, cancelButtonIndex, destructiveButtonIndex, title: "Cover Image" },
+                  (btnIndex) => {
+                    if (btnIndex === 0) onPickProfileImage("cover", true);
+                    if (btnIndex === 1 && coverImageUrl) onRemoveProfileImage("cover");
+                  }
+                );
+              } else {
+                Alert.alert("Cover Image", "Choose an option", [
+                  { text: "Change Photo", onPress: () => onPickProfileImage("cover", true) },
+                  ...(coverImageUrl ? [{ text: "Remove Photo", style: "destructive", onPress: () => onRemoveProfileImage("cover") } as any] : []),
+                  { text: "Cancel", style: "cancel" }
+                ]);
+              }
+            }}
+          >
+            {coverImageUrl ? (
+              <Image source={{ uri: coverImageUrl }} style={styles.coverImage} contentFit="cover" />
+            ) : (
+              <View style={styles.emptyImageState}>
+                <Ionicons name="image-outline" size={24} color="rgba(255,255,255,0.6)" />
               </View>
+            )}
+            <View style={styles.coverEditOverlay}>
+              <Ionicons name="camera" size={14} color="#FFFFFF" />
+              <Text style={styles.coverEditText}>Edit Cover</Text>
             </View>
+          </TouchableOpacity>
 
-            <View style={styles.mediaGroup}>
-              <Text style={styles.mediaGroupTitle}>Cover</Text>
-              <View style={styles.mediaButtonRow}>
-                <TouchableOpacity
-                  style={[styles.mediaPillBtn, uploadingImage === "cover" && styles.imageBtnDisabled]}
-                  onPress={() => onPickProfileImage("cover", false)}
-                  disabled={mediaBusy || saving}
-                >
-                  {uploadingImage === "cover" ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <Ionicons name="images-outline" size={15} color={theme.primary} />
-                  )}
-                  <Text style={styles.imageBtnText}>
-                    {uploadingImage === "cover" ? "Uploading cover..." : "Change Cover"}
-                  </Text>
-                </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.avatarPreview}
+            activeOpacity={0.9}
+            onPress={() => {
+              const options = ["Change Photo", ...(avatarUrl ? ["Remove Photo"] : []), "Cancel"];
+              const destructiveButtonIndex = avatarUrl ? 1 : undefined;
+              const cancelButtonIndex = avatarUrl ? 2 : 1;
 
-                <TouchableOpacity
-                  style={[styles.mediaPillBtn, uploadingImage === "cover" && styles.imageBtnDisabled]}
-                  onPress={() => onPickProfileImage("cover", true)}
-                  disabled={mediaBusy || saving}
-                >
-                  <Ionicons name="crop-outline" size={15} color={theme.primary} />
-                  <Text style={styles.imageBtnText}>Crop Cover</Text>
-                </TouchableOpacity>
-
-                {coverImageUrl ? (
-                  <TouchableOpacity
-                    style={[styles.removeImageBtn, removingImage === "cover" && styles.imageBtnDisabled]}
-                    onPress={() => onRemoveProfileImage("cover")}
-                    disabled={mediaBusy || saving}
-                  >
-                    {removingImage === "cover" ? (
-                      <ActivityIndicator size="small" color={theme.danger} />
-                    ) : (
-                      <Ionicons name="trash-outline" size={15} color={theme.danger} />
-                    )}
-                    <Text style={styles.removeImageBtnText}>
-                      {removingImage === "cover" ? "Removing cover..." : "Remove Cover"}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
+              if (Platform.OS === 'ios') {
+                ActionSheetIOS.showActionSheetWithOptions(
+                  { options, cancelButtonIndex, destructiveButtonIndex, title: "Profile Photo" },
+                  (btnIndex) => {
+                    if (btnIndex === 0) onPickProfileImage("avatar", true);
+                    if (btnIndex === 1 && avatarUrl) onRemoveProfileImage("avatar");
+                  }
+                );
+              } else {
+                Alert.alert("Profile Photo", "Choose an option", [
+                  { text: "Change Photo", onPress: () => onPickProfileImage("avatar", true) },
+                  ...(avatarUrl ? [{ text: "Remove Photo", style: "destructive", onPress: () => onRemoveProfileImage("avatar") } as any] : []),
+                  { text: "Cancel", style: "cancel" }
+                ]);
+              }
+            }}
+          >
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImage} contentFit="cover" />
+            ) : initials ? (
+              <Text style={styles.avatarInitials}>{initials}</Text>
+            ) : (
+              <Ionicons name="person-outline" size={36} color={theme.mutedText} />
+            )}
+            <View style={styles.avatarCameraBadge}>
+              <Ionicons name="camera" size={16} color="#FFFFFF" />
             </View>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {isVendor ? (
@@ -877,24 +829,18 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     paddingLeft: 10,
   },
 
-  imagePanel: {
-    backgroundColor: isDark ? "#10281F" : theme.card,
-    borderWidth: 1,
-    borderColor: isDark ? "#214534" : theme.border,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 4,
-  },
-  mediaPreviewStack: {
-    marginBottom: 14,
+  profileImagesContainer: {
+    marginBottom: 20,
   },
   coverPreview: {
-    height: 158,
+    height: 120,
     borderRadius: 16,
     overflow: "hidden",
     backgroundColor: isDark ? "#12402A" : "#0F7A4E",
     borderWidth: 1,
     borderColor: theme.border,
+    justifyContent: "center",
+    alignItems: "center",
   },
   coverImage: {
     width: "100%",
@@ -904,76 +850,62 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    backgroundColor: isDark ? "#12402A" : "#0F7A4E",
   },
-  emptyImageText: {
-    fontSize: 12,
+  coverEditOverlay: {
+    position: "absolute",
+    bottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 6,
+  },
+  coverEditText: {
     color: "#FFFFFF",
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "700",
   },
   avatarPreview: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
+    width: 112,
+    height: 112,
+    borderRadius: 56,
     backgroundColor: isDark ? "#183228" : theme.card,
     borderWidth: 4,
-    borderColor: isDark ? "#10281F" : theme.card,
+    borderColor: theme.background,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
-    marginLeft: 18,
-    marginTop: -43,
+    marginLeft: 16,
+    marginTop: -56,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: isDark ? 0.35 : 0.18,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.3 : 0.1,
+    shadowRadius: 8,
     elevation: 4,
   },
   avatarImage: {
     width: "100%",
     height: "100%",
+    borderRadius: 56,
   },
   avatarInitials: {
-    fontSize: 24,
+    fontSize: 32,
     fontWeight: "900",
     color: theme.primary,
   },
-  cropHelpText: {
-    color: theme.mutedText,
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 14,
-  },
-  mediaGroups: {
-    gap: 14,
-  },
-  mediaGroup: {
-    gap: 8,
-  },
-  mediaGroupTitle: {
-    color: theme.text,
-    fontSize: 12,
-    fontWeight: "900",
-    textTransform: "uppercase",
-  },
-  mediaButtonRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  mediaPillBtn: {
-    minHeight: 38,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    backgroundColor: theme.input,
-    flexDirection: "row",
+  avatarCameraBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    backgroundColor: theme.primary,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 11,
-    flexGrow: 1,
+    borderWidth: 3,
+    borderColor: theme.background,
   },
   removeImageBtn: {
     minHeight: 38,
