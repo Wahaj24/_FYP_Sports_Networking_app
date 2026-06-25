@@ -13,7 +13,7 @@ export default function ChangePasswordScreen() {
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
-  
+
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);

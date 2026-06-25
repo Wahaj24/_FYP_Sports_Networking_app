@@ -131,8 +131,11 @@ export default function EditVenue() {
     if (!address.trim()) return 'Address is required';
     if (!city.trim()) return 'City is required';
     if (selectedSports.length === 0) return 'Select at least one sport';
-    if (!pricePerHour.trim() || isNaN(Number(pricePerHour))) return 'Enter a valid price per hour';
+    if (!pricePerHour.trim()) return 'Price per hour is required';
+    if (!/^\d+(\.\d+)?$/.test(pricePerHour.trim())) return 'Price must be a valid number (no letters or special characters)';
     if (Number(pricePerHour) <= 0) return 'Price must be greater than 0';
+    if (capacity.trim() && !/^\d+$/.test(capacity.trim())) return 'Capacity must be a whole number (no letters, decimals, or special characters)';
+    if (capacity.trim() && Number(capacity) < 0) return 'Capacity cannot be negative';
     if (openTime >= closeTime) return 'Opening time must be before closing time';
     return null;
   };
