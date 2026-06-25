@@ -48,8 +48,10 @@ export default function MatchCard({ match, onPress, style }: MatchCardProps) {
   const status = match.status || 'open';
   
   // Host information
-  const hostName = match.profiles?.full_name || match.profiles?.username || 'Host';
-  const hostAvatar = match.profiles?.avatar_url;
+  const rawProfile = match.profiles;
+  const profileObj = Array.isArray(rawProfile) ? rawProfile[0] : rawProfile;
+  const hostName = profileObj?.full_name || profileObj?.username || 'Unknown Host';
+  const hostAvatar = profileObj?.avatar_url;
 
   // Format date/time safely
   let dateText = 'Schedule unavailable';
@@ -95,86 +97,88 @@ export default function MatchCard({ match, onPress, style }: MatchCardProps) {
   const statusStyle = getStatusStyle();
 
   return (
-    <CardWrapper onPress={onPress} style={[styles.card, style] as any}>
-      <View style={styles.header}>
-        {/* Host Avatar or Sport Icon */}
-        <View style={styles.hostRow}>
-          {hostAvatar ? (
-            <Image source={{ uri: hostAvatar }} style={[styles.avatar, { borderColor: theme.border }]} />
-          ) : (
-            <View style={[styles.avatarPlaceholder, { backgroundColor: theme.primary + '11' }]}>
-              <Ionicons name={getSportIcon(sport)} size={18} color={theme.primary} />
-            </View>
-          )}
-          <View>
-            <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700' }]} numberOfLines={1}>
-              {sport} Match
-            </Text>
-            <Text style={[typography.caption, { color: theme.mutedText }]} numberOfLines={1}>
-              Hosted by {hostName}
-            </Text>
-          </View>
-        </View>
-
-        {/* Status badges */}
-        <View style={styles.badgeCol}>
-          <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
-            <Text style={[typography.caption, { color: statusStyle.color, fontWeight: '700', fontSize: 10 }]}>
-              {statusStyle.text}
-            </Text>
-          </View>
-          {isAlmostFull && (
-            <View style={[styles.alertBadge, { backgroundColor: 'rgba(249, 115, 22, 0.08)' }]}>
-              <Text style={[typography.caption, { color: theme.accentOrange, fontWeight: '700', fontSize: 9 }]}>
-                ALMOST FULL
+    <View style={style}>
+      <CardWrapper onPress={onPress} style={styles.card as any}>
+        <View style={styles.header}>
+          {/* Host Avatar or Sport Icon */}
+          <View style={styles.hostRow}>
+            {hostAvatar ? (
+              <Image source={{ uri: hostAvatar }} style={[styles.avatar, { borderColor: theme.border }]} />
+            ) : (
+              <View style={[styles.avatarPlaceholder, { backgroundColor: theme.primary + '11' }]}>
+                <Ionicons name={getSportIcon(sport)} size={18} color={theme.primary} />
+              </View>
+            )}
+            <View>
+              <Text style={[typography.bodyMD, { color: theme.text, fontWeight: '700' }]} numberOfLines={1}>
+                {sport} Match
+              </Text>
+              <Text style={[typography.caption, { color: theme.mutedText }]} numberOfLines={1}>
+                Hosted by {hostName}
               </Text>
             </View>
-          )}
-        </View>
-      </View>
+          </View>
 
-      <View style={styles.divider} />
+          {/* Status badges */}
+          <View style={styles.badgeCol}>
+            <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
+              <Text style={[typography.caption, { color: statusStyle.color, fontWeight: '700', fontSize: 10 }]}>
+                {statusStyle.text}
+              </Text>
+            </View>
+            {isAlmostFull && (
+              <View style={[styles.alertBadge, { backgroundColor: 'rgba(249, 115, 22, 0.08)' }]}>
+                <Text style={[typography.caption, { color: theme.accentOrange, fontWeight: '700', fontSize: 9 }]}>
+                  ALMOST FULL
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
 
-      {/* Date & Location metadata */}
-      <View style={styles.metaSection}>
-        <View style={styles.metaRow}>
-          <Ionicons name="time-outline" size={15} color={theme.mutedText} style={{ marginRight: spacing.sm }} />
-          <Text style={[typography.bodyMD, { color: theme.text }]} numberOfLines={1}>
-            {dateText}
-          </Text>
-        </View>
-        <View style={[styles.metaRow, { marginTop: spacing.xs }]}>
-          <Ionicons name="location-outline" size={15} color={theme.mutedText} style={{ marginRight: spacing.sm }} />
-          <Text style={[typography.bodyMD, { color: theme.text }]} numberOfLines={1}>
-            {location}
-          </Text>
-        </View>
-      </View>
+        <View style={styles.divider} />
 
-      {/* Player Progress Bar */}
-      <View style={[styles.progressSection, { marginTop: spacing.md }]}>
-        <View style={styles.progressLabelRow}>
-          <Text style={[typography.caption, { color: theme.mutedText, fontWeight: '600' }]}>
-            Spots Filled
-          </Text>
-          <Text style={[typography.caption, { color: theme.text, fontWeight: '700' }]}>
-            {currentPlayers} / {maxPlayers} Players
-          </Text>
+        {/* Date & Location metadata */}
+        <View style={styles.metaSection}>
+          <View style={styles.metaRow}>
+            <Ionicons name="time-outline" size={15} color={theme.mutedText} style={{ marginRight: spacing.sm }} />
+            <Text style={[typography.bodyMD, { color: theme.text }]} numberOfLines={1}>
+              {dateText}
+            </Text>
+          </View>
+          <View style={[styles.metaRow, { marginTop: spacing.xs }]}>
+            <Ionicons name="location-outline" size={15} color={theme.mutedText} style={{ marginRight: spacing.sm }} />
+            <Text style={[typography.bodyMD, { color: theme.text }]} numberOfLines={1}>
+              {location}
+            </Text>
+          </View>
         </View>
-        <View style={[styles.progressBarBg, { backgroundColor: theme.border, height: 6 }]}>
-          <View
-            style={[
-              styles.progressBarFill,
-              {
-                width: `${progressRatio * 100}%`,
-                backgroundColor: isAlmostFull ? theme.accentOrange : theme.primary,
-                height: '100%',
-              },
-            ]}
-          />
+
+        {/* Player Progress Bar */}
+        <View style={[styles.progressSection, { marginTop: spacing.md }]}>
+          <View style={styles.progressLabelRow}>
+            <Text style={[typography.caption, { color: theme.mutedText, fontWeight: '600' }]}>
+              Spots Filled
+            </Text>
+            <Text style={[typography.caption, { color: theme.text, fontWeight: '700' }]}>
+              {currentPlayers} / {maxPlayers} Players
+            </Text>
+          </View>
+          <View style={[styles.progressBarBg, { backgroundColor: theme.border, height: 6 }]}>
+            <View
+              style={[
+                styles.progressBarFill,
+                {
+                  width: `${progressRatio * 100}%`,
+                  backgroundColor: isAlmostFull ? theme.accentOrange : theme.primary,
+                  height: '100%',
+                },
+              ]}
+            />
+          </View>
         </View>
-      </View>
-    </CardWrapper>
+      </CardWrapper>
+    </View>
   );
 }
 

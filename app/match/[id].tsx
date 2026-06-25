@@ -7,11 +7,45 @@
  */
 
 import { getCurrentUser } from "@/services/auth";
-import { 
-  getMatchById, 
-  getMatchParticipants, 
-  leaveMatch, 
-  updateMatchStatus, 
+import React, { useState, useCallback, useEffect } from "react";
+import { View, Text, TouchableOpacity, Image, Alert, FlatList, ActivityIndicator, StyleSheet, TextInput, Modal } from "react-native";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { supabase } from "@/utils/supabase";
+import { useTheme } from "@/constants/theme";
+import { useToast } from "@/hooks/useToast";
+import { createReview } from "@/services/reviews";
+import { MatchDetailsSkeleton } from "@/components/ui/LoadingState";
+
+type Participant = {
+  id: string;
+  match_id: string;
+  user_id: string;
+  role: string;
+  status: string;
+  profiles: {
+    id: string;
+    full_name: string | null;
+    username: string | null;
+    avatar_url: string | null;
+    rating: number | null;
+    skill_level: string | null;
+  } | {
+    id: string;
+    full_name: string | null;
+    username: string | null;
+    avatar_url: string | null;
+    rating: number | null;
+    skill_level: string | null;
+  }[] | null;
+};
+import {
+  getMatchById,
+  getMatchParticipants,
+  leaveMatch,
+  updateMatchStatus,
   type MatchRow,
   requestToJoinMatch,
   cancelJoinRequest,
@@ -19,43 +53,14 @@ import {
   getLatestMatchRequest,
   MAX_MATCH_REQUEST_CANCELLATIONS,
 } from "@/services/matches";
-import { createReview } from "@/services/reviews";
-import { supabase } from "@/utils/supabase";
-import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View, ActivityIndicator, Modal } from "react-native";
-import { useTheme } from "@/constants/theme";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
-import { MatchDetailsSkeleton } from "@/components/ui/LoadingState";
-import { useToast } from "@/hooks/useToast";
-
-type Participant = {
-  user_id: string;
-  role: string;
-  status: string;
-  profiles?: { full_name?: string; rating?: number; skill_level?: string; avatar_url?: string } | { full_name?: string; rating?: number; skill_level?: string; avatar_url?: string }[];
-};
-
-const getSportHeroImage = (sportName: string): string => {
-  const s = (sportName || "").toLowerCase();
-  if (s.includes("foot") || s.includes("soccer")) {
-    return "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=800&q=80"; // Soccer field
-  }
-  if (s.includes("cricket")) {
-    return "https://images.unsplash.com/photo-1531415080290-b9b682e547ac?auto=format&fit=crop&w=800&q=80"; // Cricket ground
-  }
-  if (s.includes("badminton")) {
-    return "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=800&q=80"; // Badminton court
-  }
-  if (s.includes("tennis")) {
-    return "https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?auto=format&fit=crop&w=800&q=80"; // Tennis court
-  }
-  if (s.includes("basket")) {
-    return "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=800&q=80"; // Basketball court
-  }
-  return "https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=800&q=80"; // Sports training
+const getSportHeroImage = (s: string) => {
+if (s.includes("tennis")) {
+  return "https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?auto=format&fit=crop&w=800&q=80"; // Tennis court
+}
+if (s.includes("basket")) {
+  return "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=800&q=80"; // Basketball court
+}
+return "https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=800&q=80"; // Sports training
 };
 
 export default function MatchDetail() {
@@ -94,7 +99,7 @@ export default function MatchDetail() {
         getMatchParticipants(id),
       ]);
       setMyUserId(user?.id ?? "");
-      
+
       const fetchedMatch = (matchResult.data as MatchRow) ?? null;
       if (fetchedMatch && syncRes) {
         fetchedMatch.current_players = syncRes.current_players;
@@ -395,7 +400,7 @@ export default function MatchDetail() {
   }
 
   const hostParticipant = participants.find(p => p.role === "host");
-  const hostProfile = hostParticipant 
+  const hostProfile = hostParticipant
     ? (Array.isArray(hostParticipant.profiles) ? hostParticipant.profiles[0] : hostParticipant.profiles)
     : null;
 
@@ -407,8 +412,8 @@ export default function MatchDetail() {
       if (isHost || amAcceptedParticipant) {
         return (
           <View style={styles.actionRow}>
-            <TouchableOpacity 
-              style={[styles.primaryBtn, { backgroundColor: theme.primary }]} 
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
               onPress={() => router.push(`/live-match/${id}` as any)}
             >
               <Ionicons name="trophy-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -457,8 +462,8 @@ export default function MatchDetail() {
                 <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is Full</Text>
               </View>
             ) : (
-              <TouchableOpacity 
-                style={styles.primaryBtn} 
+              <TouchableOpacity
+                style={styles.primaryBtn}
                 onPress={() => router.push({ pathname: "/matchmaking/find-players", params: { match_id: id } })}
                 disabled={actionLoading}
               >
@@ -467,16 +472,16 @@ export default function MatchDetail() {
               </TouchableOpacity>
             )}
           </View>
-          
+
           {/* Live lifecycle action buttons */}
           <View style={styles.actionRow}>
             {match.status === "open" || match.status === "upcoming" || match.status === "full" ? (
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[
-                  styles.primaryBtn, 
+                  styles.primaryBtn,
                   { backgroundColor: theme.success },
                   participants.length < 2 && { opacity: 0.5 }
-                ]} 
+                ]}
                 onPress={async () => {
                   if (participants.length < 2) {
                     Alert.alert("Cannot Start Match", "At least 2 players are required to start the match.");
@@ -491,7 +496,7 @@ export default function MatchDetail() {
                       .select("*", { count: "exact", head: true })
                       .eq("match_id", id)
                       .eq("status", "accepted");
-                    
+
                     if (error) throw error;
 
                     const freshCount = count ?? 0;
@@ -514,8 +519,8 @@ export default function MatchDetail() {
                 <Text style={styles.primaryText}>Start Match</Text>
               </TouchableOpacity>
             ) : match.status === "live" ? (
-              <TouchableOpacity 
-                style={[styles.primaryBtn, { backgroundColor: theme.danger }]} 
+              <TouchableOpacity
+                style={[styles.primaryBtn, { backgroundColor: theme.danger }]}
                 onPress={() => router.push(`/live-match/${id}` as any)}
               >
                 <Ionicons name="logo-youtube" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -527,8 +532,8 @@ export default function MatchDetail() {
           {/* Cancel Match Option if upcoming */}
           {(match.status === "open" || match.status === "upcoming" || match.status === "full") && (
             <View style={styles.actionRow}>
-              <TouchableOpacity 
-                style={styles.dangerBtn} 
+              <TouchableOpacity
+                style={styles.dangerBtn}
                 onPress={() => setShowCancelModal(true)}
                 disabled={cancelLoading}
               >
@@ -643,7 +648,7 @@ export default function MatchDetail() {
                 colors={["transparent", "rgba(0,0,0,0.3)", theme.background]}
                 style={styles.heroScrim}
               />
-              
+
               {/* Floating rounded back button */}
               <TouchableOpacity onPress={() => router.back()} style={[styles.floatingBackBtn, { top: Math.max(16, insets.top) }]}>
                 <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
@@ -675,7 +680,7 @@ export default function MatchDetail() {
                     {new Date(match.scheduled_at).toLocaleDateString([], { month: "short", day: "numeric" })} · {new Date(match.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </Text>
                 </View>
-                
+
                 <View style={styles.scoreboardTeamsRow}>
                   <View style={styles.scoreboardTeam}>
                     <View style={styles.jerseyIconContainer}>
@@ -683,11 +688,11 @@ export default function MatchDetail() {
                     </View>
                     <Text style={styles.teamText} numberOfLines={1}>Team A</Text>
                   </View>
-                  
+
                   <View style={styles.scoreboardDivider}>
                     <Text style={styles.vsText}>VS</Text>
                   </View>
-                  
+
                   <View style={styles.scoreboardTeam}>
                     <View style={[styles.jerseyIconContainer, { backgroundColor: `${theme.secondary}15`, borderColor: `${theme.secondary}30` }]}>
                       <Ionicons name="shirt" size={24} color={theme.secondary} />
@@ -695,8 +700,8 @@ export default function MatchDetail() {
                     <Text style={styles.teamText} numberOfLines={1}>Team B</Text>
                   </View>
                 </View>
-                
-                <TouchableOpacity 
+
+                <TouchableOpacity
                   style={styles.scoreboardCta}
                   onPress={() => router.push(`/live-match/${id}` as any)}
                 >
@@ -778,21 +783,21 @@ export default function MatchDetail() {
               {/* Host Profile */}
               <Text style={styles.subSectionTitle}>Hosted By</Text>
               {hostProfile ? (
-                <TouchableOpacity 
-                  style={styles.hostProfileContainer} 
+                <TouchableOpacity
+                  style={styles.hostProfileContainer}
                   onPress={() => router.push(`/player/${hostParticipant?.user_id}` as any)}
                 >
                   <View style={{ position: 'relative' }}>
-                    <Image 
-                      source={{ uri: hostProfile.avatar_url || "https://i.pravatar.cc/150?img=12" }} 
-                      style={styles.hostAvatar} 
+                    <Image
+                      source={{ uri: hostProfile.avatar_url || "https://i.pravatar.cc/150?img=12" }}
+                      style={styles.hostAvatar}
                     />
                     <View style={styles.crownBadge}>
                       <Ionicons name="ribbon" size={10} color="#FFFFFF" />
                     </View>
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.hostName}>{hostProfile.full_name || "Match Host"}</Text>
+                    <Text style={styles.hostName}>{hostProfile.full_name || hostProfile.username || "Unknown Host"}</Text>
                     <Text style={styles.hostMeta}>
                       {hostProfile.skill_level || "Intermediate"} · ⭐ {(hostProfile.rating ?? 4.5).toFixed(1)}
                     </Text>
@@ -888,8 +893,8 @@ export default function MatchDetail() {
                 </Text>
               </View>
               {match.status === "completed" && item.user_id !== myUserId ? (
-                <TouchableOpacity 
-                  style={styles.rateBtn} 
+                <TouchableOpacity
+                  style={styles.rateBtn}
                   onPress={(e) => {
                     e.stopPropagation();
                     submitReview(item.user_id);
@@ -929,7 +934,7 @@ export default function MatchDetail() {
             <Text style={styles.modalDescription}>
               Are you sure you want to cancel this match? This action is permanent and all participants will be notified.
             </Text>
-            
+
             <TextInput
               style={styles.textInput}
               placeholder="Enter reason for cancellation (required)..."
@@ -940,10 +945,10 @@ export default function MatchDetail() {
               numberOfLines={4}
               editable={!cancelLoading}
             />
-            
+
             <View style={styles.modalActions}>
-              <TouchableOpacity 
-                style={styles.modalCancelBtn} 
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
                 onPress={() => {
                   setShowCancelModal(false);
                   setCancelReasonText("");
@@ -952,17 +957,17 @@ export default function MatchDetail() {
               >
                 <Text style={styles.modalCancelText}>Go Back</Text>
               </TouchableOpacity>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[
-                  styles.modalSubmitBtn, 
+                  styles.modalSubmitBtn,
                   (!cancelReasonText.trim() || cancelLoading) && styles.modalSubmitBtnDisabled
-                ]} 
+                ]}
                 onPress={async () => {
                   if (!cancelReasonText.trim() || !id || !match) return;
-                  
+
                   const prevMatchState = { ...match };
                   const reason = cancelReasonText.trim();
-                  
+
                   // 1. Optimistic UI update: instantly set to cancelled status
                   setMatch({
                     ...match,
@@ -970,17 +975,17 @@ export default function MatchDetail() {
                     cancel_reason: reason,
                     cancelled_by: "host",
                   });
-                  
+
                   // 2. Instantly close modal and clear inputs to prevent stuck feel
                   setShowCancelModal(false);
                   setCancelReasonText("");
                   setCancelLoading(true);
-                  
+
                   try {
                     // 3. Sync update with server in background
                     const { error } = await updateMatchStatus(id, "cancelled", reason);
                     if (error) throw error;
-                    
+
                     // 4. Silent refresh in background
                     load();
                   } catch (err: any) {
@@ -1047,7 +1052,7 @@ const getStyles = (theme: any, isDark: boolean, gradients: any) => StyleSheet.cr
   },
   headerTitle: { color: theme.text, fontSize: 20, fontWeight: "800" },
   card: { backgroundColor: theme.card, margin: 16, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
-  
+
   matchHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   sportBadge: { flexDirection: "row", alignItems: "center", backgroundColor: theme.softGreen, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, gap: 4 },
   sportBadgeText: { fontSize: 12, fontWeight: "700", color: theme.success },
@@ -1057,12 +1062,12 @@ const getStyles = (theme: any, isDark: boolean, gradients: any) => StyleSheet.cr
   title: { fontSize: 20, fontWeight: "800", color: theme.text },
   descriptionText: { fontSize: 14, color: theme.mutedText, marginTop: 6, lineHeight: 20 },
   divider: { height: 1, backgroundColor: theme.border, marginVertical: 14 },
-  
+
   detailRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12, gap: 10 },
   detailIcon: { marginTop: 2 },
   detailLabel: { fontSize: 11, fontWeight: "800", color: theme.mutedText, textTransform: "uppercase", letterSpacing: 0.5 },
   detailValue: { fontSize: 14, fontWeight: "600", color: theme.text, marginTop: 2 },
-  
+
   statsRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 14, marginTop: 8 },
   statCol: { flex: 1, alignItems: "center", gap: 4 },
   statLabel: { fontSize: 11, fontWeight: "800", color: theme.mutedText, textTransform: "uppercase" },

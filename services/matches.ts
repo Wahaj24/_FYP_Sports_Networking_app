@@ -34,6 +34,12 @@ export type MatchRow = {
   ended_at?: string | null;
   cancel_reason?: string | null;
   cancelled_by?: string | null;
+  profiles?: {
+    id: string;
+    full_name?: string | null;
+    username?: string | null;
+    avatar_url?: string | null;
+  } | null;
 };
 
 export type DiscoverMatchesFilters = {
@@ -535,36 +541,24 @@ export async function getDiscoverableMatches(
     finalMatches: 0,
   };
 
-  const {
-    data: { session },
-    error: authError,
-  } = await supabase.auth.getSession();
+  const { data: { user } } = await supabase.auth.getUser();
+  const now = new Date();
 
-  if (authError) {
-    throw authError;
-  }
-
-  const user = session?.user ?? null;
-
-  const queryLimit = Math.max(filters.limit ?? 20, DISCOVER_FETCH_LIMIT);
-  const { data, error } = await supabase
+  // Fetch matches from supabase, joining profiles to get the host's details
+  const { data: rawMatches, error } = await supabase
     .from("matches")
-    .select(
-      "id, host_user_id, venue_id, venue_slot_id, venue_booking_id, sport, level, location, scheduled_at, max_players, current_players, status, title, description, home_score, away_score, winner_team, started_at, ended_at"
-    )
-    .order("scheduled_at", { ascending: true })
-    .limit(queryLimit);
+    .select("*, profiles:host_user_id(id, full_name, username, avatar_url)")
+    .order("scheduled_at", { ascending: true });
 
   if (error) {
-    throw new Error(error.message || "Failed to load matches");
+    throw error;
   }
 
-  const rawMatches = (data as MatchRow[] | null) ?? [];
-  debugCounts.rawMatches = rawMatches.length;
+  const matchesList = rawMatches || [];
+  debugCounts.rawMatches = matchesList.length;
 
-  const now = new Date();
-  const discoverableMatches = rawMatches.filter((match) =>
-    isDiscoverableMatch(match, now)
+  const discoverableMatches = matchesList.filter((match) =>
+    isDiscoverableMatch(match as any, now)
   );
   debugCounts.afterStatusFilter = discoverableMatches.length;
 
@@ -625,7 +619,7 @@ export async function getMatchById(matchId: string) {
 
   return supabase
     .from("matches")
-    .select("id, title, description, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, cancel_reason, cancelled_by, venue_booking_id")
+    .select("id, title, description, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, cancel_reason, cancelled_by, venue_booking_id, profiles:host_user_id(id, full_name, username, avatar_url)")
     .eq("id", matchId)
     .single();
 }
@@ -642,7 +636,7 @@ export async function getMatchParticipants(matchId: string) {
 
   return supabase
     .from("match_participants")
-    .select("id, match_id, user_id, role, status, profiles(id, full_name, avatar_url, rating, skill_level)")
+    .select("id, match_id, user_id, role, status, profiles(id, full_name, username, avatar_url, rating, skill_level)")
     .eq("match_id", matchId)
     .eq("status", "accepted")
     .order("created_at", { ascending: true });
@@ -772,35 +766,35 @@ export async function requestToJoinMatch(matchId: string) {
 
   const requestMutation = existingRequest
     ? supabase
-        .from("match_requests")
-        .update(requestPayload)
-        .eq("id", existingRequest.id)
-        .select()
-        .single()
+      .from("match_requests")
+      .update(requestPayload)
+      .eq("id", existingRequest.id)
+      .select()
+      .single()
     : supabase
-        .from("match_requests")
-        .insert({
-          ...requestPayload,
-          cancel_count: 0,
-        })
-        .select()
-        .single();
+      .from("match_requests")
+      .insert({
+        ...requestPayload,
+        cancel_count: 0,
+      })
+      .select()
+      .single();
 
   let { data, error } = await requestMutation;
 
   if (error && String(error.message ?? "").toLowerCase().includes("cancel_count")) {
     const fallbackMutation = existingRequest
       ? supabase
-          .from("match_requests")
-          .update(requestPayload)
-          .eq("id", existingRequest.id)
-          .select()
-          .single()
+        .from("match_requests")
+        .update(requestPayload)
+        .eq("id", existingRequest.id)
+        .select()
+        .single()
       : supabase
-          .from("match_requests")
-          .insert(requestPayload)
-          .select()
-          .single();
+        .from("match_requests")
+        .insert(requestPayload)
+        .select()
+        .single();
 
     ({ data, error } = await fallbackMutation);
   }

@@ -64,15 +64,15 @@ export default function Onboarding() {
 
       let profile:
         | {
-            favorite_sport: string | null;
-            skill_level: string | null;
-            city: string | null;
-            latitude: number | null;
-            longitude: number | null;
-            gender?: string | null;
-            availability?: AvailabilitySlot[] | string | null;
-            preferred_times?: string[] | null;
-          }
+          favorite_sport: string | null;
+          skill_level: string | null;
+          city: string | null;
+          latitude: number | null;
+          longitude: number | null;
+          gender?: string | null;
+          availability?: AvailabilitySlot[] | string | null;
+          preferred_times?: string[] | null;
+        }
         | null = null;
       let error: Error | null = null;
 

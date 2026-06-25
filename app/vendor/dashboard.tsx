@@ -378,7 +378,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     justifyContent: 'center',
   },
 
-  listContent: { padding: 16, paddingBottom: 40 },
+  listContent: { padding: 16, paddingBottom: 130 },
 
   statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   statCard: {

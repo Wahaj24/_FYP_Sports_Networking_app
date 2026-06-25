@@ -14,7 +14,7 @@ async function getMatchById(supabase, matchId) {
   return supabase
     .from("matches")
     .select(
-      "id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, title, description"
+      "id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, title, description, profiles:host_user_id(id, full_name, username, avatar_url)"
     )
     .eq("id", matchId)
     .single();
@@ -139,7 +139,7 @@ router.get(
     const { data, error } = await req.supabase
       .from("matches")
       .select(
-        "id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id"
+        "id, sport, level, location, scheduled_at, max_players, current_players, status, host_user_id, venue_id, profiles:host_user_id(id, full_name, username, avatar_url)"
       )
       .gte("scheduled_at", new Date().toISOString())
       .order("scheduled_at", { ascending: true })
