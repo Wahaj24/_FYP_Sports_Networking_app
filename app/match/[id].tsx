@@ -72,6 +72,7 @@ export default function MatchDetail() {
   const [myRequestStatus, setMyRequestStatus] = useState<string | null>(null);
   const [myRequestType, setMyRequestType] = useState<"request" | "invite" | null>(null);
   const [myRequestCancelCount, setMyRequestCancelCount] = useState(0);
+  const [myRequestAttemptCount, setMyRequestAttemptCount] = useState(0);
   const [rating, setRating] = useState("5");
   const [feedback, setFeedback] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -114,7 +115,7 @@ export default function MatchDetail() {
           getLatestMatchRequest(id, user.id),
           supabase
             .from("match_invites")
-            .select("status, created_at")
+            .select("status, created_at, attempt_count")
             .eq("match_id", id)
             .eq("invited_user_id", user.id)
             .order("created_at", { ascending: false })
@@ -129,7 +130,7 @@ export default function MatchDetail() {
 
         const isAccepted = myParticipation?.status === "accepted";
 
-        let latestActive: { status: string; created_at: string; type: "request" | "invite" } | null = null;
+        let latestActive: { status: string; created_at: string; type: "request" | "invite"; attempt_count?: number | null } | null = null;
         if (latestRequest && latestInvite) {
           const reqTime = new Date(latestRequest.created_at).getTime();
           const invTime = new Date(latestInvite.created_at).getTime();
@@ -138,42 +139,61 @@ export default function MatchDetail() {
               status: latestRequest.status,
               created_at: latestRequest.created_at,
               type: "request",
+              attempt_count: latestRequest.attempt_count,
             };
           } else {
-            latestActive = { status: latestInvite.status, created_at: latestInvite.created_at, type: "invite" };
+            latestActive = {
+              status: latestInvite.status,
+              created_at: latestInvite.created_at,
+              type: "invite",
+              attempt_count: latestInvite.attempt_count,
+            };
           }
         } else if (latestRequest) {
           latestActive = {
             status: latestRequest.status,
             created_at: latestRequest.created_at,
             type: "request",
+            attempt_count: latestRequest.attempt_count,
           };
         } else if (latestInvite) {
-          latestActive = { status: latestInvite.status, created_at: latestInvite.created_at, type: "invite" };
+          latestActive = {
+            status: latestInvite.status,
+            created_at: latestInvite.created_at,
+            type: "invite",
+            attempt_count: latestInvite.attempt_count,
+          };
         }
+
+        const attemptCount = Number(latestActive?.attempt_count ?? latestRequest?.attempt_count ?? latestInvite?.attempt_count ?? 0);
 
         if (isAccepted) {
           setMyRequestStatus("accepted");
           setMyRequestType(null);
           setMyRequestCancelCount(cancelCount);
+          setMyRequestAttemptCount(attemptCount);
         } else if (myParticipation?.status === "left") {
           // If they left, they can request again
           setMyRequestStatus("left");
           setMyRequestType(null);
           setMyRequestCancelCount(cancelCount);
+          setMyRequestAttemptCount(attemptCount);
         } else if (latestActive) {
           setMyRequestStatus(latestActive.status);
           setMyRequestType(latestActive.type);
           setMyRequestCancelCount(cancelCount);
+          setMyRequestAttemptCount(attemptCount);
         } else {
           setMyRequestStatus(null);
           setMyRequestType(null);
           setMyRequestCancelCount(0);
+          setMyRequestAttemptCount(0);
         }
       } else {
         setMyRequestStatus(null);
         setMyRequestType(null);
         setMyRequestCancelCount(0);
+        setMyRequestAttemptCount(0);
       }
     } catch (err) {
       if (__DEV__) {
@@ -525,12 +545,12 @@ export default function MatchDetail() {
       <View style={{ gap: 8 }}>
         {!amAcceptedParticipant ? (
           <>
-            {myRequestStatus === null && match.status === "open" && !hasReachedCancelLimit && (
+            {myRequestStatus === null && match.status === "open" && !(hasReachedCancelLimit || myRequestAttemptCount >= 2) && (
               <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
                 <Text style={styles.primaryText}>Request to Join</Text>
               </TouchableOpacity>
             )}
-            {myRequestStatus === null && match.status === "open" && hasReachedCancelLimit && (
+            {myRequestStatus === null && match.status === "open" && (hasReachedCancelLimit || myRequestAttemptCount >= 2) && (
               <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
                 <Text style={[styles.primaryText, { color: theme.mutedText }]}>Request limit reached</Text>
               </View>
@@ -551,17 +571,17 @@ export default function MatchDetail() {
                 <Text style={styles.primaryText}>Go to Requests</Text>
               </TouchableOpacity>
             )}
-            {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "open" && !hasReachedCancelLimit && (
+            {(myRequestStatus === "rejected" || myRequestStatus === "declined" || myRequestStatus === "cancelled") && match.status === "open" && !(hasReachedCancelLimit || myRequestAttemptCount >= 2) && (
               <TouchableOpacity style={styles.primaryBtn} onPress={onRequestJoin} disabled={actionLoading}>
                 <Text style={styles.primaryText}>Request Again</Text>
               </TouchableOpacity>
             )}
-            {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "open" && hasReachedCancelLimit && (
+            {(myRequestStatus === "rejected" || myRequestStatus === "declined" || myRequestStatus === "cancelled") && match.status === "open" && (hasReachedCancelLimit || myRequestAttemptCount >= 2) && (
               <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
                 <Text style={[styles.primaryText, { color: theme.mutedText }]}>Request limit reached</Text>
               </View>
             )}
-            {(myRequestStatus === "rejected" || myRequestStatus === "cancelled") && match.status === "full" && (
+            {(myRequestStatus === "rejected" || myRequestStatus === "declined" || myRequestStatus === "cancelled") && match.status === "full" && (
               <View style={[styles.primaryBtn, { backgroundColor: theme.chip }]}>
                 <Text style={[styles.primaryText, { color: theme.mutedText }]}>Match is full</Text>
               </View>
@@ -601,7 +621,7 @@ export default function MatchDetail() {
       <FlatList
         data={participants}
         keyExtractor={(item) => item.user_id}
-        contentContainerStyle={{ paddingBottom: hasCtaActions ? 180 : 60 }}
+        contentContainerStyle={{ paddingBottom: hasCtaActions ? insets.bottom + 180 : insets.bottom + 60 }}
         ListHeaderComponent={
           <View>
             {/* Cinematic Full-Bleed Hero Header */}
@@ -811,7 +831,13 @@ export default function MatchDetail() {
                   {myRequestStatus === "rejected" && !amAcceptedParticipant && !isPastMatch && (
                     <View style={styles.rejectedBanner}>
                       <Ionicons name="close-circle-outline" size={16} color={theme.danger} />
-                      <Text style={styles.rejectedBannerText}>Your join request was declined</Text>
+                      <Text style={styles.rejectedBannerText}>Request was declined.</Text>
+                    </View>
+                  )}
+                  {myRequestStatus === "declined" && !amAcceptedParticipant && !isPastMatch && (
+                    <View style={styles.rejectedBanner}>
+                      <Ionicons name="close-circle-outline" size={16} color={theme.danger} />
+                      <Text style={styles.rejectedBannerText}>Invite was rejected.</Text>
                     </View>
                   )}
                   {myRequestStatus === "cancelled" && !amAcceptedParticipant && !isPastMatch && (
@@ -820,11 +846,11 @@ export default function MatchDetail() {
                       <Text style={[styles.rejectedBannerText, { color: theme.mutedText }]}>Your join request was withdrawn</Text>
                     </View>
                   )}
-                  {hasReachedCancelLimit && !amAcceptedParticipant && !isPastMatch && (
+                  {(hasReachedCancelLimit || myRequestAttemptCount >= 2) && !amAcceptedParticipant && !isPastMatch && (
                     <View style={[styles.rejectedBanner, { backgroundColor: theme.chip, borderColor: theme.border }]}>
                       <Ionicons name="ban-outline" size={16} color={theme.mutedText} />
                       <Text style={[styles.rejectedBannerText, { color: theme.mutedText }]}>
-                        You have already cancelled this request multiple times. You can no longer request to join this match.
+                        You have reached the maximum request limit.
                       </Text>
                     </View>
                   )}
@@ -845,8 +871,8 @@ export default function MatchDetail() {
         renderItem={({ item }) => {
           const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
           return (
-            <TouchableOpacity 
-              style={styles.participant} 
+            <TouchableOpacity
+              style={styles.participant}
               onPress={() => router.push(`/player/${item.user_id}` as any)}
             >
               <Image
@@ -889,7 +915,7 @@ export default function MatchDetail() {
 
       {/* Floating Sticky Bottom CTA */}
       {hasCtaActions && (
-        <View style={[styles.stickyBottomBar, { paddingBottom: Math.max(16, insets.bottom) }]}>
+        <View style={[styles.stickyBottomBar, { paddingBottom: Math.max(20, insets.bottom) }]}>
           {renderStickyActions()}
         </View>
       )}

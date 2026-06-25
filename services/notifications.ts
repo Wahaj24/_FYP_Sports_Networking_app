@@ -82,7 +82,7 @@ export async function createNotification(payload: CreateNotificationPayload): Pr
       .from("user_settings")
       .select("notify_messages, notify_match_invites, notify_match_updates")
       .eq("user_id", payload.userId)
-      .single();
+      .maybeSingle();
 
     if (settings) {
       if (payload.type === "chat_message" && settings.notify_messages === false) {
@@ -101,16 +101,31 @@ export async function createNotification(payload: CreateNotificationPayload): Pr
       }
     }
 
+    if (__DEV__) {
+      console.log("[NOTIFICATION_DEBUG] Inserting notification:", JSON.stringify({
+        user_id: payload.userId,
+        type: payload.type,
+        title: payload.title,
+        body: payload.message,
+        related_match_id: payload.relatedId ?? null,
+      }));
+    }
+
     const { error } = await supabase.from("notifications").insert({
       user_id: payload.userId,
       type: payload.type,
       title: payload.title,
-      message: payload.message,
-      related_id: payload.relatedId ?? null,
+      body: payload.message,
+      related_match_id: payload.relatedId ?? null,
       is_read: false,
     });
 
-    if (error) return { success: false, error: error.message };
+    if (error) {
+      if (__DEV__) {
+        console.error("[NOTIFICATION_DEBUG] Insert failed:", JSON.stringify(error));
+      }
+      return { success: false, error: error.message };
+    }
     return { success: true, error: null };
   } catch (err: any) {
     console.error("[notifications] Create error:", err);
@@ -139,7 +154,19 @@ export async function getUserNotifications(): Promise<{
       .limit(100);
 
     if (error) return { notifications: [], error: error.message };
-    return { notifications: (data ?? []) as AppNotification[], error: null };
+
+    const mapped = (data ?? []).map((row: any) => ({
+      id: row.id,
+      user_id: row.user_id,
+      type: row.type,
+      title: row.title,
+      message: row.body,
+      related_id: row.related_match_id,
+      is_read: row.is_read,
+      created_at: row.created_at,
+    }));
+
+    return { notifications: mapped as AppNotification[], error: null };
   } catch (err: any) {
     return { notifications: [], error: err?.message || "Failed to load notifications" };
   }
@@ -251,7 +278,18 @@ export function subscribeToNotifications(
       },
       (payload: any) => {
         if (payload.new) {
-          callback(payload.new as AppNotification);
+          const row = payload.new;
+          const mappedNotification: AppNotification = {
+            id: row.id,
+            user_id: row.user_id,
+            type: row.type,
+            title: row.title,
+            message: row.body,
+            related_id: row.related_match_id,
+            is_read: row.is_read,
+            created_at: row.created_at,
+          };
+          callback(mappedNotification);
         }
       }
     )

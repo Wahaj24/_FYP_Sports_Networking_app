@@ -347,7 +347,11 @@ export default function NotificationsScreen() {
 
       // Update local state immediately to update the processed request card's status
       setRequests((prev) =>
-        prev.map((r) => (r.id === item.id ? { ...r, status } : r))
+        prev.map((r) =>
+          r.id === item.id
+            ? { ...r, status: status === "rejected" && item.type === "invite" ? "declined" : status }
+            : r
+        )
       );
 
       loadRequests();
@@ -506,21 +510,22 @@ export default function NotificationsScreen() {
               const isMatchCompleted = !isMatchDeleted && item.match_status === "completed";
               const isMatchLive = !isMatchDeleted && item.match_status === "live";
 
-              const isMatchFull = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && (
-                item.match_status === "full" ||
-                (item.match_current_players !== undefined && item.match_max_players !== undefined && item.match_current_players >= item.match_max_players)
-              );
-
-              const isMatchExpired = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && 
-                item.match_scheduled_at && new Date(item.match_scheduled_at).getTime() < Date.now() && 
-                (item.match_status === "open" || item.match_status === "upcoming" || item.match_status === "full");
-
-              const cannotAccept = isMatchDeleted || isMatchCancelled || isMatchCompleted || isMatchLive || isMatchFull || isMatchExpired;
+              const isMatchFull = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && (item.match_current_players || 0) >= (item.match_max_players || 0);
+              const isMatchExpired = !isMatchDeleted && !isMatchCancelled && !isMatchCompleted && !isMatchLive && !isMatchFull && new Date(item.match_scheduled_at || 0).getTime() < Date.now();
+              const cannotAccept = isMatchDeleted || isMatchCancelled || isMatchCompleted || isMatchExpired || isMatchFull || isMatchLive;
               const isPendingAction = item.status === "pending" || item.status === "invited";
 
               return (
                 <TouchableOpacity
-                  activeOpacity={0.85}
+                  style={[
+                    styles.reqCard,
+                    (item.status === "pending" || item.status === "invited") && styles.reqPending,
+                    item.status === "accepted" && styles.reqAccepted,
+                    (item.status === "rejected" || item.status === "declined") && styles.reqRejected,
+                    item.status === "cancelled" && styles.reqCancelled,
+                  ]}
+                  activeOpacity={0.7}
+                  disabled={isMatchDeleted}
                   onPress={() => {
                     if (isMatchDeleted) {
                       Alert.alert("Match Not Available", "This match has been deleted and cannot be viewed.");
@@ -528,48 +533,31 @@ export default function NotificationsScreen() {
                       router.push(`/match/${item.match_id}` as any);
                     }
                   }}
-                  style={[
-                    styles.reqCard,
-                    item.status === "pending" && styles.reqPending,
-                    item.status === "invited" && styles.reqPending,
-                    item.status === "accepted" && styles.reqAccepted,
-                    item.status === "rejected" && styles.reqRejected,
-                    item.status === "cancelled" && styles.reqCancelled,
-                  ]}
                 >
-                  {/* Card Header: Type Badge & Status Badge */}
+                  {/* Status header */}
                   <View style={styles.cardHeaderRow}>
                     <View style={[
                       styles.typeBadge,
                       item.type === "invite" ? styles.typeInviteBadge : styles.typeRequestBadge
                     ]}>
                       <Ionicons
-                        name={item.type === "invite" ? "mail-outline" : "person-add-outline"}
+                        name={item.type === "invite" ? "mail" : "person-add"}
                         size={12}
                         color={item.type === "invite" ? theme.primary : theme.warning}
                       />
                       <Text style={[
                         styles.typeBadgeText,
-                        item.type === "invite" ? { color: theme.primary } : { color: theme.warning }
+                        { color: item.type === "invite" ? theme.primary : theme.warning }
                       ]}>
-                        {item.type === "invite" ? "Match Invite" : "Join Request"}
+                        {item.type === "invite" ? "Invitation" : "Join Request"}
                       </Text>
                     </View>
-
-                    <View
-                      style={[
-                        styles.reqStatus,
-                        (item.status === "pending" || item.status === "invited") && { backgroundColor: theme.warning + "22" },
-                        item.status === "accepted" && { backgroundColor: theme.success + "22" },
-                        item.status === "rejected" && { backgroundColor: theme.danger + "22" },
-                        item.status === "cancelled" && { backgroundColor: theme.chip },
-                      ]}
-                    >
+                    <View style={styles.statusBadge}>
                       <Text style={[
                         styles.reqStatusText,
                         (item.status === "pending" || item.status === "invited") && { color: theme.warning },
                         item.status === "accepted" && { color: theme.success },
-                        item.status === "rejected" && { color: theme.danger },
+                        (item.status === "rejected" || item.status === "declined") && { color: theme.danger },
                         item.status === "cancelled" && { color: theme.mutedText },
                       ]}>
                         {item.status === "cancelled" ? "withdrawn" : item.status}
@@ -696,13 +684,13 @@ export default function NotificationsScreen() {
                   </TouchableOpacity>
 
                   {/* Resolved final history banner (shown for processed requests OR terminal matches) */}
-                  {(item.status === "accepted" || item.status === "rejected" || item.status === "cancelled" || cannotAccept) ? (
+                  {(item.status === "accepted" || item.status === "rejected" || item.status === "declined" || item.status === "cancelled" || cannotAccept) ? (
                     <>
                       <View style={[
                         styles.resolvedStatusBanner,
                         (item.status === "accepted" || (cannotAccept && !isMatchDeleted && !isMatchCancelled && !isMatchExpired))
                           ? styles.bannerAccepted
-                          : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                          : (item.status === "rejected" || item.status === "declined" || isMatchDeleted || isMatchCancelled || isMatchExpired)
                           ? styles.bannerRejected
                           : styles.bannerCancelled
                       ]}>
@@ -710,7 +698,7 @@ export default function NotificationsScreen() {
                           name={
                             item.status === "accepted"
                               ? "checkmark-circle"
-                              : item.status === "rejected"
+                              : (item.status === "rejected" || item.status === "declined")
                               ? "close-circle"
                               : isMatchDeleted
                               ? "trash"
@@ -724,7 +712,7 @@ export default function NotificationsScreen() {
                           color={
                             (item.status === "accepted" || isMatchCompleted || isMatchLive)
                               ? theme.success
-                              : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                              : (item.status === "rejected" || item.status === "declined" || isMatchDeleted || isMatchCancelled || isMatchExpired)
                               ? theme.danger
                               : theme.mutedText
                           }
@@ -733,24 +721,20 @@ export default function NotificationsScreen() {
                           styles.resolvedStatusText,
                           (item.status === "accepted" || isMatchCompleted || isMatchLive)
                             ? { color: theme.success }
-                            : (item.status === "rejected" || isMatchDeleted || isMatchCancelled || isMatchExpired)
+                            : (item.status === "rejected" || item.status === "declined" || isMatchDeleted || isMatchCancelled || isMatchExpired)
                             ? { color: theme.danger }
                             : { color: theme.mutedText }
                         ]}>
                           {item.status === "accepted"
                             ? "Accepted"
-                            : item.status === "rejected"
-                            ? "Rejected"
+                            : (item.status === "rejected" || item.status === "declined")
+                            ? (item.type === "invite" ? "Declined" : "Rejected")
                             : item.status === "cancelled"
-                            ? item.type === "join_request"
+                            ? (item.type === "join_request"
                               ? "Cancelled by User"
-                              : "Cancelled"
+                              : "Cancelled")
                             : isMatchDeleted
                             ? "Match No Longer Available"
-                            : isMatchCancelled
-                            ? "Match Cancelled"
-                            : isMatchCompleted
-                            ? "Match Completed"
                             : isMatchExpired
                             ? "Match Expired"
                             : isMatchFull

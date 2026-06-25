@@ -81,6 +81,7 @@ type MatchRequestRow = {
   updated_at?: string | null;
   cancel_count?: number | null;
   cancelled_at?: string | null;
+  attempt_count?: number | null;
 };
 
 const DISCOVER_FETCH_LIMIT = 100;
@@ -106,13 +107,13 @@ type CancelMatchRequestRpcResult = {
 
 function logInviteAcceptDebug(label: string, value: unknown) {
   if (__DEV__) {
-    console.log(`[InviteAcceptDebug] ${label}=`, value);
+    console.log(`[INVITE_ACCEPT_DEBUG] ${label}=`, value);
   }
 }
 
 function logInviteAcceptPath(label: string, value: unknown) {
   if (__DEV__) {
-    console.log(`[InviteAcceptPath] ${label}=`, value);
+    console.log(`[INVITE_ACCEPT_DEBUG] (path) ${label}=`, value);
   }
 }
 
@@ -244,14 +245,7 @@ export async function joinMatchAtomic(
   userId: string
 ): Promise<{ data: JoinMatchAtomicResult | null; error: Error | null }> {
   try {
-    if (__DEV__) {
-      const caller =
-        new Error().stack
-          ?.split("\n")
-          .map((line) => line.trim())
-          .find((line) => line.includes("respondTo") || line.includes("updateInviteStatus")) ?? "unknown";
-      console.log("[JoinMatchAtomicCalled] matchId=", matchId, "userId=", userId, "caller=", caller);
-    }
+    console.log("[JOIN_MATCH] starting — matchId=", matchId, "userId=", userId);
 
     if (!matchId || !userId) {
       throw new Error("Match and user are required to join.");
@@ -262,6 +256,8 @@ export async function joinMatchAtomic(
       .select("id, host_user_id, scheduled_at, status, current_players, max_players")
       .eq("id", matchId)
       .single();
+
+    console.log("[JOIN_MATCH] match lookup=", JSON.stringify({ match, matchError: matchError ? { code: (matchError as any).code, message: matchError.message } : null }));
 
     if (matchError || !match) {
       throw matchError ?? new Error("Match not found");
@@ -285,14 +281,24 @@ export async function joinMatchAtomic(
       throw new Error("This match is no longer open for joining.");
     }
 
-    const { data, error } = await supabase
+    console.log("[JOIN_MATCH] before rpc — match.status=", match.status, "current_players=", match.current_players, "/", match.max_players);
+
+    const { data: rows, error } = await supabase
       .rpc("join_match_atomic", {
         match_id_input: matchId,
         user_id_input: userId,
-      })
-      .single();
+      });
+
+    console.log("[JOIN_MATCH] rpc result=", JSON.stringify({ data: rows, error: error ? { code: (error as any).code, message: error.message, details: (error as any).details, hint: (error as any).hint } : null }));
 
     if (error) {
+      console.log("[JOIN_MATCH] rpc error details=", JSON.stringify({
+        code: (error as any).code,
+        message: error.message,
+        details: (error as any).details,
+        hint: (error as any).hint,
+      }));
+
       const normalized = error.message?.toLowerCase() ?? "";
       if (normalized.includes("already_joined")) {
         throw new Error("You already joined this match.");
@@ -309,11 +315,20 @@ export async function joinMatchAtomic(
       throw error;
     }
 
+    // join_match_atomic returns a TABLE — Supabase returns an array; read the first row.
+    const data = Array.isArray(rows) ? rows[0] ?? null : rows ?? null;
+
+    console.log("[JOIN_MATCH] final result=", JSON.stringify({ success: (data as any)?.success, message: (data as any)?.message }));
+
     return { data: (data as JoinMatchAtomicResult | null) ?? null, error: null };
+
   } catch (error) {
+    console.error("[JOIN_MATCH_FATAL]", error);
     return {
       data: null,
-      error: error instanceof Error ? error : new Error("Could not join the match."),
+      error: error instanceof Error
+        ? error
+        : new Error(JSON.stringify(error)),
     };
   }
 }
@@ -720,17 +735,23 @@ export async function requestToJoinMatch(matchId: string) {
   const cancelCount = requestStateResult.data.cancelCount;
 
   if (activePendingRequest) {
-    return { data: activePendingRequest, error: new Error("Your request is already pending") };
+    return { data: activePendingRequest, error: new Error("You already have a pending request.") };
   }
 
   if (existingRequest?.status === "accepted") {
     return { data: existingRequest, error: new Error("You already joined this match") };
   }
 
-  if (cancelCount >= MAX_MATCH_REQUEST_CANCELLATIONS) {
+  const rejectedCount = requestStateResult.data.all.filter(
+    (r) => r.status === "rejected" || r.status === "declined"
+  ).length;
+  const latestAttemptCount = existingRequest ? (existingRequest.attempt_count ?? 1) : 0;
+  const totalAttempts = Math.max(rejectedCount, latestAttemptCount);
+
+  if (totalAttempts >= 2 || cancelCount >= MAX_MATCH_REQUEST_CANCELLATIONS) {
     return {
       data: existingRequest,
-      error: new Error("You can no longer request this match after multiple cancellations"),
+      error: new Error("You have reached the maximum request limit."),
     };
   }
 
@@ -741,10 +762,12 @@ export async function requestToJoinMatch(matchId: string) {
     };
   }
 
+  const nextAttempt = (existingRequest?.attempt_count ?? 1) + 1;
   const requestPayload = {
     match_id: matchId,
     requester_id: user.id,
     status: "pending" as MatchRequestStatus,
+    attempt_count: existingRequest ? nextAttempt : 1,
   };
 
   const requestMutation = existingRequest
@@ -845,9 +868,15 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
     }
 
     const { data: joinResult, error: joinError } = await joinMatchAtomic(matchId, requestRow.requester_id);
+    if (__DEV__) {
+      console.log("[ISS05][respondToJoinRequest] joinError=", joinError ? JSON.stringify({ message: joinError.message }) : null);
+      console.log("[ISS05][respondToJoinRequest] joinResult=", JSON.stringify(joinResult));
+      console.log("[ISS05][respondToJoinRequest] joinResult.success=", joinResult?.success);
+    }
     if (joinError || !joinResult?.success) {
       return { error: joinError ?? new Error(joinResult?.message || "Could not accept the join request") };
     }
+
   }
 
   const { data: request, error: requestError } = await supabase
@@ -856,7 +885,7 @@ export async function respondToJoinRequest(matchId: string, requestId: string, s
     .eq("id", requestId)
     .eq("status", "pending")
     .select()
-    .single();
+    .maybeSingle();
 
   const finalRequest = request;
   const finalRequestError = requestError;
@@ -997,6 +1026,13 @@ export async function updateMatchStatus(matchId: string, status: "cancelled" | "
 }
 
 export async function createInvitation(matchId: string, receiverId: string) {
+  if (__DEV__) {
+    console.log("[INVITE_DEBUG] createInvitation called: matchId =", matchId, "receiverId =", receiverId);
+  }
+
+  // Bypass backend apiRequest for invites to ensure client-side validation,
+  // attempt count increment, and notifications are processed correctly.
+  /*
   const apiResponse = await apiRequest<any>(
     `/api/matches/${encodeURIComponent(matchId)}/invites`,
     {
@@ -1008,110 +1044,18 @@ export async function createInvitation(matchId: string, receiverId: string) {
   if (apiResponse) {
     return { data: apiResponse.data, error: apiResponse.error };
   }
+  */
 
-  // Fetch match details to verify player count
-  const { data: match, error: matchErr } = await getMatchById(matchId);
-  if (matchErr || !match) {
-    return { data: null, error: matchErr ?? new Error("Match not found") };
+  try {
+    const { sendPlayerInvite } = require("./invites");
+    const data = await sendPlayerInvite(receiverId, matchId);
+    return { data, error: null };
+  } catch (err: any) {
+    if (__DEV__) {
+      console.error("[INVITE_DEBUG] createInvitation error:", err);
+    }
+    return { data: null, error: err instanceof Error ? err : new Error(err?.message || "Failed to invite player") };
   }
-
-  const syncRes = await syncMatchPlayerCount(matchId);
-  const effectiveStatus = syncRes?.status ?? match.status;
-  const currentCount = syncRes?.current_players ?? match.current_players ?? 0;
-  const maxPlayers = syncRes?.max_players ?? match.max_players ?? 0;
-  const isExpired =
-    new Date(match.scheduled_at).getTime() < Date.now() &&
-    effectiveStatus !== "live" &&
-    effectiveStatus !== "completed" &&
-    effectiveStatus !== "cancelled";
-
-  if (isExpired) {
-    return { data: null, error: new Error("This match is not open for inviting") };
-  }
-
-  if (currentCount >= maxPlayers) {
-    return { data: null, error: new Error("Match is full. Cannot send invites.") };
-  }
-
-  if (effectiveStatus !== "open" && effectiveStatus !== "upcoming") {
-    return { data: null, error: new Error("This match is not open for inviting") };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { data: null, error: authError ?? new Error("You must be logged in") };
-  }
-
-  if (user.id === receiverId) {
-    return { data: null, error: new Error("You cannot invite yourself") };
-  }
-
-  if (match.host_user_id !== user.id) {
-    return { data: null, error: new Error("Only the host can invite players to this match") };
-  }
-
-  const { data: blocked } = await isUserBlocked(receiverId);
-  if (blocked) {
-    return { data: null, error: new Error("You cannot invite this user") };
-  }
-
-  const { data: settings } = await supabase
-    .from("user_settings")
-    .select("allow_invites")
-    .eq("user_id", receiverId)
-    .single();
-
-  if (settings && settings.allow_invites === false) {
-    return { data: null, error: new Error("This user does not accept match invites") };
-  }
-
-  const [{ data: existingParticipant }, { data: existingInvite }, { data: existingRequest }] = await Promise.all([
-    supabase
-      .from("match_participants")
-      .select("id")
-      .eq("match_id", matchId)
-      .eq("user_id", receiverId)
-      .eq("status", "accepted")
-      .maybeSingle(),
-    supabase
-      .from("match_invites")
-      .select("id, status")
-      .eq("match_id", matchId)
-      .eq("invited_user_id", receiverId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("match_requests")
-      .select("id")
-      .eq("match_id", matchId)
-      .eq("requester_id", receiverId)
-      .eq("status", "pending")
-      .maybeSingle(),
-  ]);
-
-  if (existingParticipant) {
-    return { data: null, error: new Error("This player has already joined the match") };
-  }
-
-  if (existingInvite?.status === "pending") {
-    return { data: null, error: new Error("An invite is already pending for this player") };
-  }
-
-  if (existingRequest) {
-    return { data: null, error: new Error("This player has already sent a pending join request for this match") };
-  }
-
-  return supabase.from("match_invites").insert({
-    match_id: matchId,
-    invited_by: user.id,
-    invited_user_id: receiverId,
-    status: "pending",
-  });
 }
 
 export async function getMyInvites() {
@@ -1231,6 +1175,9 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
       .eq("id", inviteId)
       .single();
 
+    console.log("[INVITE_ACCEPT] invite=", JSON.stringify(invite));
+    console.log("[INVITE_ACCEPT] inviteLookupError=", inviteLookupError ? JSON.stringify({ code: (inviteLookupError as any).code, message: inviteLookupError.message }) : null);
+
     logInviteAcceptDebug("inviteData", invite ?? null);
     logInviteAcceptPath("invitedUserId", invite?.invited_user_id ?? null);
     logInviteAcceptPath("inviteStatus", invite?.status ?? null);
@@ -1249,176 +1196,35 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
 
     const inviteIsActive = invite.status === "pending" || invite.status === "invited";
     const inviteAlreadyAccepted = status === "accepted" && invite.status === "accepted";
+
+    console.log("[INVITE_ACCEPT] matchId=", invite.match_id, "userId=", invite.invited_user_id);
+    console.log("[INVITE_ACCEPT] inviteIsActive=", inviteIsActive, "inviteAlreadyAccepted=", inviteAlreadyAccepted, "status=", status);
+
     if (!inviteIsActive && !inviteAlreadyAccepted) {
       return { data: null, error: new Error("This invite is no longer active.") };
     }
 
     if (status === "accepted") {
-      const { data: match, error: matchError } = await supabase
-        .from("matches")
-        .select("host_user_id, status, scheduled_at, current_players, max_players")
-        .eq("id", invite.match_id)
-        .single();
-
-      if (matchError || !match) {
-        return { data: null, error: matchError ?? new Error("Match not found") };
-      }
-
-      const [
-        { data: alreadyParticipant, error: alreadyParticipantError },
-        { count: acceptedParticipantCount, error: participantCountError },
-      ] = await Promise.all([
-        supabase
-          .from("match_participants")
-          .select("id, status")
-          .eq("match_id", invite.match_id)
-          .eq("user_id", invite.invited_user_id)
-          .maybeSingle(),
-        supabase
-          .from("match_participants")
-          .select("id", { count: "exact", head: true })
-          .eq("match_id", invite.match_id)
-          .eq("status", "accepted"),
-      ]);
-
-      const currentPlayers = acceptedParticipantCount ?? match.current_players ?? 0;
-      const maxPlayers = match.max_players ?? 0;
-      const isAlreadyAccepted = alreadyParticipant?.status === "accepted";
-
-      logInviteAcceptPath("matchStatus", match.status);
-      logInviteAcceptPath("participantCount", currentPlayers);
-      logInviteAcceptPath("maxPlayers", maxPlayers);
-      logInviteAcceptDebug("matchStatus", match.status);
-      logInviteAcceptDebug("currentPlayers", currentPlayers);
-      logInviteAcceptDebug("maxPlayers", maxPlayers);
-      logInviteAcceptDebug("alreadyParticipant", alreadyParticipant ?? null);
-
-      if (alreadyParticipantError) {
-        logInviteAcceptDebug("joinResult", null);
-        logInviteAcceptDebug("joinError", alreadyParticipantError);
-        return { data: null, error: new Error(alreadyParticipantError.message || "Could not check match participation.") };
-      }
-
-      if (participantCountError && __DEV__) {
-        console.log("[InviteAcceptDebug] participantCountError=", participantCountError);
-      }
-
-      let joinResult: { success: boolean; message: string; participantId?: string | null } | null =
-        isAlreadyAccepted
-          ? { success: true, message: "already_participant", participantId: alreadyParticipant.id }
-          : null;
-      let joinError: any = null;
-
-      if (!isAlreadyAccepted) {
-        if (match.status === "completed") {
-          return { data: null, error: new Error("This match is completed.") };
-        }
-
-        if (match.status === "cancelled") {
-          return { data: null, error: new Error("This match is cancelled.") };
-        }
-
-        const isExpired =
-          new Date(match.scheduled_at).getTime() < Date.now() &&
-          match.status !== "live" &&
-          match.status !== "completed" &&
-          match.status !== "cancelled";
-
-        if (isExpired) {
-          return { data: null, error: new Error("This match is no longer open.") };
-        }
-
-        if (!["open", "upcoming", "live", "full"].includes(match.status)) {
-          return { data: null, error: new Error("This match is no longer open.") };
-        }
-
-        if (maxPlayers > 0 && currentPlayers >= maxPlayers) {
-          return { data: null, error: new Error("Match is full.") };
-        }
-
-        if (alreadyParticipant?.id) {
-          const { data: updatedParticipant, error: participantUpdateError } = await supabase
-            .from("match_participants")
-            .update({ status: "accepted", role: "player" })
-            .eq("id", alreadyParticipant.id)
-            .eq("user_id", invite.invited_user_id)
-            .select("id, status")
-            .single();
-
-          joinError = participantUpdateError;
-          joinResult = updatedParticipant
-            ? { success: true, message: "participant_updated", participantId: updatedParticipant.id }
-            : null;
-        } else {
-          const { data: insertedParticipant, error: participantInsertError } = await supabase
-            .from("match_participants")
-            .insert({
-              match_id: invite.match_id,
-              user_id: invite.invited_user_id,
-              role: "player",
-              status: "accepted",
-            })
-            .select("id, status")
-            .single();
-
-          joinError = participantInsertError;
-          joinResult = insertedParticipant
-            ? { success: true, message: "participant_inserted", participantId: insertedParticipant.id }
-            : null;
-        }
-      }
+      console.log("[INVITE_ACCEPT] calling joinMatchAtomic — matchId=", invite.match_id, "userId=", invite.invited_user_id);
+      const { data: joinResult, error: joinError } = await joinMatchAtomic(invite.match_id, invite.invited_user_id);
+      console.log("[INVITE_ACCEPT] joinMatchAtomic returned — joinError=", joinError ? JSON.stringify({ message: joinError.message }) : null, "joinResult=", JSON.stringify(joinResult));
 
       if (joinError || !joinResult?.success) {
         const msg = String(joinError?.message ?? joinResult?.message ?? "");
         const lowerMessage = msg.toLowerCase();
 
-        if (
-          lowerMessage.includes("duplicate") ||
-          lowerMessage.includes("already") ||
-          (joinError as any)?.code === "23505"
-        ) {
-          const { data: acceptedParticipant } = await supabase
-            .from("match_participants")
-            .select("id, status")
-            .eq("match_id", invite.match_id)
-            .eq("user_id", invite.invited_user_id)
-            .eq("status", "accepted")
-            .maybeSingle();
+        console.log("[INVITE_ACCEPT] join failed — msg=", msg);
 
-          if (acceptedParticipant) {
-            joinError = null;
-            joinResult = {
-              success: true,
-              message: "already_participant",
-              participantId: acceptedParticipant.id,
-            };
-          }
+        if (lowerMessage.includes("full")) {
+          return { data: null, error: new Error("Match is full.") };
         }
-
-        logInviteAcceptDebug("joinResult", joinResult);
-        logInviteAcceptDebug("joinError", joinError ?? null);
-
-        if (joinError || !joinResult?.success) {
-          if (lowerMessage.includes("full")) {
-            return { data: null, error: new Error("Match is full.") };
-          }
-          if (lowerMessage.includes("row-level security") || lowerMessage.includes("permission")) {
-            return { data: null, error: new Error("You are not allowed to accept this invite.") };
-          }
-          return { data: null, error: new Error(msg || "Failed to join match") };
+        if (lowerMessage.includes("expired") || lowerMessage.includes("not open") || lowerMessage.includes("not available")) {
+          return { data: null, error: new Error("This match is no longer open.") };
         }
-      }
-
-      logInviteAcceptDebug("joinResult", joinResult);
-      logInviteAcceptDebug("joinError", null);
-
-      if (match.host_user_id === currentUser.id) {
-        try {
-          await syncMatchPlayerCount(invite.match_id);
-        } catch (syncError) {
-          if (__DEV__) {
-            console.warn("[InviteAcceptPath] syncMatchPlayerCount warning=", syncError);
-          }
+        if (lowerMessage.includes("already") || lowerMessage.includes("duplicate")) {
+          // Already in match, proceed to update invite status
+        } else {
+          return { data: null, error: joinError ?? new Error(msg || "Failed to join match") };
         }
       }
     }
@@ -1429,7 +1235,7 @@ export async function respondToInvite(matchId: string, inviteId: string, status:
       .eq("id", inviteId)
       .eq("invited_user_id", currentUser.id)
       .select()
-      .single();
+      .maybeSingle();
 
     logInviteAcceptDebug("updateInviteError", updateError ?? null);
 

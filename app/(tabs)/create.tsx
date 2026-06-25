@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useToast } from "@/hooks/useToast";
 
 const SPORTS = [
@@ -55,6 +57,7 @@ export default function CreateMatchScreen() {
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
   const { showToast, showErrorToast } = useToast();
+  const insets = useSafeAreaInsets();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -249,7 +252,16 @@ export default function CreateMatchScreen() {
     maxPlayers.trim();
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: theme.background }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        style={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}
+      >
       <View style={styles.header}>
         <Text style={styles.pageTitle}>Create Match</Text>
         <Text style={styles.pageSubtitle}>Pick a venue, choose a slot, and go!</Text>
@@ -486,8 +498,8 @@ export default function CreateMatchScreen() {
           </>
         )}
       </TouchableOpacity>
-      <View style={{ height: 40 }} />
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

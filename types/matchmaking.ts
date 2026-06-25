@@ -103,7 +103,7 @@ export interface Invite {
   match_id: string | null;
   invited_by: string;
   invited_user_id: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "declined";
   created_at: string;
 }
 
