@@ -4,7 +4,7 @@ import { ensureCurrentProfileRecord, getPostAuthRoute, type AuthProfileRecord } 
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -20,12 +20,114 @@ import PrimaryButton from "@/components/ui/PrimaryButton";
 import SecondaryButton from "@/components/ui/SecondaryButton";
 import { useToast } from "@/hooks/useToast";
 
+// ─── Validation rules ────────────────────────────────────────────────────────
+
+/** ^[A-Za-z ]{2,}$ — letters and spaces only, minimum 2 characters */
+const FULL_NAME_REGEX = /^[A-Za-z ]{2,}$/;
+
+/** ^[a-z0-9._]{3,}$ — lowercase, numbers, underscore, dot only, minimum 3 characters */
+const USERNAME_REGEX = /^[a-z0-9._]{3,}$/;
+
+/** Basic email shape validation */
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** ^(?=.*[A-Za-z])(?=.*\d).{8,}$ — at least one letter, one number, 8+ chars */
+const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
+
+/**
+ * E.164 phone: must start with +, country code [1-9], then 7–14 more digits.
+ * Examples: +923001234567  +447911123456  +14155552671
+ */
+const PHONE_E164_REGEX = /^\+[1-9]\d{7,14}$/;
+
+/**
+ * Normalise Pakistani local numbers (03xxxxxxxxx) to E.164 (+923xxxxxxxxx).
+ * All other values are returned as-is (trimmed).
+ */
+function normalisePhone(value: string): string {
+  const trimmed = value.trim();
+  if (/^03\d{9}$/.test(trimmed)) {
+    return "+92" + trimmed.slice(1);
+  }
+  return trimmed;
+}
+
+type FieldErrors = {
+  fullName: string;
+  username: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  phone: string;
+  sport: string;
+  city: string;
+  acceptTerms: string;
+};
+
+type FieldKey = keyof FieldErrors;
+
+
+// ─── Per-field validators (return "" on pass, error string on fail) ───────────
+
+function validateFullName(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || !FULL_NAME_REGEX.test(trimmed)) {
+    return "Name must be at least 2 characters and contain only letters.";
+  }
+  return "";
+}
+
+function validateUsername(value: string): string {
+  if (!value || !USERNAME_REGEX.test(value)) {
+    return "Username must be 3+ characters: lowercase letters, numbers, _ or . only.";
+  }
+  return "";
+}
+
+function validateEmail(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || !EMAIL_REGEX.test(trimmed)) {
+    return "Please enter a valid email address.";
+  }
+  return "";
+}
+
+function validatePassword(value: string): string {
+  if (!value || !PASSWORD_REGEX.test(value)) {
+    return "Password must be at least 8 characters with at least one letter and one number.";
+  }
+  return "";
+}
+
+function validateConfirmPassword(value: string, password: string): string {
+  if (!value || value !== password) {
+    return "Passwords do not match.";
+  }
+  return "";
+}
+
+/**
+ * Validates a phone number after normalisation.
+ * Accepts: +923001234567, +447911123456, +14155552671, or 03xxxxxxxxx (auto-converted).
+ * Rejects: 123, abc123, 03-001234567, 0300 1234567, raw digits without +.
+ */
+function validatePhone(value: string): string {
+  const normalised = normalisePhone(value);
+  if (!normalised || !PHONE_E164_REGEX.test(normalised)) {
+    return "Please enter a valid phone number.";
+  }
+  return "";
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
 export default function Signup() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const styles = getStyles(theme, isDark);
   const { showToast } = useToast();
 
+  // Form field state
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -40,67 +142,222 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
+
+  // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const validateForm = () => {
-    const nextErrors: Record<string, string> = {};
+  // Per-field error states
+  const [fullNameError, setFullNameError] = useState("");
+  const [usernameError, setUsernameError] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+  const [sportError, setSportError] = useState("");
+  const [cityError, setCityError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [confirmPasswordError, setConfirmPasswordError] = useState("");
+  const [acceptTermsError, setAcceptTermsError] = useState("");
 
-    if (!fullName.trim()) {
-      nextErrors.fullName = "Full name is required.";
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  const setFieldError = useCallback((field: FieldKey, message: string) => {
+    switch (field) {
+      case "fullName":
+        setFullNameError(message);
+        break;
+      case "username":
+        setUsernameError(message);
+        break;
+      case "email":
+        setEmailError(message);
+        break;
+      case "phone":
+        setPhoneError(message);
+        break;
+      case "sport":
+        setSportError(message);
+        break;
+      case "city":
+        setCityError(message);
+        break;
+      case "password":
+        setPasswordError(message);
+        break;
+      case "confirmPassword":
+        setConfirmPasswordError(message);
+        break;
+      case "acceptTerms":
+        setAcceptTermsError(message);
+        break;
     }
+  }, []);
 
-    const usernameTrimmed = username.trim();
-    if (!usernameTrimmed) {
-      nextErrors.username = "Username is required.";
-    } else if (usernameTrimmed.length < 3) {
-      nextErrors.username = "Username must be at least 3 characters.";
-    } else if (!/^[a-zA-Z0-9_.]+$/.test(usernameTrimmed)) {
-      nextErrors.username = "Username can only contain letters, numbers, underscores, and dots.";
+  const clearFieldError = useCallback((field: FieldKey) => {
+    switch (field) {
+      case "fullName":
+        setFullNameError("");
+        break;
+      case "username":
+        setUsernameError("");
+        break;
+      case "email":
+        setEmailError("");
+        break;
+      case "phone":
+        setPhoneError("");
+        break;
+      case "sport":
+        setSportError("");
+        break;
+      case "city":
+        setCityError("");
+        break;
+      case "password":
+        setPasswordError("");
+        break;
+      case "confirmPassword":
+        setConfirmPasswordError("");
+        break;
+      case "acceptTerms":
+        setAcceptTermsError("");
+        break;
     }
+  }, []);
 
-    if (!email.trim()) {
-      nextErrors.email = "Email is required.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      nextErrors.email = "Enter a valid email address.";
+  // ── onBlur handlers ───────────────────────────────────────────────────────
+
+  const handleFullNameBlur = useCallback(() => {
+    setFullNameError(validateFullName(fullName));
+  }, [fullName]);
+
+  const handleUsernameBlur = useCallback(() => {
+    setUsernameError(validateUsername(username));
+  }, [username]);
+
+  const handleEmailBlur = useCallback(() => {
+    setEmailError(validateEmail(email));
+  }, [email]);
+
+  const handlePasswordBlur = useCallback(() => {
+    const err = validatePassword(password);
+    setPasswordError(err);
+    if (confirmPassword) {
+      setConfirmPasswordError(validateConfirmPassword(confirmPassword, password));
     }
+  }, [password, confirmPassword]);
 
-    if (!phone.trim()) {
-      nextErrors.phone = "Phone number is required.";
-    } else if (!/^\+?[0-9\s-]{7,15}$/.test(phone.trim())) {
-      nextErrors.phone = "Enter a valid phone number.";
-    }
+  const handleConfirmPasswordBlur = useCallback(() => {
+    setConfirmPasswordError(validateConfirmPassword(confirmPassword, password));
+  }, [confirmPassword, password]);
 
-    if (!sport.trim()) {
-      nextErrors.sport = "Favorite sport is required.";
-    }
+  const handlePhoneBlur = useCallback(() => {
+    setPhoneError(validatePhone(phone));
+  }, [phone]);
 
-    if (!city.trim()) {
-      nextErrors.city = "City is required.";
-    }
+  // ── onChange handlers (clear error when field becomes valid) ──────────────
 
-    if (!password) {
-      nextErrors.password = "Password is required.";
-    } else if (password.length < 8) {
-      nextErrors.password = "Password must be at least 8 characters.";
-    } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])/.test(password)) {
-      nextErrors.password = "Password must include uppercase, lowercase, and a number.";
-    }
+  const handleFullNameChange = useCallback(
+    (value: string) => {
+      setFullName(value);
+      if (fullNameError && !validateFullName(value)) {
+        setFullNameError("");
+      }
+    },
+    [fullNameError]
+  );
 
-    if (!confirmPassword) {
-      nextErrors.confirmPassword = "Please confirm your password.";
-    } else if (confirmPassword !== password) {
-      nextErrors.confirmPassword = "Passwords do not match.";
-    }
+  const handleUsernameChange = useCallback(
+    (value: string) => {
+      setUsername(value);
+      if (usernameError && !validateUsername(value)) {
+        setUsernameError("");
+      }
+    },
+    [usernameError]
+  );
 
-    if (!acceptTerms) {
-      nextErrors.acceptTerms = "You must agree to the terms and privacy policy.";
-    }
+  const handleEmailChange = useCallback(
+    (value: string) => {
+      setEmail(value);
+      if (emailError && !validateEmail(value)) {
+        setEmailError("");
+      }
+    },
+    [emailError]
+  );
 
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+  const handlePasswordChange = useCallback(
+    (value: string) => {
+      setPassword(value);
+      if (passwordError && !validatePassword(value)) {
+        setPasswordError("");
+      }
+      if (confirmPassword && confirmPasswordError) {
+        if (!validateConfirmPassword(confirmPassword, value)) {
+          setConfirmPasswordError("");
+        }
+      }
+    },
+    [passwordError, confirmPasswordError, confirmPassword]
+  );
+
+  const handleConfirmPasswordChange = useCallback(
+    (value: string) => {
+      setConfirmPassword(value);
+      if (confirmPasswordError && !validateConfirmPassword(value, password)) {
+        setConfirmPasswordError("");
+      }
+    },
+    [confirmPasswordError, password]
+  );
+
+  const handlePhoneChange = useCallback(
+    (value: string) => {
+      setPhone(value);
+      if (phoneError && !validatePhone(value)) {
+        setPhoneError("");
+      }
+    },
+    [phoneError]
+  );
+
+  // ── Full form validation (on submit) ──────────────────────────────────────
+
+  const validateForm = (): boolean => {
+    const nameErr = validateFullName(fullName);
+    const userErr = validateUsername(username);
+    const emailErr = validateEmail(email);
+    const phoneErr = validatePhone(phone);
+    const sportErr = !sport.trim() ? "Favorite sport is required." : "";
+    const cityErr = !city.trim() ? "City is required." : "";
+    const passErr = validatePassword(password);
+    const confirmErr = validateConfirmPassword(confirmPassword, password);
+    const termsErr = !acceptTerms ? "You must agree to the terms and privacy policy." : "";
+
+    setFullNameError(nameErr);
+    setUsernameError(userErr);
+    setEmailError(emailErr);
+    setPhoneError(phoneErr);
+    setSportError(sportErr);
+    setCityError(cityErr);
+    setPasswordError(passErr);
+    setConfirmPasswordError(confirmErr);
+    setAcceptTermsError(termsErr);
+
+    return !(
+      nameErr ||
+      userErr ||
+      emailErr ||
+      phoneErr ||
+      sportErr ||
+      cityErr ||
+      passErr ||
+      confirmErr ||
+      termsErr
+    );
   };
+
+  // ── Location helper ───────────────────────────────────────────────────────
 
   const handleGetLocation = async () => {
     setIsLocating(true);
@@ -113,7 +370,7 @@ export default function Signup() {
       const location = await Location.getCurrentPositionAsync({});
       setLatitude(location.coords.latitude);
       setLongitude(location.coords.longitude);
-      
+
       // Auto-fill City using reverse geocoding
       try {
         const [address] = await Location.reverseGeocodeAsync({
@@ -124,7 +381,7 @@ export default function Signup() {
           const foundCity = address.city || address.subregion || address.region;
           if (foundCity) {
             setCity(foundCity);
-            clearError("city");
+            clearFieldError("city");
           }
         }
       } catch (e) {
@@ -147,82 +404,93 @@ export default function Signup() {
     router.push("/legal" as any);
   };
 
+  // ── Submit handler ────────────────────────────────────────────────────────
+
   const handleSignup = async () => {
-    if (!validateForm()) {
-      return;
-    }
+    // Guard: prevent double-submit while already in flight
+    if (isSubmitting) return;
+
+    // Step 1: validate all fields — stop here if anything fails
+    if (!validateForm()) return;
 
     setIsSubmitting(true);
 
-    const cleanUsername = username.trim().toLowerCase();
+    try {
+      // Step 2: Normalize before any network call
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanUsername = username.trim().toLowerCase();
+      const cleanFullName = fullName.trim();
+      const cleanPhone = normalisePhone(phone); // E.164: +923... or as typed
+      const cleanCity = city.trim();
 
-    // Prevent duplicate usernames check (case-insensitive)
-    const { data: existingUser, error: checkError } = await supabase
-      .from("profiles")
-      .select("id")
-      .ilike("username", cleanUsername)
-      .maybeSingle();
+      // Step 3: Duplicate username check (case-insensitive)
+      const { data: existingUser, error: checkError } = await supabase
+        .from("profiles")
+        .select("id")
+        .ilike("username", cleanUsername)
+        .maybeSingle();
 
-    if (checkError) {
-      if (__DEV__) {
-        console.error("[Signup] Error checking username uniqueness:", checkError);
+      if (checkError) {
+        if (__DEV__) {
+          console.error("[Signup] Error checking username uniqueness:", checkError);
+        }
       }
-    }
 
-    if (existingUser) {
+      if (existingUser) {
+        setFieldError("username", "This username is already taken.");
+        return;
+      }
+
+      // Step 4: Supabase signup — only reached if ALL validation passed
+      const { error } = await signUpWithEmail({
+        email: cleanEmail,
+        password,
+        fullName: cleanFullName,
+        username: cleanUsername,
+        phone: cleanPhone,
+        city: cleanCity,
+        favoriteSport: sport.trim(),
+        skillLevel,
+        gender,
+        latitude,
+        longitude,
+      });
+
+      if (error) {
+        if (__DEV__) {
+          console.error("[Signup] error:", error);
+        }
+        const msg = error.message?.toLowerCase() || "";
+        if (
+          msg.includes("already registered") ||
+          msg.includes("already exists") ||
+          msg.includes("email_taken") ||
+          msg.includes("unique_email")
+        ) {
+          Alert.alert("Sign up failed", "An account with this email already exists.");
+        } else if (
+          msg.includes("username") &&
+          (msg.includes("duplicate") || msg.includes("unique") || msg.includes("already exists"))
+        ) {
+          setFieldError("username", "This username is already taken. Please choose another.");
+        } else {
+          Alert.alert("Sign up failed", "Something went wrong. Please try again.");
+        }
+        return;
+      }
+
+      Alert.alert("Account created", "Your account is ready. Please sign in.", [
+        { text: "Continue", onPress: () => router.replace("/") },
+      ]);
+    } finally {
       setIsSubmitting(false);
-      setErrors(prev => ({ ...prev, username: "This username is already taken." }));
-      return;
-    }
-
-    const { error } = await signUpWithEmail({
-      email: email.trim(),
-      password,
-      fullName: fullName.trim(),
-      username: cleanUsername,
-      phone: phone.trim(),
-      city: city.trim(),
-      favoriteSport: sport.trim(),
-      skillLevel,
-      gender,
-      latitude,
-      longitude,
-    });
-
-    setIsSubmitting(false);
-
-    if (error) {
-      if (__DEV__) {
-        console.error("[Signup] error:", error);
-      }
-      const msg = error.message?.toLowerCase() || "";
-      if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("email_taken") || msg.includes("unique_email")) {
-        Alert.alert("Sign up failed", "An account with this email already exists.");
-      } else if (msg.includes("username") && (msg.includes("duplicate") || msg.includes("unique") || msg.includes("already exists"))) {
-        Alert.alert("Sign up failed", "This username is already taken. Please choose another one.");
-      } else {
-        Alert.alert("Sign up failed", "Something went wrong. Please try again.");
-      }
-      return;
-    }
-
-    Alert.alert("Account created", "Your account is ready. Please sign in.", [
-      { text: "Continue", onPress: () => router.replace("/") },
-    ]);
-  };
-
-  const clearError = (field: string) => {
-    if (errors[field]) {
-      const nextErrors = { ...errors };
-      delete nextErrors[field];
-      setErrors(nextErrors);
     }
   };
+
+  // ── Google signup ─────────────────────────────────────────────────────────
 
   const handleGoogleSignup = async () => {
-    if (isSubmitting || isGoogleSubmitting) {
-      return;
-    }
+    if (isSubmitting || isGoogleSubmitting) return;
 
     setIsGoogleSubmitting(true);
     const { error, friendlyMessage } = await signInWithGoogle();
@@ -258,6 +526,8 @@ export default function Signup() {
     router.replace(getPostAuthRoute(profile));
   };
 
+  // ── Render ────────────────────────────────────────────────────────────────
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -284,29 +554,28 @@ export default function Signup() {
             Join players, build your network, and find your next game.
           </Text>
 
+          {/* Full Name */}
           <CustomInput
             placeholder="Full Name"
             leftIcon="person-outline"
             value={fullName}
-            error={errors.fullName}
-            onChangeText={(value) => {
-              setFullName(value);
-              clearError("fullName");
-            }}
+            error={fullNameError}
+            onChangeText={handleFullNameChange}
+            onBlur={handleFullNameBlur}
           />
 
+          {/* Username */}
           <CustomInput
             placeholder="Username"
             leftIcon="at-outline"
             autoCapitalize="none"
             value={username}
-            error={errors.username}
-            onChangeText={(value) => {
-              setUsername(value);
-              clearError("username");
-            }}
+            error={usernameError}
+            onChangeText={handleUsernameChange}
+            onBlur={handleUsernameBlur}
           />
 
+          {/* Email */}
           <CustomInput
             placeholder="Email"
             leftIcon="mail-outline"
@@ -315,13 +584,12 @@ export default function Signup() {
             autoComplete="email"
             textContentType="emailAddress"
             value={email}
-            error={errors.email}
-            onChangeText={(value) => {
-              setEmail(value);
-              clearError("email");
-            }}
+            error={emailError}
+            onChangeText={handleEmailChange}
+            onBlur={handleEmailBlur}
           />
 
+          {/* Phone */}
           <CustomInput
             placeholder="Phone Number"
             leftIcon="call-outline"
@@ -329,13 +597,12 @@ export default function Signup() {
             autoComplete="tel"
             textContentType="telephoneNumber"
             value={phone}
-            error={errors.phone}
-            onChangeText={(value) => {
-              setPhone(value);
-              clearError("phone");
-            }}
+            error={phoneError}
+            onChangeText={handlePhoneChange}
+            onBlur={handlePhoneBlur}
           />
 
+          {/* Favorite Sport */}
           <Text style={styles.fieldLabel}>Favorite Sport</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
             {["Cricket", "Football", "Badminton", "Tennis", "Basketball", "Volleyball", "Running", "Gym/Fitness"].map((s) => (
@@ -344,15 +611,16 @@ export default function Signup() {
                 style={[styles.skillChip, { marginRight: 8, paddingHorizontal: 16 }, sport === s && styles.skillChipActive]}
                 onPress={() => {
                   setSport(s);
-                  clearError("sport");
+                  setSportError("");
                 }}
               >
                 <Text style={[styles.skillText, sport === s && styles.skillTextActive]}>{s}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
-          {errors.sport ? <Text style={styles.errorText}>{errors.sport}</Text> : null}
+          {!!sportError && <Text style={styles.errorText}>{sportError}</Text>}
 
+          {/* Skill Level */}
           <Text style={styles.fieldLabel}>Skill Level</Text>
           <View style={styles.skillRow}>
             {["Beginner", "Intermediate", "Advanced"].map((level) => (
@@ -368,6 +636,7 @@ export default function Signup() {
             ))}
           </View>
 
+          {/* Gender */}
           <Text style={styles.fieldLabel}>Gender</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
             {["Male", "Female", "Other", "Prefer not to say"].map((g) => (
@@ -381,21 +650,22 @@ export default function Signup() {
             ))}
           </ScrollView>
 
+          {/* City */}
           <View style={styles.row}>
             <View style={styles.halfInputContainer}>
               <CustomInput
                 placeholder="City"
                 leftIcon="location-outline"
                 value={city}
-                error={errors.city}
+                error={cityError}
                 onChangeText={(value) => {
                   setCity(value);
-                  clearError("city");
+                  if (cityError && value.trim()) setCityError("");
                 }}
               />
             </View>
           </View>
-          
+
           <PrimaryButton
             title={isLocating ? "Locating..." : latitude ? "Location Saved!" : "Use Current Location"}
             icon="navigate-outline"
@@ -405,6 +675,7 @@ export default function Signup() {
             disabled={isLocating}
           />
 
+          {/* Password */}
           <CustomInput
             placeholder="Password"
             leftIcon="lock-closed-outline"
@@ -412,13 +683,12 @@ export default function Signup() {
             autoComplete="password-new"
             textContentType="newPassword"
             value={password}
-            error={errors.password}
-            onChangeText={(value) => {
-              setPassword(value);
-              clearError("password");
-            }}
+            error={passwordError}
+            onChangeText={handlePasswordChange}
+            onBlur={handlePasswordBlur}
           />
 
+          {/* Confirm Password */}
           <CustomInput
             placeholder="Confirm Password"
             leftIcon="lock-closed-outline"
@@ -426,18 +696,17 @@ export default function Signup() {
             autoComplete="password-new"
             textContentType="newPassword"
             value={confirmPassword}
-            error={errors.confirmPassword}
-            onChangeText={(value) => {
-              setConfirmPassword(value);
-              clearError("confirmPassword");
-            }}
+            error={confirmPasswordError}
+            onChangeText={handleConfirmPasswordChange}
+            onBlur={handleConfirmPasswordBlur}
           />
 
+          {/* Terms */}
           <TouchableOpacity
             style={styles.termsRow}
             onPress={() => {
               setAcceptTerms((prev) => !prev);
-              clearError("acceptTerms");
+              setAcceptTermsError("");
             }}
             activeOpacity={0.85}
           >
@@ -455,8 +724,9 @@ export default function Signup() {
               </Text>
             </Text>
           </TouchableOpacity>
-          {errors.acceptTerms ? <Text style={styles.errorText}>{errors.acceptTerms}</Text> : null}
+          {!!acceptTermsError && <Text style={styles.errorText}>{acceptTermsError}</Text>}
 
+          {/* Submit */}
           <PrimaryButton
             title={isSubmitting ? "Creating Account..." : "Create Account"}
             onPress={handleSignup}
@@ -496,268 +766,269 @@ export default function Signup() {
   );
 }
 
-const getStyles = (theme: typeof Colors.light, isDark: boolean) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: isDark ? theme.background : theme.primary,
-  },
+const getStyles = (theme: typeof Colors.light, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: isDark ? theme.background : theme.primary,
+    },
 
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 48,
-    paddingBottom: 34,
-  },
+    scrollContent: {
+      paddingHorizontal: 20,
+      paddingTop: 48,
+      paddingBottom: 34,
+    },
 
-  header: {
-    alignItems: "center",
-    marginBottom: 24,
-  },
+    header: {
+      alignItems: "center",
+      marginBottom: 24,
+    },
 
-  logoCircle: {
-    backgroundColor: theme.card,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
+    logoCircle: {
+      backgroundColor: theme.card,
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 14,
+    },
 
-  appTitle: {
-    color: isDark ? theme.text : "#FFFFFF",
-    fontSize: 32,
-    fontWeight: "800",
-    textAlign: "center",
-    letterSpacing: -0.5,
-  },
+    appTitle: {
+      color: isDark ? theme.text : "#FFFFFF",
+      fontSize: 32,
+      fontWeight: "800",
+      textAlign: "center",
+      letterSpacing: -0.5,
+    },
 
-  appSubtitle: {
-    color: isDark ? theme.mutedText : "#D1FAE5",
-    marginTop: 6,
-    fontSize: 14,
-    fontWeight: "500",
-    textAlign: "center",
-  },
+    appSubtitle: {
+      color: isDark ? theme.mutedText : "#D1FAE5",
+      marginTop: 6,
+      fontSize: 14,
+      fontWeight: "500",
+      textAlign: "center",
+    },
 
-  card: {
-    backgroundColor: theme.card,
-    borderRadius: 22,
-    padding: 22,
-    borderWidth: isDark ? 1 : 0,
-    borderColor: theme.border,
-  },
+    card: {
+      backgroundColor: theme.card,
+      borderRadius: 22,
+      padding: 22,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: theme.border,
+    },
 
-  cardTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    marginBottom: 6,
-    color: theme.text,
-  },
+    cardTitle: {
+      fontSize: 22,
+      fontWeight: "700",
+      marginBottom: 6,
+      color: theme.text,
+    },
 
-  cardSubtitle: {
-    color: theme.mutedText,
-    fontSize: 14,
-    marginBottom: 16,
-  },
+    cardSubtitle: {
+      color: theme.mutedText,
+      fontSize: 14,
+      marginBottom: 16,
+    },
 
-  inputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: theme.input,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-  },
+    inputWrapper: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: theme.input,
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      marginBottom: 8,
+    },
 
-  input: {
-    flex: 1,
-    paddingVertical: 12,
-    marginLeft: 8,
-    fontSize: 15,
-    color: theme.text,
-  },
+    input: {
+      flex: 1,
+      paddingVertical: 12,
+      marginLeft: 8,
+      fontSize: 15,
+      color: theme.text,
+    },
 
-  row: {
-    flexDirection: "row",
-    columnGap: 10,
-  },
+    row: {
+      flexDirection: "row",
+      columnGap: 10,
+    },
 
-  halfInputContainer: {
-    flex: 1,
-  },
+    halfInputContainer: {
+      flex: 1,
+    },
 
-  errorText: {
-    color: theme.danger,
-    fontSize: 12,
-    marginBottom: 10,
-    marginLeft: 4,
-  },
+    errorText: {
+      color: theme.danger,
+      fontSize: 12,
+      marginBottom: 10,
+      marginLeft: 4,
+    },
 
-  locationBtn: {
-    flexDirection: "row",
-    backgroundColor: isDark ? "#2563EB" : "#3B82F6",
-    paddingVertical: 12,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
-  locationBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", marginLeft: 8 },
+    locationBtn: {
+      flexDirection: "row",
+      backgroundColor: isDark ? "#2563EB" : "#3B82F6",
+      paddingVertical: 12,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 10,
+    },
+    locationBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", marginLeft: 8 },
 
-  fieldLabel: {
-    color: theme.text,
-    fontSize: 13,
-    fontWeight: "700",
-    marginBottom: 8,
-    marginLeft: 4,
-  },
+    fieldLabel: {
+      color: theme.text,
+      fontSize: 13,
+      fontWeight: "700",
+      marginBottom: 8,
+      marginLeft: 4,
+    },
 
-  skillRow: {
-    flexDirection: "row",
-    columnGap: 8,
-    marginBottom: 12,
-  },
+    skillRow: {
+      flexDirection: "row",
+      columnGap: 8,
+      marginBottom: 12,
+    },
 
-  skillChip: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    paddingVertical: 10,
-    alignItems: "center",
-    backgroundColor: isDark ? theme.input : theme.chip,
-  },
+    skillChip: {
+      flex: 1,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      paddingVertical: 10,
+      alignItems: "center",
+      backgroundColor: isDark ? theme.input : theme.chip,
+    },
 
-  skillChipActive: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
-  },
+    skillChipActive: {
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
+    },
 
-  skillText: {
-    color: theme.mutedText,
-    fontSize: 12,
-    fontWeight: "700",
-  },
+    skillText: {
+      color: theme.mutedText,
+      fontSize: 12,
+      fontWeight: "700",
+    },
 
-  skillTextActive: {
-    color: "#FFFFFF",
-  },
+    skillTextActive: {
+      color: "#FFFFFF",
+    },
 
-  termsRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    marginTop: 2,
-    marginBottom: 8,
-  },
+    termsRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      marginTop: 2,
+      marginBottom: 8,
+    },
 
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: theme.border,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 1,
-    marginRight: 10,
-    backgroundColor: theme.input,
-  },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: theme.border,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 1,
+      marginRight: 10,
+      backgroundColor: theme.input,
+    },
 
-  checkboxChecked: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
-  },
+    checkboxChecked: {
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
+    },
 
-  termsText: {
-    flex: 1,
-    color: theme.mutedText,
-    fontSize: 13,
-    lineHeight: 18,
-  },
+    termsText: {
+      flex: 1,
+      color: theme.mutedText,
+      fontSize: 13,
+      lineHeight: 18,
+    },
 
-  primaryBtn: {
-    backgroundColor: theme.primary,
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: "center",
-    marginTop: 6,
-  },
+    primaryBtn: {
+      backgroundColor: theme.primary,
+      paddingVertical: 14,
+      borderRadius: 14,
+      alignItems: "center",
+      marginTop: 6,
+    },
 
-  disabledBtn: {
-    opacity: 0.8,
-  },
+    disabledBtn: {
+      opacity: 0.8,
+    },
 
-  primaryBtnText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-  },
+    primaryBtnText: {
+      color: "#FFFFFF",
+      fontSize: 16,
+      fontWeight: "700",
+    },
 
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 18,
-  },
+    dividerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginVertical: 18,
+    },
 
-  futureAuthBox: {
-    backgroundColor: theme.card,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 14,
-  },
+    futureAuthBox: {
+      backgroundColor: theme.card,
+      borderRadius: 12,
+      padding: 12,
+      marginTop: 14,
+    },
 
-  futureAuthText: {
-    color: theme.mutedText,
-    fontSize: 12,
-    textAlign: "center",
-  },
+    futureAuthText: {
+      color: theme.mutedText,
+      fontSize: 12,
+      textAlign: "center",
+    },
 
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: theme.border,
-  },
+    divider: {
+      flex: 1,
+      height: 1,
+      backgroundColor: theme.border,
+    },
 
-  dividerText: {
-    marginHorizontal: 10,
-    color: theme.placeholder,
-    fontSize: 13,
-  },
+    dividerText: {
+      marginHorizontal: 10,
+      color: theme.placeholder,
+      fontSize: 13,
+    },
 
-  socialRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    columnGap: 10,
-  },
+    socialRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      columnGap: 10,
+    },
 
-  socialBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "48%",
-    borderWidth: 1,
-    borderColor: theme.border,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: theme.card,
-  },
+    socialBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      width: "48%",
+      borderWidth: 1,
+      borderColor: theme.border,
+      paddingVertical: 12,
+      borderRadius: 14,
+      backgroundColor: theme.card,
+    },
 
-  socialText: {
-    marginLeft: 8,
-    fontWeight: "600",
-    color: theme.text,
-  },
+    socialText: {
+      marginLeft: 8,
+      fontWeight: "600",
+      color: theme.text,
+    },
 
-  footerText: {
-    textAlign: "center",
-    marginTop: 18,
-    color: theme.mutedText,
-  },
+    footerText: {
+      textAlign: "center",
+      marginTop: 18,
+      color: theme.mutedText,
+    },
 
-  link: {
-    color: theme.primary,
-    fontWeight: "700",
-  },
-});
+    link: {
+      color: theme.primary,
+      fontWeight: "700",
+    },
+  });

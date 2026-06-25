@@ -25,6 +25,75 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
 
+// ─── Validation ──────────────────────────────────────────────────────────────────
+
+/** Letters and spaces only, minimum 2 characters (player full name) */
+const FULL_NAME_REGEX = /^[A-Za-z ]{2,}$/;
+
+/**
+ * Business name: 2+ characters, allows letters, digits, spaces and common
+ * punctuation (&, -, ., ',  #, /).
+ */
+const BUSINESS_NAME_REGEX = /^[A-Za-z0-9 &\-.,#\/]{2,}$/;
+
+/** Lowercase letters, numbers, underscore, dot only, minimum 3 characters */
+const USERNAME_REGEX = /^[a-z0-9._]{3,}$/;
+
+/**
+ * E.164 phone: must start with +, country code [1-9], then 7–14 more digits.
+ * Examples: +923001234567  +447911123456  +14155552671
+ */
+const PHONE_E164_REGEX = /^\+[1-9]\d{7,14}$/;
+
+/**
+ * Normalise Pakistani local numbers (03xxxxxxxxx) to E.164 (+923xxxxxxxxx).
+ * All other values are returned as-is (trimmed).
+ */
+function normalisePhone(value: string): string {
+  const trimmed = value.trim();
+  if (/^03\d{9}$/.test(trimmed)) {
+    return "+92" + trimmed.slice(1);
+  }
+  return trimmed;
+}
+
+function validateFullName(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || !FULL_NAME_REGEX.test(trimmed))
+    return "Name must be at least 2 characters and contain only letters.";
+  return "";
+}
+
+function validateBusinessName(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || !BUSINESS_NAME_REGEX.test(trimmed))
+    return "Business name must be at least 2 characters (letters, numbers, spaces and & - . , # / are allowed).";
+  return "";
+}
+
+function validateUsername(value: string): string {
+  // Username is optional on edit — only validate if provided
+  if (!value) return "";
+  if (!USERNAME_REGEX.test(value))
+    return "Username must be 3+ characters: lowercase letters, numbers, _ or . only.";
+  return "";
+}
+
+/**
+ * Validates a phone number after normalisation.
+ * Accepts: +923001234567, +447911123456, +14155552671, or 03xxxxxxxxx (auto-converted).
+ * Rejects: 123, abc123, 03-001234567, 0300 1234567, raw digits without +.
+ * Phone is optional on edit — only validated when a value is present.
+ */
+function validatePhone(value: string): string {
+  if (!value.trim()) return ""; // optional field
+  const normalised = normalisePhone(value);
+  if (!PHONE_E164_REGEX.test(normalised)) return "Please enter a valid phone number.";
+  return "";
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
 const CITY_OPTIONS = [
   "Karachi", "Lahore", "Islamabad", "Rawalpindi", "Faisalabad",
   "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala",
@@ -63,6 +132,7 @@ function Field({
   onChangeText,
   placeholder,
   hint,
+  error,
   keyboardType = "default",
   autoCapitalize = "sentences",
   multiline = false,
@@ -72,6 +142,7 @@ function Field({
   onChangeText: (v: string) => void;
   placeholder?: string;
   hint?: string;
+  error?: string;
   keyboardType?: TextInputProps["keyboardType"];
   autoCapitalize?: TextInputProps["autoCapitalize"];
   multiline?: boolean;
@@ -80,10 +151,14 @@ function Field({
   const styles = getStyles(theme, isDark);
   return (
     <View style={styles.fieldWrap}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={[styles.fieldLabel, !!error && { color: theme.danger }]}>{label}</Text>
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       <TextInput
-        style={[styles.input, multiline && styles.inputMulti]}
+        style={[
+          styles.input,
+          multiline && styles.inputMulti,
+          !!error && { borderColor: theme.danger },
+        ]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder ?? label}
@@ -93,6 +168,7 @@ function Field({
         multiline={multiline}
         textAlignVertical={multiline ? "top" : "center"}
       />
+      {!!error && <Text style={styles.fieldError}>{error}</Text>}
     </View>
   );
 }
@@ -161,6 +237,11 @@ export default function EditProfile() {
   const [removingImage, setRemovingImage] = useState<ProfileImageType | null>(null);
   const insets = useSafeAreaInsets();
 
+  // Per-field inline error state
+  const [fullNameError, setFullNameError] = useState("");
+  const [usernameError, setUsernameError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+
   const [profileId, setProfileId] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
@@ -202,6 +283,12 @@ export default function EditProfile() {
         setContactEmail(profile.email ?? "");
         setGender(profile.gender ?? "Prefer not to say");
 
+        // Pre-validate phone on load: if the stored value is non-E.164,
+        // show the error immediately so the user must fix it before saving.
+        if (profile.phone) {
+          setPhoneError(validatePhone(profile.phone));
+        }
+
         if (profile.role === "vendor") {
           setBusinessName(profile.full_name ?? "");
           setCity(profile.city ?? "");
@@ -227,12 +314,22 @@ export default function EditProfile() {
   }, [router]);
 
   const onSave = async () => {
-    if (!fullName.trim() && !businessName.trim()) {
-      Alert.alert("Required", "Name is required.");
-      return;
-    }
+    // ── Inline field validation ──────────────────────────────────────────────
+    const isVendorSave = role === "vendor";
+    // Vendor uses a relaxed name rule (allows digits & punctuation); player uses letters+spaces only
+    const nameErr = isVendorSave
+      ? validateBusinessName(businessName)
+      : validateFullName(fullName);
+    const userErr = isVendorSave ? "" : validateUsername(username);
+    const phoneErr = validatePhone(phone);
 
-    const availabilityError = validateAvailabilitySlots(availability);
+    setFullNameError(nameErr);
+    setUsernameError(userErr);
+    setPhoneError(phoneErr);
+
+    if (nameErr || userErr || phoneErr) return;
+
+    const availabilityError = isVendorSave ? "" : validateAvailabilitySlots(availability);
     if (availabilityError) {
       Alert.alert("Availability Error", availabilityError);
       return;
@@ -240,19 +337,22 @@ export default function EditProfile() {
 
     setSaving(true);
 
+    // Normalise phone to E.164 before sending to Supabase
+    const normalisedPhone = phone.trim() ? normalisePhone(phone) : undefined;
+
     // Build only the fields that belong to this role
     const updates =
       role === "vendor"
         ? {
           full_name: businessName.trim() || fullName.trim(),
-          phone: phone.trim() || undefined,
+          phone: normalisedPhone,
           city: city || undefined,
           gender: gender || "Prefer not to say",
         }
         : {
           full_name: fullName.trim(),
           username: username.trim() || undefined,
-          phone: phone.trim() || undefined,
+          phone: normalisedPhone,
           city: city || undefined,
           favorite_sport: favoriteSport || undefined,
           skill_level: skillLevel || "Intermediate",
@@ -580,17 +680,24 @@ export default function EditProfile() {
             <Field
               label="Business / Venue Name"
               value={businessName}
-              onChangeText={setBusinessName}
+              onChangeText={(v) => { setBusinessName(v); if (fullNameError) setFullNameError(""); }}
               placeholder="e.g. DHA Sports Complex"
               hint="This name appears on your venues and bookings"
+              error={fullNameError}
             />
             <Field
               label="Contact Phone"
               value={phone}
-              onChangeText={setPhone}
-              placeholder="03XX-XXXXXXX"
+              onChangeText={(v) => {
+                setPhone(v);
+                // Only clear error when value becomes valid; re-set error when it becomes invalid
+                const err = validatePhone(v);
+                setPhoneError(err);
+              }}
+              placeholder="+923XXXXXXXXXX"
               keyboardType="phone-pad"
               autoCapitalize="none"
+              error={phoneError}
             />
             <PickerField
               label="Gender"
@@ -634,23 +741,31 @@ export default function EditProfile() {
             <Field
               label="Full Name"
               value={fullName}
-              onChangeText={setFullName}
+              onChangeText={(v) => { setFullName(v); if (fullNameError) setFullNameError(""); }}
               placeholder="Your full name"
+              error={fullNameError}
             />
             <Field
               label="Username"
               value={username}
-              onChangeText={setUsername}
+              onChangeText={(v) => { setUsername(v); if (usernameError) setUsernameError(""); }}
               placeholder="@username"
               autoCapitalize="none"
+              error={usernameError}
             />
             <Field
               label="Phone"
               value={phone}
-              onChangeText={setPhone}
-              placeholder="03XX-XXXXXXX"
+              onChangeText={(v) => {
+                setPhone(v);
+                // Only clear error when value becomes valid; re-set error when it becomes invalid
+                const err = validatePhone(v);
+                setPhoneError(err);
+              }}
+              placeholder="+923XXXXXXXXXX"
               keyboardType="phone-pad"
               autoCapitalize="none"
+              error={phoneError}
             />
             <PickerField
               label="Gender"
@@ -901,6 +1016,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     color: theme.text,
   },
   inputMulti: { minHeight: 90 },
+  fieldError: { fontSize: 12, color: theme.danger, marginTop: 4, marginLeft: 2 },
 
   pickerBtn: {
     backgroundColor: theme.input,

@@ -48,7 +48,11 @@ export async function sendPlayerInvite(
   if (!matchId) throw new Error("A valid match is required for invites");
   if (user.id === receiverId) throw new Error("You cannot invite yourself");
 
-  const [matchResult, existingInvite, targetProfile, blocked, existingParticipant, existingRequest] =
+  if (__DEV__) {
+    console.log("[INVITE_DEBUG] sendPlayerInvite: Starting queries. receiverId =", receiverId, "matchId =", matchId);
+  }
+
+  const [matchResult, existingInvite, targetProfile, blocked, existingParticipant, existingRequest, userSettingsResult] =
     await Promise.all([
       supabase
         .from("matches")
@@ -58,9 +62,7 @@ export async function sendPlayerInvite(
       checkExistingInvite(receiverId, matchId),
       supabase
         .from("profiles")
-        .select(
-          "id, full_name, user_settings(allow_invites, allow_matchmaking, profile_visibility)"
-        )
+        .select("id, full_name")
         .eq("id", receiverId)
         .single(),
       isBlockedEitherWay(user.id, receiverId),
@@ -78,7 +80,24 @@ export async function sendPlayerInvite(
         .eq("requester_id", receiverId)
         .eq("status", "pending")
         .maybeSingle(),
+      supabase
+        .from("user_settings")
+        .select("allow_invites, allow_matchmaking, profile_visibility")
+        .eq("user_id", receiverId)
+        .maybeSingle(),
     ]);
+
+  if (__DEV__) {
+    console.log("[INVITE_DEBUG] sendPlayerInvite queries completed:", JSON.stringify({
+      match: matchResult.data,
+      existingInvite,
+      targetProfile: targetProfile.data,
+      blocked,
+      existingParticipant: existingParticipant.data,
+      existingRequest: existingRequest.data,
+      userSettings: userSettingsResult.data,
+    }));
+  }
 
   const match = matchResult.data;
   if (!match) throw new Error("Match not found");
@@ -115,16 +134,20 @@ export async function sendPlayerInvite(
     throw new Error("This player has already joined the match");
   }
 
-  if (existingInvite?.status === "pending") {
-    throw new Error("An invite is already pending for this player");
+  if (existingInvite) {
+    if (existingInvite.status === "pending") {
+      throw new Error("An invite is already pending for this player");
+    }
+    if ((existingInvite.attempt_count ?? 1) >= 2) {
+      throw new Error("You have reached the maximum request limit.");
+    }
   }
 
   if (existingRequest.data) {
     throw new Error("This player has already sent a pending join request for this match");
   }
 
-  const profile = targetProfile.data as InviteTargetProfile | null;
-  const settings = normalizeSettings(profile?.user_settings);
+  const settings = userSettingsResult.data || {};
   if (settings.allow_matchmaking === false || settings.profile_visibility === false) {
     throw new Error("This player is not available for matchmaking");
   }
@@ -132,27 +155,64 @@ export async function sendPlayerInvite(
     throw new Error("This player does not accept match invites");
   }
 
-  const { data, error } = await supabase
-    .from("match_invites")
-    .insert({
-      match_id: matchId,
-      invited_by: user.id,
-      invited_user_id: receiverId,
-      status: "pending",
-    })
-    .select()
-    .single();
-
-  if (error) {
-    if (error.code === "23505") {
-      throw new Error("An invite already exists for this player");
+  let inviteResult;
+  if (existingInvite) {
+    const nextAttemptCount = (existingInvite.attempt_count ?? 1) + 1;
+    if (__DEV__) {
+      console.log("[INVITE_DEBUG] Re-inviting player, updating row. Attempt count =", nextAttemptCount);
     }
-    throw new Error(error.message || "Failed to send invite");
+    const { data, error } = await supabase
+      .from("match_invites")
+      .update({
+        status: "pending",
+        invited_by: user.id,
+        attempt_count: nextAttemptCount,
+      })
+      .eq("id", existingInvite.id)
+      .select()
+      .single();
+    if (error) {
+      if (__DEV__) {
+        console.error("[INVITE_DEBUG] Update row failed:", JSON.stringify(error));
+      }
+      throw new Error(error.message || "Failed to send invite");
+    }
+    inviteResult = data;
+  } else {
+    if (__DEV__) {
+      console.log("[INVITE_DEBUG] Creating new invite row");
+    }
+    const { data, error } = await supabase
+      .from("match_invites")
+      .insert({
+        match_id: matchId,
+        invited_by: user.id,
+        invited_user_id: receiverId,
+        status: "pending",
+        attempt_count: 1,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      if (__DEV__) {
+        console.error("[INVITE_DEBUG] Insert row failed:", JSON.stringify(error));
+      }
+      if (error.code === "23505") {
+        throw new Error("An invite already exists for this player");
+      }
+      throw new Error(error.message || "Failed to send invite");
+    }
+    inviteResult = data;
+  }
+
+  if (__DEV__) {
+    console.log("[INVITE_DEBUG] Invite row written successfully:", JSON.stringify(inviteResult));
   }
 
   void notifyInviteSent(receiverId, matchId, user.id);
 
-  return data as Invite;
+  return inviteResult as Invite;
 }
 
 async function notifyInviteSent(receiverId: string, matchId: string, senderId: string) {

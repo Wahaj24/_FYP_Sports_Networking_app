@@ -412,12 +412,13 @@ router.post(
     }
 
     if (status === "accepted") {
-      const { data: joinResult, error: joinError } = await req.supabase
+      const { data: rows, error: joinError } = await req.supabase
         .rpc("join_match_atomic", {
           match_id_input: req.params.id,
           user_id_input: request.requester_id,
-        })
-        .single();
+        });
+
+      const joinResult = Array.isArray(rows) ? rows[0] ?? null : rows ?? null;
 
       if (joinError || !joinResult?.success) {
         return sendError(
@@ -566,9 +567,10 @@ router.post(
       return sendError(res, 400, "Invalid status");
     }
 
+    const dbStatus = status === "rejected" ? "declined" : status;
     const { data: invite, error: inviteError } = await req.supabase
       .from("match_invites")
-      .update({ status })
+      .update({ status: dbStatus })
       .eq("id", req.params.inviteId)
       .select()
       .single();
@@ -578,12 +580,13 @@ router.post(
     }
 
     if (status === "accepted") {
-      const { data: joinResult, error: joinError } = await req.supabase
+      const { data: rows, error: joinError } = await req.supabase
         .rpc("join_match_atomic", {
           match_id_input: req.params.id,
           user_id_input: invite.invited_user_id,
-        })
-        .single();
+        });
+
+      const joinResult = Array.isArray(rows) ? rows[0] ?? null : rows ?? null;
 
       if (joinError || !joinResult?.success) {
         return sendError(
