@@ -105,6 +105,7 @@ export interface Invite {
   invited_user_id: string;
   status: "pending" | "accepted" | "rejected" | "declined";
   created_at: string;
+  attempt_count?: number;
 }
 
 // ─── Availability (Future) ───────────────────────────────────────────────────

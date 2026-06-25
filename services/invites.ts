@@ -147,7 +147,7 @@ export async function sendPlayerInvite(
     throw new Error("This player has already sent a pending join request for this match");
   }
 
-  const settings = userSettingsResult.data || {};
+  const settings: MatchInviteTargetSettings = userSettingsResult.data || {};
   if (settings.allow_matchmaking === false || settings.profile_visibility === false) {
     throw new Error("This player is not available for matchmaking");
   }

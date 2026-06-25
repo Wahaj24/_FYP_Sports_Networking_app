@@ -737,7 +737,7 @@ export async function requestToJoinMatch(matchId: string) {
   }
 
   const rejectedCount = requestStateResult.data.all.filter(
-    (r) => r.status === "rejected" || r.status === "declined"
+    (r) => r.status === "rejected"
   ).length;
   const latestAttemptCount = existingRequest ? (existingRequest.attempt_count ?? 1) : 0;
   const totalAttempts = Math.max(rejectedCount, latestAttemptCount);

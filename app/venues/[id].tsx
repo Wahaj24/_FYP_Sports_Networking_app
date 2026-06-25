@@ -3,6 +3,7 @@ import {
   getVenueById,
   resolveVenueSlotForAction,
   subscribeToVenueSlots,
+  formatVenueHours,
   type Venue,
   type VenueSlot,
 } from '@/services/venues';
@@ -397,12 +398,10 @@ export default function VenueDetail() {
             <Text style={styles.infoText}>{venue.address}</Text>
           </View>
 
-          {venue.hours && (
-            <View style={styles.infoRow}>
-              <Ionicons name="time-outline" size={15} color={theme.mutedText} />
-              <Text style={styles.infoText}>{venue.hours}</Text>
-            </View>
-          )}
+          <View style={styles.infoRow}>
+            <Ionicons name="time-outline" size={15} color={theme.mutedText} />
+            <Text style={styles.infoText}>{formatVenueHours(venue.open_time, venue.close_time, venue.hours)}</Text>
+          </View>
 
           <TouchableOpacity 
             style={styles.mapButton} 
