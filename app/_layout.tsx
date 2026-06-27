@@ -1,7 +1,7 @@
 import { AuthProvider, useAuth } from "@/components/AuthProvider";
 import { ThemeProvider } from "@/constants/theme";
 import { ToastProvider } from "@/components/ui/ToastProvider";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, usePathname } from "expo-router";
 import * as Linking from "expo-linking";
 import { useEffect } from "react";
 import { handleAuthCallback } from "@/services/auth";
@@ -11,8 +11,15 @@ import { useToast } from "@/hooks/useToast";
 function AuthNavigationController() {
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
   const { isReady, recoveryMode, setRecoveryMode, getDefaultRoute, profile } = useAuth();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    console.log("[DEBUG ROUTER STATE] pathname:", pathname);
+    console.log("[DEBUG ROUTER STATE] segments:", segments);
+    console.log("[DEBUG AUTH STATE] isReady:", isReady, "profile_completed:", profile?.profile_completed);
+  }, [pathname, segments, isReady, profile]);
 
   useEffect(() => {
     const handleUrl = async (url: string) => {
@@ -27,7 +34,16 @@ function AuthNavigationController() {
       const { data, error, params, friendlyMessage } = await handleAuthCallback(url);
       if (error) {
         if (__DEV__) {
-          console.error("[RootLayout] Error handling auth callback:", error);
+          console.error("[PROFILE ENSURE ERROR]", {
+            name: error?.name,
+            message: error?.message,
+            code: (error as any)?.code,
+            status: (error as any)?.status,
+            details: (error as any)?.details,
+            hint: (error as any)?.hint,
+            stack: error?.stack,
+            raw: error,
+          });
         }
         showToast({
           type: "error",
@@ -43,8 +59,8 @@ function AuthNavigationController() {
       }
 
       if (data?.session) {
-        const { data: profile } = await ensureCurrentProfileRecord<AuthProfileRecord>();
-        router.replace(getPostAuthRoute(profile));
+        // Just ensure the profile exists. The AuthNavigationController will handle routing.
+        await ensureCurrentProfileRecord<AuthProfileRecord>();
       }
     };
 
@@ -102,13 +118,13 @@ function AuthNavigationController() {
       return;
     }
 
-    if (targetRoute === "/profile-setup" && !isSetupRoute && firstSegment !== "reset-password") {
-      router.replace("/profile-setup");
-      return;
-    }
+    // 5. Setup Route Protection
 
-    if (isProfileComplete(profile) && isSetupRoute) {
+    // If the target route naturally resolves to home, move them away from setup
+    if (targetRoute === "/(tabs)/home" && isSetupRoute) {
       router.replace("/(tabs)/home");
+    } else if (targetRoute === "/profile-setup" && !isSetupRoute) {
+      router.replace("/profile-setup");
     }
   }, [getDefaultRoute, isReady, recoveryMode, router, segments, profile]);
 

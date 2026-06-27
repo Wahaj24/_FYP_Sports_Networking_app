@@ -38,7 +38,7 @@ export default function Login() {
       } = await supabase.auth.getSession();
 
       if (session) {
-        router.replace("/(tabs)/home");
+        // The AuthNavigationController will handle routing.
       }
     };
 
@@ -110,22 +110,22 @@ export default function Login() {
 
     const { data, error } = await signInWithEmail(loginEmail, password);
     console.log(`[LoginDebug] signInResult=success:${!error}`);
-    
+
     if (error) {
       if (__DEV__) {
         console.error("[Login] Supabase error:", error);
       }
       setIsSubmitting(false);
-      const isInvalidCreds = 
-        error.message?.toLowerCase().includes("invalid") || 
-        error.message?.toLowerCase().includes("credentials") || 
-        error.message?.toLowerCase().includes("email") || 
+      const isInvalidCreds =
+        error.message?.toLowerCase().includes("invalid") ||
+        error.message?.toLowerCase().includes("credentials") ||
+        error.message?.toLowerCase().includes("email") ||
         error.message?.toLowerCase().includes("password");
-      
-      setErrors({ 
-        form: isInvalidCreds 
-          ? "Invalid email/username or password." 
-          : "Something went wrong. Please try again." 
+
+      setErrors({
+        form: isInvalidCreds
+          ? "Invalid email/username or password."
+          : "Something went wrong. Please try again."
       });
       return;
     }
@@ -168,12 +168,12 @@ export default function Login() {
     if (__DEV__) {
       console.log("[Login] Profile validated. Role:", profile.role);
     }
-    
+
     if (!profile.role && __DEV__) {
       console.warn("[Login] Role is missing in profile for user:", user.id);
     }
-    
-    router.replace("/(tabs)/home");
+
+    // The AuthNavigationController will automatically redirect to the correct post-login route
   };
 
   const onResetPassword = async () => {
@@ -218,7 +218,16 @@ export default function Login() {
 
     if (profileError) {
       if (__DEV__) {
-        console.error("[Login] Google profile ensure error:", profileError);
+        console.error("[PROFILE ENSURE ERROR]", {
+          name: profileError?.name,
+          message: profileError?.message,
+          code: (profileError as any)?.code,
+          status: (profileError as any)?.status,
+          details: (profileError as any)?.details,
+          hint: (profileError as any)?.hint,
+          stack: profileError?.stack,
+          raw: profileError,
+        });
       }
       showToast({
         type: "error",
@@ -227,7 +236,7 @@ export default function Login() {
       return;
     }
 
-    router.replace(getPostAuthRoute(profile));
+    // The AuthNavigationController will automatically redirect to the correct post-login route
   };
 
   return (

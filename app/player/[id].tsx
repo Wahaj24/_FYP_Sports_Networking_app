@@ -1,11 +1,3 @@
-/**
- * PlayerProfile — /player/[id]
- *
- * Shows a player's public profile with compatibility info if opened from Find Players.
- * Buttons: Message, Invite to Match (if match context available).
- * Does not expose sensitive information.
- */
-
 import { supabase } from "@/utils/supabase";
 import type { MatchmakingUserSettings, UserProfile } from "@/types/matchmaking";
 import MatchReasonChips from "@/components/MatchReasonChips";
@@ -14,12 +6,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator, Image, ScrollView, StyleSheet, Text,
+  ActivityIndicator, StyleSheet, Text,
   TouchableOpacity, View, Alert
 } from "react-native";
+import { Image } from "expo-image";
 import { blockUser, getBlockRelation, reportUser, unblockUser, type BlockRelation } from "@/services/safety";
 import ReportModal from "@/components/ReportModal";
 import { useTheme } from "@/constants/theme";
+import AppContainer from "@/components/ui/AppContainer";
+import SectionHeader from "@/components/ui/SectionHeader";
 
 type HostedMatchSummary = {
   id: string;
@@ -45,6 +40,19 @@ const EMPTY_BLOCK_RELATION: BlockRelation = {
   blockedByMe: false,
   blockedMe: false,
 };
+
+function ProfileStatBox({ label, value, iconName, accentColor, isDark, theme, styles, subLabel }: any) {
+  return (
+    <View style={styles.statBox}>
+      <View style={styles.statIconWrapper}>
+        <Ionicons name={iconName} size={18} color={accentColor} />
+      </View>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+      {subLabel && <Text style={styles.statSubLabel}>{subLabel}</Text>}
+    </View>
+  );
+}
 
 export default function PlayerProfile() {
   const router = useRouter();
@@ -177,6 +185,9 @@ export default function PlayerProfile() {
   const blockedByMe = blockRelation.blockedByMe;
   const resolvedSettings = settings ?? DEFAULT_PROFILE_SETTINGS;
 
+  const winRateAvailable = profile?.total_matches && profile.total_matches > 0 && profile.wins !== null;
+  const winRate = winRateAvailable ? Math.round(((profile.wins || 0) / profile.total_matches!) * 100) : null;
+
   if (loading) {
     return (
       <View style={s.center}>
@@ -207,190 +218,218 @@ export default function PlayerProfile() {
   }
 
   return (
-    <View style={s.container}>
-      {/* Header */}
+    <AppContainer edges={['bottom']} scrollable={true} contentContainerStyle={{ paddingBottom: 90 }}>
       <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Player Profile</Text>
-        <View style={{ flex: 1 }} />
-        <TouchableOpacity onPress={handleMenuPress} style={{ padding: 4 }}>
-          <Ionicons name="ellipsis-horizontal" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <View style={s.profileTop}>
-          {!blockedByOtherUser && profile.cover_image_url ? (
-            <Image source={{ uri: profile.cover_image_url }} style={s.coverImage} resizeMode="cover" />
-          ) : (
-            <View style={s.coverFallback}>
-              <Ionicons
-                name={blockedByOtherUser ? "lock-closed-outline" : "football-outline"}
-                size={42}
-                color="rgba(255,255,255,0.34)"
-              />
-            </View>
-          )}
-          <View style={s.avatarWrap}>
-            {!blockedByOtherUser && profile.avatar_url ? (
-              <Image source={{ uri: profile.avatar_url }} style={s.avatar} resizeMode="cover" />
-            ) : (
-              <View style={[s.avatar, s.avatarFallback]}>
-                <Ionicons name="person-outline" size={42} color={theme.primary} />
-              </View>
-            )}
+        {profile?.cover_image_url && !blockedByOtherUser ? (
+          <Image source={{ uri: profile.cover_image_url }} style={s.headerCoverImage} contentFit="cover" />
+        ) : (
+          <View style={s.headerCoverFallback}>
+            <Ionicons name={blockedByOtherUser ? "lock-closed-outline" : "football-outline"} size={46} color="rgba(255,255,255,0.18)" />
           </View>
-          <Text style={s.name}>{blockedByOtherUser ? "User blocked" : profile.full_name || "Unknown Player"}</Text>
-          {!blockedByOtherUser && profile.username && (
-            <Text style={s.username}>@{profile.username}</Text>
-          )}
+        )}
+        
+        <View style={s.topRow}>
+          <TouchableOpacity onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleMenuPress}>
+            <Ionicons name="ellipsis-horizontal" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
 
-          {!blockedByOtherUser ? (
-            <View style={s.profileMetaRow}>
-              {resolvedSettings.show_location !== false && profile.city ? (
-                <View style={s.profileMetaPill}>
-                  <Ionicons name="location-outline" size={13} color={theme.primary} />
-                  <Text style={s.profileMetaText}>{profile.city}</Text>
-                </View>
-              ) : null}
-              {resolvedSettings.show_ratings !== false ? (
-                <View style={s.profileMetaPill}>
-                  <Ionicons name="star" size={13} color={theme.warning} />
-                  <Text style={s.profileMetaText}>{(profile.rating ?? 0).toFixed(1)} / 5.0</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-
-          {blockedByMe && !blockedByOtherUser ? (
-            <View style={s.blockedBanner}>
-              <Ionicons name="ban-outline" size={14} color={theme.warning} />
-              <Text style={s.blockedBannerText}>You blocked this user. Messaging and invites remain limited.</Text>
-            </View>
-          ) : null}
-
-          {/* Compatibility badge */}
-          {!blockedByOtherUser && parsedScore != null && (
-            <View style={s.compatRow}>
-              <CompatibilityBadge score={parsedScore} size="large" />
-            </View>
+        <View style={s.avatar}>
+          {profile?.avatar_url && !blockedByOtherUser ? (
+            <Image source={{ uri: profile.avatar_url }} style={s.avatarImage} contentFit="cover" />
+          ) : (
+            <Text style={s.avatarText}>
+               {blockedByOtherUser ? "—" : (profile?.full_name || "Unknown").split(" ").map(p => p[0]?.toUpperCase()).slice(0, 2).join("")}
+            </Text>
           )}
         </View>
 
-        {/* Private Profile State or Full Profile */}
-        {blockedByOtherUser ? (
-          <View style={s.privateBox}>
-            <Ionicons name="ban-outline" size={32} color={theme.mutedText} />
-            <Text style={s.privateTitle}>User blocked</Text>
-            <Text style={s.privateDesc}>This user has blocked you, so their private details are unavailable.</Text>
+        <Text style={s.name}>{blockedByOtherUser ? "User blocked" : profile?.full_name || "Unknown Player"}</Text>
+
+        {!blockedByOtherUser && profile?.username ? (
+          <Text style={s.profileHandle}>@{profile.username}</Text>
+        ) : null}
+
+        {!blockedByOtherUser && resolvedSettings.show_location !== false && profile?.city ? (
+          <View style={s.locationRow}>
+            <Ionicons name="location-outline" size={14} color={theme.primary} />
+            <Text style={s.location}>{profile.city}</Text>
           </View>
-        ) : resolvedSettings.profile_visibility === false ? (
-          <View style={s.privateBox}>
-            <Ionicons name="lock-closed-outline" size={32} color={theme.mutedText} />
-            <Text style={s.privateTitle}>Private Profile</Text>
-            <Text style={s.privateDesc}>This user has chosen to keep their profile details private.</Text>
+        ) : null}
+
+        {!blockedByOtherUser && resolvedSettings.show_ratings !== false ? (
+          <View style={s.ratingBadge}>
+            <Ionicons name="star" size={14} color="#FACC15" />
+            <Text style={s.ratingText}>
+              {(profile?.rating ?? 0).toFixed(1)} / 5.0
+            </Text>
           </View>
-        ) : (
-          <>
-            {/* Reason chips */}
-            {parsedReasons.length > 0 && (
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>Why You Match</Text>
+        ) : null}
+      </View>
+
+      {blockedByMe && !blockedByOtherUser ? (
+        <View style={s.blockedBanner}>
+          <Ionicons name="ban-outline" size={14} color={theme.warning} />
+          <Text style={s.blockedBannerText}>You blocked this user. Messaging and invites remain limited.</Text>
+        </View>
+      ) : null}
+
+      {!blockedByOtherUser && parsedScore != null && (
+        <View style={{ alignItems: "center", marginTop: 16 }}>
+          <CompatibilityBadge score={parsedScore} size="large" />
+        </View>
+      )}
+
+      {blockedByOtherUser ? (
+        <View style={s.privateBox}>
+          <Ionicons name="ban-outline" size={32} color={theme.mutedText} />
+          <Text style={s.privateTitle}>User blocked</Text>
+          <Text style={s.privateDesc}>This user has blocked you, so their private details are unavailable.</Text>
+        </View>
+      ) : resolvedSettings.profile_visibility === false ? (
+        <View style={s.privateBox}>
+          <Ionicons name="lock-closed-outline" size={32} color={theme.mutedText} />
+          <Text style={s.privateTitle}>Private Profile</Text>
+          <Text style={s.privateDesc}>This user has chosen to keep their profile details private.</Text>
+        </View>
+      ) : (
+        <>
+          <Text style={s.bioText}>
+            {profile.bio || "Sports enthusiast, always up for a great match!"}
+          </Text>
+
+          {parsedReasons.length > 0 && (
+            <>
+              <SectionHeader title="Why You Match" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 12 }} />
+              <View style={{ marginHorizontal: 20 }}>
                 <MatchReasonChips reasons={parsedReasons} />
               </View>
-            )}
+            </>
+          )}
 
-            {/* Info card */}
-            <View style={s.infoCard}>
-              <InfoRow theme={theme} s={s} icon="football-outline" label="Sport" value={profile.favorite_sport || "Not set"} />
-              <InfoRow theme={theme} s={s} icon="bar-chart-outline" label="Skill Level" value={profile.skill_level || "Intermediate"} />
-              {profile.gender && profile.gender !== "Prefer not to say" && (
-                <InfoRow theme={theme} s={s} icon="person-outline" label="Gender" value={profile.gender} />
-              )}
-              {resolvedSettings.show_location !== false && (
-                <InfoRow theme={theme} s={s} icon="location-outline" label="City" value={profile.city || "Unknown"} />
-              )}
-              {resolvedSettings.show_ratings !== false && (
-                <InfoRow theme={theme} s={s} icon="star-outline" label="Rating" value={`${(profile.rating ?? 0).toFixed(1)} / 5.0`} />
-              )}
-              <InfoRow theme={theme} s={s} icon="trophy-outline" label="Matches Played" value={String(profile.total_matches ?? 0)} />
-              {profile.wins != null && (
-                <InfoRow theme={theme} s={s} icon="ribbon-outline" label="Wins" value={String(profile.wins)} />
-              )}
+          <SectionHeader title="Sports Profile" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 12 }} />
+          <View style={s.chipRow}>
+            <View style={[s.chipContainer, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
+              <Text style={[s.chipText, { color: "#FFFFFF" }]}>{profile?.favorite_sport || "General"}</Text>
             </View>
-
-            {/* Bio */}
-            {profile.bio && (
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>About</Text>
-                <Text style={s.bioText}>{profile.bio}</Text>
+            <View style={s.chipContainer}>
+              <Text style={s.chipText}>{profile?.skill_level || "Intermediate"}</Text>
+            </View>
+            {profile?.gender && profile.gender !== "Prefer not to say" && (
+              <View style={s.chipContainer}>
+                <Text style={s.chipText}>🧑‍🤝‍🧑 {profile.gender}</Text>
               </View>
             )}
+          </View>
 
-            {/* Hosted Matches */}
-            {hostedMatches.length > 0 && (
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>Hosted Matches</Text>
-                {hostedMatches.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={s.matchCard}
-                    onPress={() => router.push(`/match/${item.id}` as any)}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.matchSport}>{item.sport}</Text>
-                      <Text style={s.matchMeta}>{item.location}</Text>
-                      <Text style={s.matchMeta}>
-                        {new Date(item.scheduled_at).toLocaleDateString()} · {item.current_players}/{item.max_players} players
-                      </Text>
-                      {item.status === "cancelled" && (
-                        <View style={s.cancelReasonBox}>
-                          <Ionicons name="information-circle-outline" size={13} color={theme.danger} />
-                          <Text style={s.cancelReasonText}>
-                            {item.cancel_reason?.trim()
-                              ? `Cancelled: ${item.cancel_reason.trim()}`
-                              : "Cancelled: No reason was provided."}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <View style={[s.statusPill, statusPillStyle(item.status, theme, isDark)]}>
-                      <Text style={[s.statusPillText, statusTextStyle(item.status, theme, isDark)]}>
-                        {statusLabel(item.status)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
+          <SectionHeader title="Statistics" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
+          <View style={s.statsRow}>
+            <ProfileStatBox label="Played" value={profile.total_matches ?? 0} iconName="trophy-outline" accentColor="#3B82F6" isDark={isDark} theme={theme} styles={s} subLabel="Matches" />
+            <ProfileStatBox label="Wins" value={profile.wins ?? 0} iconName="ribbon-outline" accentColor="#F59E0B" isDark={isDark} theme={theme} styles={s} subLabel="Total" />
+          </View>
+          
+          <View style={s.cardBase}>
+            <Text style={s.progressLabel}>Win Rate</Text>
+            {winRateAvailable ? (
+              <>
+                <View style={s.progressBar}>
+                  <View
+                    style={[
+                      s.progressFill,
+                      { width: `${Math.min(100, Math.max(5, winRate!))}%`, backgroundColor: "#22C55E" },
+                    ]}
+                  />
+                </View>
+                <Text style={s.progressValue}>{winRate}%</Text>
+              </>
+            ) : (
+              <Text style={{ fontSize: 13, color: theme.mutedText, marginTop: 4, fontStyle: "italic" }}>
+                Not enough matches for win rate
+              </Text>
             )}
+          </View>
+          
+          <View style={s.cardBase}>
+            <Text style={s.progressLabel}>Sportsmanship</Text>
+            {profile.rating !== null && profile.rating > 0 ? (
+              <>
+                <View style={s.progressBar}>
+                  <View
+                    style={[
+                      s.progressFill,
+                      { width: `${Math.min(100, profile.rating * 20)}%`, backgroundColor: "#9333EA" },
+                    ]}
+                  />
+                </View>
+                <Text style={s.progressValue}>{profile.rating.toFixed(1)} / 5</Text>
+              </>
+            ) : (
+              <Text style={{ fontSize: 13, color: theme.mutedText, marginTop: 4, fontStyle: "italic" }}>
+                No ratings yet
+              </Text>
+            )}
+          </View>
 
-            {/* Action buttons (e.g. Message) */}
-            <View style={s.actionRow}>
-              {myUserId === profile.id ? (
+          {hostedMatches.length > 0 && (
+            <>
+              <SectionHeader title="Hosted Matches" style={{ marginHorizontal: 20, marginTop: 24, marginBottom: 8 }} />
+              {hostedMatches.map((item) => (
                 <TouchableOpacity
-                  style={[s.messageBtn, { backgroundColor: theme.chip }]}
-                  onPress={() => router.push("/(tabs)/profile")}
+                  key={item.id}
+                  style={s.matchCard}
+                  onPress={() => router.push(`/match/${item.id}` as any)}
                 >
-                  <Ionicons name="person-outline" size={18} color={theme.text} />
-                  <Text style={[s.messageBtnText, { color: theme.text }]}>View My Profile</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.matchSport}>{item.sport}</Text>
+                    <Text style={s.matchMeta}>{item.location}</Text>
+                    <Text style={s.matchMeta}>
+                      {new Date(item.scheduled_at).toLocaleDateString()} · {item.current_players}/{item.max_players} players
+                    </Text>
+                    {item.status === "cancelled" && (
+                      <View style={s.cancelReasonBox}>
+                        <Ionicons name="information-circle-outline" size={13} color={theme.danger} />
+                        <Text style={s.cancelReasonText}>
+                          {item.cancel_reason?.trim()
+                            ? `Cancelled: ${item.cancel_reason.trim()}`
+                            : "Cancelled: No reason was provided."}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={[s.statusPill, statusPillStyle(item.status, theme, isDark)]}>
+                    <Text style={[s.statusPillText, statusTextStyle(item.status, theme, isDark)]}>
+                      {statusLabel(item.status)}
+                    </Text>
+                  </View>
                 </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={s.messageBtn}
-                  onPress={() => router.push(`/chat/${profile.id}` as any)}
-                >
-                  <Ionicons name="chatbubble-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} />
-                  <Text style={s.messageBtnText}>Message</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </>
-        )}
+              ))}
+            </>
+          )}
 
-        <View style={{ height: 40 }} />
-      </ScrollView>
+          <View style={s.actionRow}>
+            {myUserId === profile.id ? (
+              <TouchableOpacity
+                style={[s.messageBtn, { backgroundColor: theme.chip }]}
+                onPress={() => router.push("/(tabs)/profile")}
+              >
+                <Ionicons name="person-outline" size={18} color={theme.text} />
+                <Text style={[s.messageBtnText, { color: theme.text }]}>View My Profile</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={s.messageBtn}
+                onPress={() => router.push(`/chat/${profile.id}` as any)}
+              >
+                <Ionicons name="chatbubble-outline" size={18} color={isDark ? theme.background : "#FFFFFF"} />
+                <Text style={s.messageBtnText}>Message</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </>
+      )}
 
       <ReportModal
         visible={showReportModal}
@@ -399,22 +438,14 @@ export default function PlayerProfile() {
           const { error } = await reportUser(id as string, reason, description);
           if (error) {
             Alert.alert("Error", error.message);
+            throw new Error(error.message);
           } else {
             Alert.alert("Report Submitted", "Thank you for helping keep the platform safe.");
+            setShowReportModal(false);
           }
         }}
       />
-    </View>
-  );
-}
-
-function InfoRow({ icon, label, value, theme, s }: { icon: string; label: string; value: string; theme: any; s: any }) {
-  return (
-    <View style={s.infoRow}>
-      <Ionicons name={icon as any} size={18} color={theme.primary} />
-      <Text style={s.infoLabel}>{label}</Text>
-      <Text style={s.infoValue}>{value}</Text>
-    </View>
+    </AppContainer>
   );
 }
 
@@ -449,67 +480,204 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   emptySubtext: { marginTop: 8, fontSize: 14, color: theme.mutedText, textAlign: "center", paddingHorizontal: 28 },
   backButton: { marginTop: 16, backgroundColor: theme.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
   backButtonText: { color: isDark ? theme.background : "#FFFFFF", fontWeight: "700" },
-  header: { backgroundColor: theme.primary, padding: 16, flexDirection: "row", alignItems: "center", paddingTop: 50 },
-  headerTitle: { color: "#FFFFFF", marginLeft: 12, fontSize: 20, fontWeight: "800" },
-  content: { padding: 20 },
-  profileTop: {
+  
+  header: {
+    paddingTop: 50,
     alignItems: "center",
-    marginBottom: 20,
-    backgroundColor: isDark ? "#10281F" : theme.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: isDark ? "#214534" : theme.border,
-    overflow: "hidden",
-    paddingBottom: 20,
+    position: "relative",
   },
-  coverImage: { width: "100%", height: 150 },
-  coverFallback: {
+  headerCoverImage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     width: "100%",
-    height: 150,
+    height: 200,
+  },
+  headerCoverFallback: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 200,
     backgroundColor: isDark ? "#12402A" : theme.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarWrap: {
-    marginTop: -54,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: isDark ? 0.22 : 0.14,
-    shadowRadius: 14,
-    elevation: 5,
-  },
-  avatar: { width: 104, height: 104, borderRadius: 52, borderWidth: 4, borderColor: isDark ? "#10281F" : theme.card },
-  avatarFallback: { backgroundColor: isDark ? "#183A2B" : theme.softGreen, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: 22, fontWeight: "800", color: theme.text, marginTop: 12 },
-  username: { fontSize: 14, color: theme.mutedText, marginTop: 2 },
-  profileMetaRow: {
+  topRow: {
+    width: "100%",
     flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 10,
-    paddingHorizontal: 16,
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    zIndex: 1
   },
-  profileMetaPill: {
+  avatar: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: isDark ? "#10281F" : theme.card,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 64,
+    overflow: "hidden",
+    borderWidth: 4,
+    borderColor: theme.background,
+    zIndex: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.3 : 0.1,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  avatarImage: { width: "100%", height: "100%" },
+  avatarText: { fontSize: 28, fontWeight: "900", color: theme.primary },
+  name: {
+    color: theme.text,
+    fontSize: 24,
+    fontWeight: "800",
+    marginTop: 12,
+    zIndex: 1
+  },
+  profileHandle: {
+    color: theme.mutedText,
+    fontSize: 14,
+    marginTop: 2,
+    zIndex: 1,
+    fontWeight: "500"
+  },
+  locationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: isDark ? "#254A38" : theme.border,
-    backgroundColor: isDark ? "#183529" : theme.chip,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    marginTop: 8,
+    zIndex: 1,
+    gap: 4
   },
-  profileMetaText: { color: theme.text, fontSize: 12, fontWeight: "800" },
+  location: {
+    color: theme.mutedText,
+    fontSize: 13,
+    fontWeight: "500"
+  },
+  ratingBadge: {
+    flexDirection: "row",
+    marginTop: 10,
+    alignItems: "center",
+    zIndex: 1,
+  },
+  ratingText: {
+    color: theme.text,
+    fontSize: 13,
+    marginLeft: 4,
+    fontWeight: "600"
+  },
+  bioText: {
+    fontSize: 15,
+    color: theme.text,
+    textAlign: "center",
+    marginHorizontal: 32,
+    marginTop: 16,
+    lineHeight: 22,
+  },
+  chipRow: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    gap: 10,
+  },
+  chipContainer: {
+    paddingHorizontal: 16,
+    height: 36,
+    justifyContent: "center",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: isDark ? "#1F2937" : theme.border,
+    backgroundColor: isDark ? "#10281F" : theme.card,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: isDark ? "#E5E7EB" : theme.text,
+  },
+  statsRow: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: isDark ? "#10281F" : theme.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: isDark ? "#1F2937" : theme.border,
+    paddingVertical: 16,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.2 : 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  statIconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+    backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "#F8FAFC",
+    borderWidth: 1,
+    borderColor: isDark ? "#1F2937" : theme.border,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: theme.mutedText,
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: theme.text,
+  },
+  statSubLabel: {
+    fontSize: 11,
+    color: theme.mutedText,
+    marginTop: 2,
+    fontWeight: "500",
+  },
+  cardBase: {
+    backgroundColor: isDark ? "#10281F" : theme.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: isDark ? "#1F2937" : theme.border,
+    padding: 16,
+    marginHorizontal: 20,
+    marginTop: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.2 : 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  progressLabel: { fontSize: 13, color: theme.text, marginBottom: 8, fontWeight: "600" },
+  progressBar: {
+    height: 8,
+    backgroundColor: isDark ? "rgba(255,255,255,0.1)" : theme.border,
+    borderRadius: 6,
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", borderRadius: 6 },
+  progressValue: { fontSize: 16, fontWeight: "800", color: theme.text, marginTop: 12 },
+  
   blockedBanner: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    marginTop: 12,
+    marginTop: 16,
+    marginHorizontal: 20,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: 10,
+    borderRadius: 12,
     backgroundColor: theme.warning + "18",
   },
   blockedBannerText: {
@@ -517,22 +685,12 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  compatRow: { marginTop: 12 },
-  section: { marginBottom: 16 },
-  sectionTitle: { fontSize: 14, fontWeight: "800", color: theme.text, marginBottom: 8 },
-  infoCard: {
-    backgroundColor: isDark ? "#10281F" : theme.card, borderRadius: 16, padding: 16,
-    borderWidth: 1, borderColor: isDark ? "#214534" : theme.border, marginBottom: 16,
-  },
-  infoRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.border, gap: 10 },
-  infoLabel: { fontSize: 13, color: theme.mutedText, flex: 1 },
-  infoValue: { fontSize: 14, fontWeight: "700", color: theme.text },
-  bioText: { fontSize: 14, color: theme.text, lineHeight: 20 },
   matchCard: {
     backgroundColor: theme.card,
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
+    marginHorizontal: 20,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
@@ -553,7 +711,7 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
   cancelReasonText: { flex: 1, color: theme.danger, fontSize: 11, lineHeight: 16, fontWeight: "600" },
   statusPill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, marginLeft: 10 },
   statusPillText: { fontSize: 11, fontWeight: "800" },
-  actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
+  actionRow: { flexDirection: "row", gap: 10, marginTop: 24, marginHorizontal: 20 },
   messageBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
     backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 14, gap: 8,
@@ -564,8 +722,9 @@ const getStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     justifyContent: "center",
     backgroundColor: theme.chip,
     padding: 32,
+    marginHorizontal: 20,
     borderRadius: 16,
-    marginTop: 12,
+    marginTop: 24,
   },
   privateTitle: {
     fontSize: 18,

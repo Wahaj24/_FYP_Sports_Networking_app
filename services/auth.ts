@@ -23,21 +23,15 @@ type AuthActionResult<T> = {
   friendlyMessage?: string | null;
 };
 
-const NATIVE_AUTH_CALLBACK_URL = "playpal://auth/callback";
-
 function getGoogleAuthRedirectUrl() {
   // Supabase dashboard setup:
   // 1. Authentication -> Providers -> Google -> enable and add the Google client ID/secret.
-  // 2. Authentication -> URL Configuration -> add playpal://auth/callback.
-  //    If you test inside Expo Go, also allow your Expo deep link (for example exp://.../--/auth/callback).
+  // 2. Authentication -> URL Configuration -> add playpal://auth/callback and exp://*
   // 3. In Google Cloud Console, authorize https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback.
-  if (Platform.OS === "web") {
-    return makeRedirectUri({
-      path: "auth/callback",
-    });
-  }
-
-  return NATIVE_AUTH_CALLBACK_URL;
+  return makeRedirectUri({
+    scheme: "playpal",
+    path: "auth/callback",
+  });
 }
 
 function getOAuthRedirectMismatchErrorMessage(redirectTarget: string) {
@@ -171,6 +165,15 @@ async function finalizeGoogleAuthSession() {
   } = await supabase.auth.getSession();
 
   if (sessionError) {
+    console.error("\n[CALLBACK] CAUGHT EXCEPTION:", {
+      name: sessionError?.name,
+      message: sessionError?.message,
+      stack: sessionError?.stack,
+      code: (sessionError as any)?.code,
+      status: (sessionError as any)?.status,
+      cause: (sessionError as any)?.cause,
+      raw: sessionError,
+    });
     throw sessionError;
   }
 
@@ -178,8 +181,18 @@ async function finalizeGoogleAuthSession() {
     throw new Error("No authenticated session was created.");
   }
 
+  console.log("[CALLBACK] ensure profile");
   const ensured = await ensureCurrentProfileRecord();
   if (ensured.error) {
+    console.error("\n[CALLBACK] CAUGHT EXCEPTION:", {
+      name: ensured.error?.name,
+      message: ensured.error?.message,
+      stack: ensured.error?.stack,
+      code: (ensured.error as any)?.code,
+      status: (ensured.error as any)?.status,
+      cause: (ensured.error as any)?.cause,
+      raw: ensured.error,
+    });
     throw ensured.error;
   }
 
@@ -387,13 +400,30 @@ export async function getCurrentUser() {
   return data.user;
 }
 
+const consumedAuthCodes = new Set<string>();
+
 export async function handleAuthCallback(url: string): Promise<
   AuthActionResult<{ session: Session | null; params: Record<string, string> }> & {
     params: Record<string, string>;
   }
 > {
+  console.log("[CALLBACK] entered");
   try {
     const params = parseCallbackParams(url);
+    console.log("[CALLBACK] parsed params");
+
+    const dedupeKey = params.code || params.access_token;
+    if (dedupeKey) {
+      if (consumedAuthCodes.has(dedupeKey)) {
+        return {
+          data: { session: null, params },
+          error: null,
+          friendlyMessage: null,
+          params,
+        };
+      }
+      consumedAuthCodes.add(dedupeKey);
+    }
 
     if (params.error_description || params.error) {
       const callbackError = new Error(params.error_description || params.error);
@@ -406,12 +436,25 @@ export async function handleAuthCallback(url: string): Promise<
     }
 
     if (params.code) {
+      console.log("[CALLBACK] exchanging code");
       const { error } = await supabase.auth.exchangeCodeForSession(params.code);
       if (error) {
+        console.error("\n[CALLBACK] CAUGHT EXCEPTION:", {
+          name: error?.name,
+          message: error?.message,
+          stack: error?.stack,
+          code: (error as any)?.code,
+          status: (error as any)?.status,
+          cause: (error as any)?.cause,
+          raw: error,
+        });
         throw error;
       }
+      console.log("[CALLBACK] exchange succeeded");
 
       const session = await finalizeGoogleAuthSession();
+      console.log("[CALLBACK] session received");
+      console.log("[CALLBACK] returning success");
       return {
         data: { session, params },
         error: null,
@@ -422,15 +465,28 @@ export async function handleAuthCallback(url: string): Promise<
 
     const { access_token, refresh_token } = params;
     if (access_token && refresh_token) {
+      console.log("[CALLBACK] exchanging token");
       const { error } = await supabase.auth.setSession({
         access_token,
         refresh_token,
       });
       if (error) {
+        console.error("\n[CALLBACK] CAUGHT EXCEPTION:", {
+          name: error?.name,
+          message: error?.message,
+          stack: error?.stack,
+          code: (error as any)?.code,
+          status: (error as any)?.status,
+          cause: (error as any)?.cause,
+          raw: error,
+        });
         throw error;
       }
+      console.log("[CALLBACK] exchange succeeded");
 
       const session = await finalizeGoogleAuthSession();
+      console.log("[CALLBACK] session received");
+      console.log("[CALLBACK] returning success");
       return {
         data: { session, params },
         error: null,
@@ -445,10 +501,16 @@ export async function handleAuthCallback(url: string): Promise<
       friendlyMessage: null,
       params,
     };
-  } catch (error) {
-    if (__DEV__) {
-      console.error("Error setting session from callback:", error);
-    }
+  } catch (error: any) {
+    console.error("\n[CALLBACK] CAUGHT EXCEPTION:", {
+      name: error?.name,
+      message: error?.message,
+      stack: error?.stack,
+      code: error?.code,
+      status: error?.status,
+      cause: error?.cause,
+      raw: error,
+    });
     return {
       data: null,
       error: error instanceof Error ? error : new Error("Unable to complete authentication."),

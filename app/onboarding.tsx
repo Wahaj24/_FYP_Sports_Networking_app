@@ -222,10 +222,7 @@ export default function Onboarding() {
       // Clear setup skipped flag as they successfully completed onboarding
       await completeProfileSetup();
 
-      // Refresh AuthProvider profile state
-      await refreshAuthState();
-
-      router.replace("/(tabs)/home");
+      // The AuthNavigationController will automatically redirect to home
     } catch (error) {
       if (typeof __DEV__ !== "undefined" && __DEV__) {
         console.error("[Onboarding] Error saving profile:", error);
@@ -238,7 +235,7 @@ export default function Onboarding() {
 
   const handleSkip = async () => {
     await skipProfileSetup();
-    router.replace("/(tabs)/home");
+    // The AuthNavigationController will automatically redirect to home
   };
 
   return (

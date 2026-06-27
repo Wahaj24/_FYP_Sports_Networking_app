@@ -237,6 +237,7 @@ export default function EditProfile() {
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState<ProfileImageType | null>(null);
   const [removingImage, setRemovingImage] = useState<ProfileImageType | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
 
   // Per-field inline error state
@@ -547,26 +548,36 @@ export default function EditProfile() {
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.profileImagesContainer}>
-          <TouchableOpacity 
-            style={styles.coverPreview} 
+          <TouchableOpacity
+            style={styles.coverPreview}
             activeOpacity={0.8}
             onPress={() => {
-              const options = ["Change Photo", ...(coverImageUrl ? ["Remove Photo"] : []), "Cancel"];
-              const destructiveButtonIndex = coverImageUrl ? 1 : undefined;
-              const cancelButtonIndex = coverImageUrl ? 2 : 1;
+              const options = [
+                ...(coverImageUrl ? ["View Cover"] : []),
+                "Change Cover",
+                ...(coverImageUrl ? ["Remove Cover"] : []),
+                "Cancel"
+              ];
+              const cancelButtonIndex = options.length - 1;
+              const destructiveButtonIndex = coverImageUrl ? options.length - 2 : undefined;
+
+              const handleAction = (btnIndex: number) => {
+                const action = options[btnIndex];
+                if (action === "View Cover") setPreviewImage(coverImageUrl);
+                else if (action === "Change Cover") onPickProfileImage("cover", true);
+                else if (action === "Remove Cover") onRemoveProfileImage("cover");
+              };
 
               if (Platform.OS === 'ios') {
                 ActionSheetIOS.showActionSheetWithOptions(
                   { options, cancelButtonIndex, destructiveButtonIndex, title: "Cover Image" },
-                  (btnIndex) => {
-                    if (btnIndex === 0) onPickProfileImage("cover", true);
-                    if (btnIndex === 1 && coverImageUrl) onRemoveProfileImage("cover");
-                  }
+                  handleAction
                 );
               } else {
                 Alert.alert("Cover Image", "Choose an option", [
-                  { text: "Change Photo", onPress: () => onPickProfileImage("cover", true) },
-                  ...(coverImageUrl ? [{ text: "Remove Photo", style: "destructive", onPress: () => onRemoveProfileImage("cover") } as any] : []),
+                  ...(coverImageUrl ? [{ text: "View Cover", onPress: () => setPreviewImage(coverImageUrl) }] : []),
+                  { text: "Change Cover", onPress: () => onPickProfileImage("cover", true) },
+                  ...(coverImageUrl ? [{ text: "Remove Cover", style: "destructive", onPress: () => onRemoveProfileImage("cover") } as any] : []),
                   { text: "Cancel", style: "cancel" }
                 ]);
               }
@@ -585,24 +596,34 @@ export default function EditProfile() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.avatarPreview}
             activeOpacity={0.9}
             onPress={() => {
-              const options = ["Change Photo", ...(avatarUrl ? ["Remove Photo"] : []), "Cancel"];
-              const destructiveButtonIndex = avatarUrl ? 1 : undefined;
-              const cancelButtonIndex = avatarUrl ? 2 : 1;
+              const options = [
+                ...(avatarUrl ? ["View Photo"] : []),
+                "Change Photo",
+                ...(avatarUrl ? ["Remove Photo"] : []),
+                "Cancel"
+              ];
+              const cancelButtonIndex = options.length - 1;
+              const destructiveButtonIndex = avatarUrl ? options.length - 2 : undefined;
+
+              const handleAction = (btnIndex: number) => {
+                const action = options[btnIndex];
+                if (action === "View Photo") setPreviewImage(avatarUrl);
+                else if (action === "Change Photo") onPickProfileImage("avatar", true);
+                else if (action === "Remove Photo") onRemoveProfileImage("avatar");
+              };
 
               if (Platform.OS === 'ios') {
                 ActionSheetIOS.showActionSheetWithOptions(
                   { options, cancelButtonIndex, destructiveButtonIndex, title: "Profile Photo" },
-                  (btnIndex) => {
-                    if (btnIndex === 0) onPickProfileImage("avatar", true);
-                    if (btnIndex === 1 && avatarUrl) onRemoveProfileImage("avatar");
-                  }
+                  handleAction
                 );
               } else {
                 Alert.alert("Profile Photo", "Choose an option", [
+                  ...(avatarUrl ? [{ text: "View Photo", onPress: () => setPreviewImage(avatarUrl) }] : []),
                   { text: "Change Photo", onPress: () => onPickProfileImage("avatar", true) },
                   ...(avatarUrl ? [{ text: "Remove Photo", style: "destructive", onPress: () => onRemoveProfileImage("avatar") } as any] : []),
                   { text: "Cancel", style: "cancel" }
@@ -782,6 +803,17 @@ export default function EditProfile() {
 
         <View style={{ height: 60 + insets.bottom }} />
       </ScrollView>
+
+      <Modal visible={!!previewImage} transparent={true} animationType="fade" onRequestClose={() => setPreviewImage(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.9)", justifyContent: "center", alignItems: "center" }}>
+          <TouchableOpacity style={{ position: "absolute", top: 60, right: 20, zIndex: 10, padding: 8 }} onPress={() => setPreviewImage(null)}>
+            <Ionicons name="close" size={32} color="#FFFFFF" />
+          </TouchableOpacity>
+          {previewImage && (
+            <Image source={{ uri: previewImage }} style={{ width: "100%", height: "80%" }} contentFit="contain" />
+          )}
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
