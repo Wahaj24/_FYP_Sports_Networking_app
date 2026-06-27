@@ -51,6 +51,11 @@ export function isProfileSchemaMismatchError(error: unknown): boolean {
       ? error.details.toLowerCase()
       : "";
 
+  // Do not treat data constraint violations as schema mismatches
+  if (message.includes("23502") || message.includes("violates not-null constraint")) {
+    return false;
+  }
+
   return (
     message.includes("schema cache") ||
     message.includes("could not find the") ||
@@ -198,12 +203,16 @@ async function fetchProfileRow<T>(
 
 function buildProfileSeed(user: User) {
   const metadata = user.user_metadata ?? {};
-  const resolvedFullName =
-    typeof metadata.full_name === "string" && metadata.full_name.trim().length > 0
-      ? metadata.full_name.trim()
-      : typeof metadata.name === "string" && metadata.name.trim().length > 0
-        ? metadata.name.trim()
-        : null;
+  let resolvedFullName = "New Player";
+  if (typeof metadata.full_name === "string" && metadata.full_name.trim().length > 0) {
+    resolvedFullName = metadata.full_name.trim();
+  } else if (typeof metadata.name === "string" && metadata.name.trim().length > 0) {
+    resolvedFullName = metadata.name.trim();
+  } else if (typeof metadata.given_name === "string" && metadata.given_name.trim().length > 0) {
+    resolvedFullName = metadata.given_name.trim();
+  } else if (typeof user.email === "string" && user.email.trim().length > 0) {
+    resolvedFullName = user.email.split("@")[0].trim();
+  }
   const resolvedAvatarUrl =
     typeof metadata.avatar_url === "string" && metadata.avatar_url.trim().length > 0
       ? metadata.avatar_url.trim()
@@ -264,29 +273,29 @@ function hydrateProfileData<T>(user: User, data: T | null): T | null {
       typeof record.profile_completed === "boolean"
         ? record.profile_completed
         : isProfileComplete({
-            id: user.id,
-            role:
-              typeof record.role === "string" && record.role.length > 0
-                ? record.role
-                : typeof metadata.role === "string" && metadata.role.trim().length > 0
-                  ? metadata.role.trim()
-                  : "user",
-            full_name:
-              typeof record.full_name === "string"
-                ? record.full_name
-                : typeof metadata.full_name === "string"
-                  ? metadata.full_name
-                  : null,
-            email:
-              typeof record.email === "string" && record.email.length > 0
-                ? record.email
-                : user.email ?? null,
-            city: typeof record.city === "string" ? record.city : null,
-            favorite_sport:
-              typeof record.favorite_sport === "string" ? record.favorite_sport : null,
-            skill_level:
-              typeof record.skill_level === "string" ? record.skill_level : null,
-          }),
+          id: user.id,
+          role:
+            typeof record.role === "string" && record.role.length > 0
+              ? record.role
+              : typeof metadata.role === "string" && metadata.role.trim().length > 0
+                ? metadata.role.trim()
+                : "user",
+          full_name:
+            typeof record.full_name === "string"
+              ? record.full_name
+              : typeof metadata.full_name === "string"
+                ? metadata.full_name
+                : null,
+          email:
+            typeof record.email === "string" && record.email.length > 0
+              ? record.email
+              : user.email ?? null,
+          city: typeof record.city === "string" ? record.city : null,
+          favorite_sport:
+            typeof record.favorite_sport === "string" ? record.favorite_sport : null,
+          skill_level:
+            typeof record.skill_level === "string" ? record.skill_level : null,
+        }),
   } as T;
 }
 
@@ -310,7 +319,6 @@ async function bootstrapProfileRow(user: User): Promise<Error | null> {
           : "user",
     },
     baseSeed,
-    { id: user.id },
   ];
 
   let lastError: Error | null = null;

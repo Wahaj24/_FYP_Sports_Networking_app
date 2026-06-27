@@ -13,19 +13,8 @@ export default function TabLayout() {
   const { isReady, session, profile } = useAuth();
 
   useEffect(() => {
-    if (!isReady) {
-      return;
-    }
-
-    if (!session?.user) {
-      router.replace("/");
-      return;
-    }
-
-    if (!profile) {
-      router.replace("/profile-setup");
-      return;
-    }
+    // We defer to the global AuthNavigationController in app/_layout.tsx for routing.
+    // We just act as a rendering guard here.
   }, [isReady, profile, router, session]);
 
   if (!isReady || !session?.user || !profile) {

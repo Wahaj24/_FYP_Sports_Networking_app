@@ -19,10 +19,10 @@ export default function RatingCard({ review }: RatingCardProps) {
   const matchSport = (match as any)?.sport || null;
   const date = review.created_at
     ? new Date(review.created_at).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })
     : "";
 
   return (

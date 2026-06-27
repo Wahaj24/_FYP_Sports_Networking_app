@@ -514,7 +514,16 @@ export default function Signup() {
 
     if (profileError) {
       if (__DEV__) {
-        console.error("[Signup] Google profile ensure error:", profileError);
+        console.error("[PROFILE ENSURE ERROR]", {
+          name: profileError?.name,
+          message: profileError?.message,
+          code: (profileError as any)?.code,
+          status: (profileError as any)?.status,
+          details: (profileError as any)?.details,
+          hint: (profileError as any)?.hint,
+          stack: profileError?.stack,
+          raw: profileError,
+        });
       }
       showToast({
         type: "error",
@@ -523,7 +532,7 @@ export default function Signup() {
       return;
     }
 
-    router.replace(getPostAuthRoute(profile));
+    // The AuthNavigationController will automatically redirect to the correct post-login route
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
