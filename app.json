@@ -42,7 +42,8 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": false,
@@ -51,9 +52,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "ea7f6ab4-2e70-4786-b5ff-289953f1d53b"
+        "projectId": "d3f85f1a-d356-404f-9940-8d626a8c1629"
       }
     },
-    "owner": "abdulwahaj43"
+    "owner": "fizu11s-organization"
   }
 }
