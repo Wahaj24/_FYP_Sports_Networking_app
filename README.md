@@ -11,6 +11,10 @@
 <img width="862" height="517" alt="Screenshot 2026-06-30 210724" src="https://github.com/user-attachments/assets/6d52cd3f-525a-451e-9dc0-e1fc68c20224" />
 
 ---
+## 🔗 Project Links
+
+- 📂 **Source Code:** https://github.com/Wahaj24/_FYP_Sports_Networking_app
+- 📱 **Download APK:** https://github.com/Wahaj24/_FYP_Sports_Networking_app/releases/latest
 
 ## 📖 About The Project
 
@@ -262,13 +266,13 @@ Sports-Matchmaking-Networking-Platform/
 Clone the repository
 
 ```bash
-https://github.com/Wahaj24/_FYP_Sports_Networking_app.git
+git clone https://github.com/Wahaj24/_FYP_Sports_Networking_app.git
 ```
 
 Move into the project
 
 ```bash
-cd sports-matchmaking-networking-platform
+cd _FYP_Sports_Networking_app
 ```
 
 Install dependencies
@@ -291,7 +295,17 @@ npm run dev
 
 ---
 
-# 📸 Application Screens
+## 📱 Download APK
+
+Want to try the application without building it from source?
+
+👉 **[Download the latest Android APK](https://github.com/Wahaj24/_FYP_Sports_Networking_app/releases/latest)**
+
+> The APK is available in the latest GitHub Release.
+
+---
+
+
 
 The application includes multiple mobile screens including:
 
@@ -356,11 +370,23 @@ The University of Lahore
 
 ---
 
-# 👨‍💻 Developed By
+# 👨‍💻 Developer
 
-- Abdul Wahaj
+**Abdul Wahaj**
+
+Final Year Project developed with the collaboration of:
 - Ali Murtaza
 - Hassam Raza
+
+---
+
+## 📄 Notice
+
+This project was developed as a **Final Year Project (FYP)** and is shared for **portfolio and demonstration purposes only**.
+
+Please do **not** copy, modify, redistribute, or reuse the source code without the author's prior permission.
+
+© 2026 Abdul Wahaj. All Rights Reserved.
 
 ---
 
